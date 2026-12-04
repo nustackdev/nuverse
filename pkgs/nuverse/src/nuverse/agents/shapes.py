@@ -74,7 +74,9 @@ class Session(nu.Shape):
     commands = nustd.kv.ListRef.slot(dict)  # available_commands_update
     config_options = nustd.kv.ListRef.slot(dict)  # from new/resume, config_option_update
     status = nustd.kv.StrRef.slot()  # one of STATUSES
-    owner = nustd.kv.StrRef.slot()  # plane run id that owns the engine, "" while asleep
+    owner = (
+        nustd.kv.StrRef.slot()
+    )  # the owner token of the engine exec that owns it (agents.owner), "" while asleep
     error = nustd.kv.StrRef.slot()
 
 

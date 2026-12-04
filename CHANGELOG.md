@@ -2,6 +2,7 @@
 
 The full commit stream, every package. Newest first.
 
+- An agent's engine is owned by one execution, so a restarted engine cell takes over
 - The empty plane is registered and comes first in the add-plane list
 - The supervisor moves in as a hidden plane every new space installs
 - Planes run on real core progs: cells as tasks in one process, or each in its own

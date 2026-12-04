@@ -27,11 +27,12 @@ import nustd.acp
 import nustd.time
 from nuspace.errors import Missing, Refused
 from nuspace.ops.node import free_name
-from nuspace.shapes import ROOT, Space
+from nuspace.shapes import ROOT
 from nuspace.utils import MintId
 from nuspace.utils.checks import refuse
 from nuverse.planes.agent import PLANE
 
+from .owner import owner_live
 from .shapes import ASLEEP, asks_of, session_of, spec_of, trace_of
 
 
@@ -152,11 +153,10 @@ def add(
 
 
 def _wake(plane: nu.StrArg) -> nu.Nu:
-    """A plane run, unless the engine has a live owner. One Space commit, the owner read from State."""
+    """A run of the agent plane, unless the engine has a live owner. One Space commit, the owner read from State."""
     owner = nu.Str(session_of(plane).owner.fallback(""))
-    live = Space.exec.indexes.live.plane_runs.contains(owner)
-    asleep = (owner == "").or_(nu.Not(live))
-    return nuspace.atomic(nu.IfDo(asleep, nuspace.plane_run.add(plane, by="nuverse.agents")))
+    asleep = (owner == "").or_(nu.Not(owner_live(owner)))
+    return nuspace.atomic(nu.IfDo(asleep, nuspace.run.add(plane, by="nuverse.agents")))
 
 
 def ask(plane: nu.StrArg, text: nu.StrArg, *, by: nu.StrArg = "") -> nu.Nu:
