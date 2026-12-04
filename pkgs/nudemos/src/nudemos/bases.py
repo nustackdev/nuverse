@@ -12,21 +12,30 @@ since raises ``Removed``.
 
 A demo a space holds once (data, research, ops) finds its root as the
 newest plane made from its spec (:func:`newest`), wherever the asking cell
-sits.
+sits, and keeps it once through its spec's install tree (:func:`once`).
 """
 
 from __future__ import annotations
+
+from typing import TYPE_CHECKING
 
 import nu
 import nuspace
 import nustd.kv
 from nuspace import Space
-from nuspace.errors import Missing, Removed
+from nuspace.errors import Exists, Missing, Removed
+from nuspace.shapes import ROOT
 from nuspace.specs import PlaneSpec, registered_name
+from nuspace.specs.ops import add_plane
 from nuspace.utils import Require
+from nuspace.utils.checks import refuse
 
 
-__all__ = ["Belongs", "base_of", "belongs", "newest", "recorded"]
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+
+__all__ = ["Belongs", "base_of", "belongs", "newest", "once", "recorded"]
 
 
 class Belongs(nu.Shape):
@@ -43,6 +52,46 @@ def newest(spec: str) -> nu.Str:
     included. A bare Space read.
     """
     return nu.Str(Space.indexes.by_spec[spec].ids.last(default=nu.NullForm()))
+
+
+def _held(spec: str) -> nu.Bool:
+    """Whether the space holds a live plane made from ``spec``: its newest one, not removed. A bare read."""
+    last = newest(spec)
+    return nu.Bool(nu.If(nu.IsNull(last), False, nuspace.cell.exists(last)))
+
+
+def once(spec: str) -> Callable[..., nu.Nu]:
+    """The install tree of a demo a space holds once: its plane made only while the space has none.
+
+    For ``PlaneSpec(install=once("nudemos.data"))``, called as a spec's install
+    is (``install(spec, id=, parent=, name=)``). Seeding (no placement) makes
+    it under root, named by its label when free (else a generated name),
+    told to telemetry as made by the system, and does nothing when the
+    space holds one already: safe to run again. The web's ``+`` (a
+    placement) makes it where asked, and is refused while the space holds
+    one, as the old reserved key refused a second. One removed does not
+    count: a new one can be made. Runs on its own (its add brackets itself).
+
+    Args:
+        spec: The name the spec registers under, the same :func:`newest` reads.
+    """
+
+    def install(
+        found: PlaneSpec,
+        *,
+        id: nu.StrArg | None = None,
+        parent: nu.StrArg | None = None,
+        name: nu.StrArg | None = None,
+    ) -> nu.Nu:
+        held = nuspace.atomic(_held(spec))
+        if id is None and parent is None and name is None:
+            seeded = add_plane(found, parent=ROOT, origin="system")
+            return nu.IfDo(nu.Bool(held).not_(), seeded)
+        taken = refuse(held, Exists, "the space holds a ", found.label, " already: one per space")
+        made = add_plane(found, id, parent=ROOT if parent is None else parent, name=name)
+        return taken >> made
+
+    return install
 
 
 def belongs(plane: nu.StrArg, base: nu.StrArg) -> nu.Nu:

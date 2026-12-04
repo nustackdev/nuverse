@@ -2,6 +2,7 @@
 
 The full commit stream, every package. Newest first.
 
+- Owlbridge, the research desk and the ops demo install once per space again
 - An agent's engine is owned by one execution, so a restarted engine cell takes over
 - The empty plane is registered and comes first in the add-plane list
 - The supervisor moves in as a hidden plane every new space installs

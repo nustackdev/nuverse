@@ -31,6 +31,7 @@ from __future__ import annotations
 from nuspace.specs import PlaneSpec, WebOptions
 from nuverse.system import core
 
+from .. import bases
 from . import cells
 from .kit import specs
 
@@ -47,4 +48,5 @@ PLANE = PlaneSpec(
     group="Demos",
     web=WebOptions(editable=True, width="board"),
     prog=core.INPROC_ASYNC,
+    install=bases.once("nudemos.research"),
 )
