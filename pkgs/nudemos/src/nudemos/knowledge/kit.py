@@ -171,7 +171,7 @@ def about(plane: nu.StrArg) -> nu.Str:
 
 def base_at(base: nu.StrArg) -> Base:
     """The root ``base``'s :class:`Base`: its plane's state."""
-    return nuspace.at.plane(id=base).state(Base)
+    return nuspace.at.id(base).state(Base)
 
 
 def on_base(plane: str, build: Callable[[nu.Str, Base], nu.Nu]) -> nu.Nu:

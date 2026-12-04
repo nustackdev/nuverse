@@ -124,7 +124,7 @@ class Shop(nu.Shape):
 
 
 #: Owlbridge's store, in the root's state: what every cell and job reads and writes.
-SHOP = nuspace.at.plane(id=ROOT_ID).state(Shop)
+SHOP = nuspace.at.id(ROOT_ID).state(Shop)
 
 
 # --- where things are -----------------------------------------------------------------------

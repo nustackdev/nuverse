@@ -89,9 +89,9 @@ def launch(root, hp, name):
         add = nuspace.ops.node.add(
             "plane", p, core.MP, name="train", spec=JOB, fabrics=[], into=job
         ) >> nuspace.cell.add(j, launch_source(hp), name="train", fabrics=[])
-        ids = nuspace.at.plane(id=p).state(Made)
+        ids = nuspace.at.id(p).state(Made)
         kept = ids.job.set(j)
-        listed = nuspace.at.plane(id=root).state(Runs).planes.set_item(p, True)
+        listed = nuspace.at.id(root).state(Runs).planes.set_item(p, True)
         policy = nuspace.system.supervisor.ON_FAILURE
         up = nuspace.system.supervisor.supervise(j, policy=policy, exists_ok=True)
         return (

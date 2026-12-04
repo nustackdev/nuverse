@@ -87,7 +87,7 @@ class System(nu.Shape):
 
 def system(base: nu.StrArg) -> System:
     """The Design plane ``base``'s :class:`System`: its plane's state."""
-    return nuspace.at.plane(id=base).state(System)
+    return nuspace.at.id(base).state(System)
 
 
 def is_root(plane: nu.StrArg) -> nu.Bool:
@@ -116,7 +116,7 @@ def root_of(plane: nu.StrArg) -> nu.Str:
     walk = nu.If(
         is_root(plane), plane, nu.If(is_root(up), up, nu.If(is_root(up2), up2, _parent(up2)))
     )
-    held = nuspace.at.plane(id=plane).state(bases.Belongs).base
+    held = nuspace.at.id(plane).state(bases.Belongs).base
     return nu.Str(nu.If(held.exists(), bases.recorded(plane), walk))
 
 

@@ -2,7 +2,7 @@
 
 A run is a headless job plane with one cell. :class:`Run` is that cell's
 state: what it trains with, how far it got, and its metrics. The job writes
-it as its own (``nuspace.here(Run)``), every other cell reads and steers it
+it as its own (``nuspace.at(".").state(Run)``), every other cell reads and steers it
 at the job's cell (:func:`run_at`). One class, imported by every cell, so the
 slots are declared once.
 
@@ -134,7 +134,7 @@ class Made(nu.Shape):
 
 def job_of(page: nu.StrArg) -> nu.Str:
     """The job under a run page, ``""`` while it has none. Bare read."""
-    return nu.Str(nuspace.at.plane(id=page).state(Made).job.fallback(""))
+    return nu.Str(nuspace.at.id(page).state(Made).job.fallback(""))
 
 
 def job_cell(job: nu.StrArg) -> nu.Str:
@@ -144,7 +144,7 @@ def job_cell(job: nu.StrArg) -> nu.Str:
 
 def run_at(job: nu.StrArg) -> Run:
     """A run's state, at its job's cell, typed as :class:`Run`."""
-    return nuspace.at.cell(id=job_cell(job)).state(Run)
+    return nuspace.at.id(job_cell(job)).state(Run)
 
 
 def sampled(series: nustd.kv.Kh57Ref, n: int) -> nu.Nu:
@@ -160,7 +160,7 @@ def runs_of(root: nu.StrArg) -> nu.List:
 
     The pages the plane keeps (:class:`Runs`) that are still in the space.
     """
-    pages = nuspace.at.plane(id=root).state(Runs).planes
+    pages = nuspace.at.id(root).state(Runs).planes
     kept = nu.list(nu.If(pages.exists(), nu.list(pages.keys()), []))
     shown = kept.iter().filter(lambda p: nuspace.cell.exists(nu.Str(p)))
 
@@ -173,7 +173,7 @@ def runs_of(root: nu.StrArg) -> nu.List:
 
 def runs_change(root: nu.StrArg) -> nu.Nu:
     """A watch on the MNIST plane's runs: one launched (its list), one removed (its children)."""
-    pages = nuspace.at.plane(id=root).state(Runs).planes
+    pages = nuspace.at.id(root).state(Runs).planes
     return nu.OnAny(nuspace.plane.on_children_change(root), pages.on_change())
 
 

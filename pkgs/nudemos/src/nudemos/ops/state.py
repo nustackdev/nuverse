@@ -142,7 +142,7 @@ class Ops(nu.Shape):
 
 
 #: The whole ops space, in the root's state: what every cell and job reads and writes.
-OPS = nuspace.at.plane(id=ROOT_ID).state(Ops)
+OPS = nuspace.at.id(ROOT_ID).state(Ops)
 
 
 def worker_of(name: nu.StrArg) -> nu.Str:

@@ -47,7 +47,7 @@ def newest(spec: str) -> nu.Str:
 
 def belongs(plane: nu.StrArg, base: nu.StrArg) -> nu.Nu:
     """``plane`` recorded as one of ``base``'s. A bare State write: the caller brackets it."""
-    return nuspace.at.plane(id=plane).state(Belongs).base.set(base)
+    return nuspace.at.id(plane).state(Belongs).base.set(base)
 
 
 def recorded(plane: nu.StrArg) -> nu.Str:
@@ -58,7 +58,7 @@ def recorded(plane: nu.StrArg) -> nu.Str:
         Removed: The base it recorded is removed.
     """
     p = nu.Str(plane)
-    held = nuspace.at.plane(id=p).state(Belongs).base
+    held = nuspace.at.id(p).state(Belongs).base
     known = nu.Str(
         Require(held.exists(), held, "plane " + p + " belongs to no base", exc_cls=Missing)
     )

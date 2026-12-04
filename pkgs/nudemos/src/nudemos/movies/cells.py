@@ -776,7 +776,7 @@ from nudemos.movies import kit
 def out(plane):
     # The whole cinematheque is this one store: browse it as it lies, and watch it change.
     lens = nustd.ui.lens.LensRef("store")
-    store = lambda base: nustd.ui.lens.browse(lens, kit.Catalog, prefix=nuspace.State.planes[nu.Str(base)])
+    store = lambda base: nustd.ui.lens.browse(lens, kit.Catalog, prefix=nuspace.State.nodes[nu.Str(base)])
     return nu.let(store, base=nuspace.atomic(kit.base_of(plane)))
 """
 

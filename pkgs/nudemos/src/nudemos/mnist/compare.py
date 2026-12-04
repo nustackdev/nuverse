@@ -28,7 +28,7 @@ from nudemos.mnist import views
 from nudemos.mnist.state import Pick, picks_made, runs_change
 
 #: The runs ticked, in this plane's state.
-PICK = nuspace.at.plane.state(Pick)
+PICK = nuspace.at('..').state(Pick)
 #: The ticks made, once, before any read: a fresh Compare has none yet.
 TICKS = nuspace.atomic(picks_made(PICK))
 """

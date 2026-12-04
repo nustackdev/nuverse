@@ -158,8 +158,8 @@ async def test_the_shelf_lists_runs_with_their_models_and_no_bytes(store):
     )
     await _trained(store, parent="r")
     # What Launch keeps: the run in the MNIST plane's list, its job on the page.
-    made = nuspace.at.plane(id="r").state(Made)
-    kept = nuspace.at.plane(id="m").state(Runs).planes.set_item("r", True)
+    made = nuspace.at.id("r").state(Made)
+    kept = nuspace.at.id("m").state(Runs).planes.set_item("r", True)
     await store.do(kept >> made.job.set("job"))
     ((job, name, view, models),) = await store.read(views.shelf("m"))
     assert (job, name, view["status"]) == ("job", "Run 1", "done")

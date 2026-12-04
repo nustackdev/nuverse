@@ -133,7 +133,7 @@ async def _start(store, cell: str) -> asyncio.Task:
 
 
 #: The run's state, where the job keeps it: its own cell's.
-RUN = nuspace.at.cell(id="job_main").state(Run)
+RUN = nuspace.at.id("job_main").state(Run)
 
 
 async def _until(check, timeout: float = 30.0) -> None:

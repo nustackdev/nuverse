@@ -2,6 +2,7 @@
 
 The full commit stream, every package. Newest first.
 
+- Demos read their state per node, through paths and ids
 - Cells, lenses and log planes read state and items per node, by path or id
 - Demos find their roots by spec and their cells by name; trainer notes follow pools
 - Log planes found by spec and path, each on the in-process async core prog

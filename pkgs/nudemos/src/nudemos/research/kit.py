@@ -121,7 +121,7 @@ class Desk(nu.Shape):
 
 
 #: The desk, in the desk plane's state: what every page reads and writes.
-DESK = nuspace.at.plane(id=BASE_ID).state(Desk)
+DESK = nuspace.at.id(BASE_ID).state(Desk)
 
 
 # --- where things are -----------------------------------------------------------------------

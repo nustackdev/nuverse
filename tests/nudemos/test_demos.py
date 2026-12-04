@@ -284,7 +284,7 @@ async def test_the_counter_ticks_once_a_second_however_many_tabs(store):
         await asyncio.sleep(3.3)
     finally:
         await _stop(*tabs)
-    count = await store.read(nuspace.at.cell(id=cid).state(_Counter).value)
+    count = await store.read(nuspace.at.id(cid).state(_Counter).value)
     assert 2 <= count <= 4
     # Both tabs follow the one count, whichever ticked.
     for tab in (one, two):
@@ -295,7 +295,7 @@ async def test_the_counter_ticks_once_a_second_however_many_tabs(store):
 async def test_the_counter_carries_on_from_its_state(store):
     await store.run(nuspace.plane.add("root", spec=counter.PLANE, id="p"))
     cid = (await _cells(store, "p"))["count"]
-    await store.do(nuspace.at.cell(id=cid).state(_Counter).value.set(41))
+    await store.do(nuspace.at.id(cid).state(_Counter).value.set(41))
     tab = _Browser()
     task = await _run(store, "p", cid, tab)
     try:
@@ -311,7 +311,7 @@ async def test_sampled_feeds_in_batches_and_charts_a_sample(store):
     tasks = [await _run(store, "p", ids["feed"], feed), await _run(store, "p", ids["chart"], chart)]
     try:
         await _until(lambda: len(chart.drawn("chart")) >= 2)
-        cursor = await store.read(nuspace.at.plane(id="p").state(_Series).cursor)
+        cursor = await store.read(nuspace.at.id("p").state(_Series).cursor)
     finally:
         await _stop(*tasks)
     assert cursor > 0

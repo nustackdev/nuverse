@@ -108,7 +108,7 @@ class Catalog(nu.Shape):
 
 def catalog(base: nu.StrArg) -> Catalog:
     """The catalog of the cinematheque ``base``: its plane's state, typed as :class:`Catalog`."""
-    return nuspace.at.plane(id=base).state(Catalog)
+    return nuspace.at.id(base).state(Catalog)
 
 
 # --- where things are -----------------------------------------------------------------------

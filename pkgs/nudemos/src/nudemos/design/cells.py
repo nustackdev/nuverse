@@ -1104,7 +1104,7 @@ from nudemos.design import job
 
 def on_build(plane, body):
     # body(job), once the page holds its job's id: the cut writes it right after the page.
-    made = nuspace.at.plane(id=plane).state(job.Made).job.on_change()
+    made = nuspace.at.id(plane).state(job.Made).job.on_change()
     ready = nu.WaitUntil(nuspace.atomic(made), nuspace.atomic(job.job_of(plane) != ""), every=2.0)
     return ready >> nu.let(lambda jb: body(nu.Str(jb)), jb=nuspace.atomic(job.job_of(plane)))
 """
