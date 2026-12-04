@@ -12,7 +12,7 @@ import nuspace
 import nuverse
 from nuspace.places import inside
 from nuspace.shapes import Space, State
-from nuspace.shapes.content import CELL, PLANE, entries
+from nuspace.shapes.content import entries
 from nuspace.specs import content_spec, kind_name, space_registry
 from nuspace.web.planes import ensure, search
 from nustd.ui.core import Frame, WsSession
@@ -55,7 +55,7 @@ class _Browser(WsSession):
 
 def _at(kind: type, key: str = "x", cell: str = "c") -> nu.Shape:
     """An item of ``kind`` on cell ``cell``, by content key."""
-    return nuspace.at.cell(id=cell).content(kind)[key]
+    return nuspace.at.id(cell).entity(kind)[key]
 
 
 async def _put(store, *writes: nu.Nu) -> None:
@@ -285,11 +285,11 @@ async def test_an_editor_keeps_its_value_in_its_cells_value_item(store, module, 
     assert ITEM == "value"
     assert await store.read(kind.match(item)) is True
     # Not in the cell's own state, which keeps only what configures it.
-    assert "value" not in (await store.read(State.cells["c"].extract()) or {})
+    assert "value" not in (await store.read(State.nodes["c"].extract()) or {})
 
 
 async def test_a_table_keeps_one_row_item_per_row(store):
-    rows = nuspace.at.cell(id="c").content(RowContent)
+    rows = nuspace.at.id("c").entity(RowContent)
     await _put(
         store,
         rows["r1"].cells["name"].set("Basil"),
@@ -298,8 +298,8 @@ async def test_a_table_keeps_one_row_item_per_row(store):
     assert sorted(await store.read(nu.list(rows.keys()))) == ["r1", "r2"]
     for key, name in [("r1", "Basil"), ("r2", "Mint")]:
         assert await store.read(RowContent.match(rows[key], text=name)) is True
-    # A plane's items of the same kind are apart from a cell's of the same id.
-    on_plane = nuspace.at.plane(id="c").content(RowContent)["r1"]
+    # Another node's items of the same kind are apart from this cell's.
+    on_plane = nuspace.at.id("p").entity(RowContent)["r1"]
     assert await store.read(RowContent.match(on_plane)) is False
 
 
@@ -307,13 +307,13 @@ async def test_find_reaches_every_items_of_a_kind_from_a_program(store):
     await _put(
         store,
         _at(NumberContent, ITEM, cell="n").value.set(250.0),
-        nuspace.at.plane(id="p").content(NumberContent)["budget"].value.set(40.0),
+        nuspace.at.id("p").entity(NumberContent)["budget"].value.set(40.0),
         _at(NumberContent, ITEM, cell="s").value.set(25.0),
     )
     found = await store.read(NumberContent.find(min=30))
-    assert [(a["scope"], a["key"], item) for a, item in found] == [
-        ([CELL, "n"], ITEM, {"value": 250.0}),
-        ([PLANE, "p"], "budget", {"value": 40.0}),
+    assert [(a["node"], a["key"], item) for a, item in found] == [
+        ("n", ITEM, {"value": 250.0}),
+        ("p", "budget", {"value": 40.0}),
     ]
 
 
@@ -321,7 +321,7 @@ async def test_find_reaches_every_items_of_a_kind_from_a_program(store):
 
 
 async def _hits(store, request: dict) -> list[tuple[str, list, str]]:
-    """``request`` searched, its cell run where the test runs: the hits as ``(kind, scope, key)``."""
+    """``request`` searched, its cell run where the test runs: the hits as ``(kind, node, key)``."""
     await store.run(search.search(request, into=MADE))
     pid = await store.run(MADE)
     (cell,) = await store.read(nuspace.plane.children(pid))
@@ -329,9 +329,9 @@ async def _hits(store, request: dict) -> list[tuple[str, list, str]]:
     namespace: dict = {}
     exec(compile(source, "search", "exec"), namespace)  # noqa: S102
     await store.run(inside(namespace["out"](), plane=pid, cell=cell))
-    hits = nuspace.at.plane(id=pid).state(search.Search).hits
+    hits = nuspace.at.id(pid).state(search.Search).hits
     found = await store.read(nu.If(hits.exists(), hits.extract(), nu.Literal([])))
-    return [(h["kind"], list(h["scope"]), h["key"]) for h in found]
+    return [(h["kind"], h["node"], h["key"]) for h in found]
 
 
 async def test_a_search_by_kind_finds_what_cells_keep(store):
@@ -349,16 +349,16 @@ async def test_a_search_by_kind_finds_what_cells_keep(store):
         kept(NumberContent, "s", 25.0),
         kept(TextContent, "t", "Basil likes sun"),
         kept(TextContent, "i", "mint"),
-        entries(RowContent, CELL, "g")["r1"].cells["name"].set("Basil"),
+        entries(RowContent, "g")["r1"].cells["name"].set("Basil"),
     )
     numbers = kind_name(NumberContent)
-    assert await _hits(store, {numbers: {"min": 100}}) == [(numbers, [CELL, "n"], ITEM)]
+    assert await _hits(store, {numbers: {"min": 100}}) == [(numbers, "n", ITEM)]
     # Asked nothing, every number, a slider's too.
     assert sorted(await _hits(store, {numbers: {}})) == [
-        (numbers, [CELL, "n"], ITEM),
-        (numbers, [CELL, "s"], ITEM),
+        (numbers, "n", ITEM),
+        (numbers, "s", ITEM),
     ]
     # Two kinds at once: the text cell and the table's row, not the text input.
     texts, rows = kind_name(TextContent), kind_name(RowContent)
     found = await _hits(store, {texts: {"text": "basil"}, rows: {"text": "basil"}})
-    assert found == [(texts, [CELL, "t"], ITEM), (rows, [CELL, "g"], "r1")]
+    assert found == [(texts, "t", ITEM), (rows, "g", "r1")]

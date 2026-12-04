@@ -92,7 +92,7 @@ class Note(nu.Shape):
 
 
 # This cell's own state.
-out = nuspace.atomic(nuspace.here(Note).hello.set("world"))
+out = nuspace.atomic(nuspace.at('.').state(Note).hello.set("world"))
 """
 
 
@@ -111,7 +111,7 @@ JOB = PlaneSpec(
 # --- what the cells share --------------------------------------------------------------------
 
 
-JOBS = nuspace.at.plane.state(Jobs)
+JOBS = nuspace.at("..").state(Jobs)
 
 OFF = "off"
 

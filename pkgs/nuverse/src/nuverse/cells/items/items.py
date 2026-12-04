@@ -59,7 +59,7 @@ class Open(nu.Shape):
 
 
 #: The running cell's open item (:class:`Open`).
-OPENED = nuspace.here(Open).opened
+OPENED = nuspace.at(".").state(Open).opened
 
 
 class Which(nustd.ui.Column):
@@ -127,9 +127,9 @@ class Listing(nu.Shape):
     opened = nustd.ui.CardRef.slot(variant="outline")
 
 
-def _listing(kind: type[Content[Any]], level: str, scope_id: str) -> nu.Nu:
+def _listing(kind: type[Content[Any]], node: str) -> nu.Nu:
     """One scope's items of ``kind``: the lines, Add, and the item open, for as long as it is shown."""
-    items = entries(kind, level, scope_id)
+    items = entries(kind, node)
     # A scope no item landed in yet has no mapping: it lists none.
     keys = nuspace.atomic(nu.list(nu.If(items.exists(), nu.list(items.keys()), [])))
     lines, opened = Listing.lines, Listing.opened
@@ -196,8 +196,9 @@ def _shown(held: nu.Nu) -> nu.Nu:
     """The listing for the kind and scope a target names, or why there is none."""
     kind = kind_of(held)
 
-    def listed(level: str, scope_id: nu.Str, _: nu.Str) -> nu.Nu:
-        built = nu.Eval(ForKind(kind, BODY.listing, level, scope_id, build=_listing))
+    def listed(level: str, node: nu.Str, _: nu.Str) -> nu.Nu:
+        del level
+        built = nu.Eval(ForKind(kind, BODY.listing, node, build=_listing))
 
         def failed(err: nu.Nu) -> nu.Nu:
             return BODY.note.set(nu.Str("Cannot list these items: ") + nu.str(err))

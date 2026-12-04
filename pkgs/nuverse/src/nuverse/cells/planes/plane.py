@@ -56,7 +56,7 @@ def _shown(plane: nu.Nu) -> nu.Nu:
 
 def out() -> nu.Nu:
     """Make the plane on the first run, then show the link to it for as long as the cell runs."""
-    held = nuspace.here(Made).plane
+    held = nuspace.at(".").state(Made).plane
     first = nu.let(
         lambda made: nu.IfDo(nu.Str(made) == "", _make(held)),
         made=nuspace.atomic(held.fallback("")),

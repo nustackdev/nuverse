@@ -84,7 +84,7 @@ def root_of(plane: nu.StrArg) -> nu.Str:
 
 def at_root(root: nu.StrArg) -> Config:
     """The root's config: its plane state read through :class:`Config`. Builds refs, reads nothing."""
-    return nuspace.at.plane(id=root).state(Config)
+    return nuspace.at.id(root).state(Config)
 
 
 def config(root: nu.StrArg) -> nu.Dict:

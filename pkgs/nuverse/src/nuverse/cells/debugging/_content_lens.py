@@ -1,14 +1,14 @@
-"""What the content lenses share: one scope's items, browsed as kind, then content key, then the item.
+"""What the content lenses share: one node's items, browsed as kind, then content key, then the item.
 
 A content lens (:mod:`.space_content_lens`, :mod:`.plane_content_lens`,
-:mod:`.cell_content_lens`) shows the items of one scope as cascading
-columns. The first column is every installed kind holding items in the
-scope. The second is the picked kind's content keys, one page. From the
+:mod:`.cell_content_lens`) shows the items of one node (a cell, a plane,
+or root for the space's own) as cascading columns. The first column is
+every installed kind holding items at the node. The second is the picked kind's content keys, one page. From the
 third on, the picked item raw, its stored fields browsed as any lens
 browses storage. Below the columns, the same item drawn with its kind's
 ``render``.
 
-Read only. It repaints on any write to the scope's items, so what is shown
+Read only. It repaints on any write to the node's items, so what is shown
 is what is stored.
 """
 
@@ -22,7 +22,7 @@ import nustd.kv
 import nustd.ui
 import nustd.ui.lens
 from nu.lang import Cardinality
-from nuspace.shapes.content import CELL, PLANE, entries
+from nuspace.shapes.content import entries
 from nuspace.specs import content_specs, kind_name
 from nustd.ui.lens.columns import LensFailed
 
@@ -84,13 +84,13 @@ def _door(key: nu.Nu, kind: str, preview: str = "") -> nu.Nu:
     return nu.Dict.of(key=key, kind=kind, preview=preview, navigable=True, vtype="")
 
 
-def _keys(kind: type[Content[Any]], scope: tuple[str, str], limit: int) -> nu.List:
-    """One page of the content keys of ``kind``'s items in ``scope``, ``[]`` for a scope with none."""
-    held = entries(kind, *scope)
+def _keys(kind: type[Content[Any]], scope: str, limit: int) -> nu.List:
+    """One page of the content keys of ``kind``'s items at node ``scope``, ``[]`` for a node with none."""
+    held = entries(kind, scope)
     return nu.List(nu.If(held.exists(), nu.List(held.keys(limit=limit)), []))
 
 
-def _kinds_column(specs: dict[str, ContentSpec], scope: tuple[str, str], max_rows: int) -> nu.Nu:
+def _kinds_column(specs: dict[str, ContentSpec], scope: str, max_rows: int) -> nu.Nu:
     """The kinds holding items in ``scope``, one row each, its spec's label as preview."""
 
     def held(name: str, spec: ContentSpec) -> nu.Nu:
@@ -107,7 +107,7 @@ def _kinds_column(specs: dict[str, ContentSpec], scope: tuple[str, str], max_row
     return _column("mapping", rows, max_rows)
 
 
-def _keys_column(kind: type[Content[Any]], scope: tuple[str, str], max_rows: int) -> nu.Nu:
+def _keys_column(kind: type[Content[Any]], scope: str, max_rows: int) -> nu.Nu:
     """The content keys of ``kind``'s items in ``scope``, one page, one row each."""
     keys = _keys(kind, scope, max_rows)
     return _column(
@@ -115,20 +115,12 @@ def _keys_column(kind: type[Content[Any]], scope: tuple[str, str], max_rows: int
     )
 
 
-def _raw(kind: type[Content[Any]], level: str, scope_id: str, key: str) -> nu.Nu:
+def _raw(kind: type[Content[Any]], node: str, key: str) -> nu.Nu:
     """The item's own ref, under which the kind's fields are stored: what a lens browses from."""
-    name = kind_name(kind)
-    if level == CELL:
-        held = nuspace.State.content_cells[name].cells[scope_id].entries
-    elif level == PLANE:
-        held = nuspace.State.content_planes[name].planes[scope_id].entries
-    else:
-        held = nuspace.State.content_space[name].entries
-    return held[key]
+    return nuspace.State.entities_by_kind[kind_name(kind)].nodes[node].entries[key]
 
 
 def content_columns(
-    level: str,
     scope_id: str,
     cursor: Sequence[object] | None,
     max_rows: int = MAX_ROWS,
@@ -141,12 +133,11 @@ def content_columns(
     the item lives.
 
     Args:
-        level: The scope's level.
-        scope_id: The scope's id, ``""`` for the space.
+        scope_id: The node's id, root's for the space.
         cursor: The browser's cursor: a kind name, a content key, then a path in the item.
         max_rows: How many rows one column ships.
     """
-    scope = (level, str(scope_id))
+    scope = str(scope_id)
     specs = _specs()
     steps = tuple(str(s) for s in (cursor or ()))
     cols = [_kinds_column(specs, scope, max_rows)]
@@ -161,7 +152,7 @@ def content_columns(
         return head
     kind = specs[steps[0]].kind
     item = nustd.ui.lens.column_terms(
-        kind.schema(), steps[2:], prefix=_raw(kind, *scope, steps[1]), max_rows=max_rows
+        kind.schema(), steps[2:], prefix=_raw(kind, scope, steps[1]), max_rows=max_rows
     )
     return nu.List.of(head, item).iter().flatten().to_list()
 
@@ -170,20 +161,19 @@ def content_columns(
 ContentColumns = nu.host(content_columns, name="ContentColumns")
 
 
-def browse(level: str, scope_id: nu.StrArg) -> nu.Nu:
-    """One scope's items as columns, and the item at the cursor drawn, for as long as it is shown.
+def browse(scope_id: nu.StrArg) -> nu.Nu:
+    """One node's items as columns, and the item at the cursor drawn, for as long as it is shown.
 
     Never finishes: it repaints on every move of the cursor and, a burst
-    waited out, on every write to the scope's items of any installed kind.
+    waited out, on every write to the node's items of any installed kind.
 
     Args:
-        level: The scope's level, one of ``nuspace.shapes.content.LEVELS``.
-        scope_id: The scope's id, ``""`` for the space.
+        scope_id: The node's id, root's for the space.
     """
     lens, item = View.lens, View.item
 
     def columns(steps: nu.Nu) -> nu.Nu:
-        built = ContentColumns(level, scope_id, steps)
+        built = ContentColumns(scope_id, steps)
         return nu.TryCatch(
             nu.Eval(built, promise={"cardinality": Cardinality.SCALAR}),
             catch=lambda error: nu.List.of(LensFailed(nu.ToStr(error))),
@@ -191,7 +181,7 @@ def browse(level: str, scope_id: nu.StrArg) -> nu.Nu:
 
     def drawn(steps: nu.Nu) -> nu.Nu:
         kind, key = nu.Str(nu.GetItem(steps, nu.Int(0))), nu.Str(nu.GetItem(steps, nu.Int(1)))
-        drawn = drawing(kind, level, scope_id, key, item.drawn)
+        drawn = drawing(kind, scope_id, key, item.drawn)
 
         def failed(error: nu.Nu) -> nu.Nu:
             return item.note.set(nu.Str("Cannot draw this item: ") + nu.str(error))
@@ -207,8 +197,8 @@ def browse(level: str, scope_id: nu.StrArg) -> nu.Nu:
             shown >> item.erase() >> nu.IfDo(steps.len() >= 2, drawn(steps)), scope=nuspace.State
         )
 
-    # The scope's items of each installed kind, one subscription each.
-    changes = [entries(spec.kind, level, scope_id).on_change() for spec in _specs().values()]
+    # The node's items of each installed kind, one subscription each.
+    changes = [entries(spec.kind, scope_id).on_change() for spec in _specs().values()]
 
     def live(cursor: nu.Nu, pending: nu.Nu) -> nu.Nu:
         moved = nu.ReactEvery(
@@ -227,17 +217,15 @@ def browse(level: str, scope_id: nu.StrArg) -> nu.Nu:
 
 
 def picked(
-    level: str,
     options: nu.Nu,
     first: nu.StrArg,
     moved: nu.Nu,
 ) -> nu.Nu:
-    """A dropdown of scopes at ``level`` and :func:`browse` on the one picked, for as long as it runs.
+    """A dropdown of nodes and :func:`browse` on the one picked, for as long as it runs.
 
     Picking one restarts the lens on it, its cursor at the root.
 
     Args:
-        level: The scopes' level.
         options: The scopes as select options, ``{value: id, label}``. A bare read.
         first: The scope picked first.
         moved: An event: scopes added or removed, so they are listed again. A bare subscription.
@@ -246,7 +234,7 @@ def picked(
     listed = pick.set_options(nuspace.atomic(options))
     lens_on_pick = nu.ReactLatest(
         pick.on_change(),
-        nu.let(lambda at: browse(level, nu.Str(at)), at=nu.Str(pick)),
+        nu.let(lambda at: browse(nu.Str(at)), at=nu.Str(pick)),
         initial=True,
     )
     relisted = nu.ReactEvery(nuspace.atomic(moved), listed)

@@ -48,7 +48,7 @@ class _Page(nu.Shape):
 
 
 def _level(plane: str) -> nu.Nu:
-    return nuspace.at.plane(id=plane).state(_Page).level.fallback(-1.0)
+    return nuspace.at.id(plane).state(_Page).level.fallback(-1.0)
 
 
 async def _load(store, plane: str, cell: str) -> nu.Nu:
@@ -303,7 +303,7 @@ async def test_a_slider_left_off_start_says_so(store):
     cells = await _plane(store)
     first = _dicts(await _run(store, "s", cells["dial"]))
     assert "Still at" not in _texts(first)
-    await store.do(nuspace.at.plane(id="s").state(_Page).level.set(48.0))
+    await store.do(nuspace.at.id("s").state(_Page).level.set(48.0))
     frames = _dicts(await _run(store, "s", cells["dial"]))
     assert "Still at 48, where you left it." in _texts(frames)
     assert 48.0 in _payloads(frames, ("turn", "level"))

@@ -19,7 +19,7 @@ import nuspace
 import nustd.blob
 from nuspace.kernel.body import Rewrites
 from nuspace.places import inside
-from nuspace.shapes.content import CELL, entries
+from nuspace.shapes.content import entries
 from nuspace.web.env import session_env
 from nustd.ui.core import OP_NOTIFY, Frame, WsSession
 from nustd.ui.core.session import Session
@@ -224,7 +224,7 @@ async def _blob(store, blobs: nu.Nu, bid: str) -> bytes:
 
 
 def _item(cell: str = "c", key: str = "value") -> nu.Nu:
-    return nuspace.at.cell(id=cell).content(FileContent)[key]
+    return nuspace.at.id(cell).entity(FileContent)[key]
 
 
 async def _listening() -> None:
@@ -399,7 +399,7 @@ def _seen(tab: _Tab, name: str) -> bool | None:
 
 
 def _shot(cell: str = "c") -> nu.Nu:
-    return nuspace.at.cell(id=cell).state(camera.Shot)
+    return nuspace.at.id(cell).state(camera.Shot)
 
 
 async def test_a_mic_take_is_kept_in_the_blob_store_and_plays_above(store, tmp_path, blobs):
@@ -503,7 +503,7 @@ async def test_a_camera_mode_is_kept_in_the_cell_and_names_its_button(store, tmp
 
 
 def _files(cell: str = "c") -> nu.Nu:
-    return entries(FileContent, CELL, cell)
+    return entries(FileContent, cell)
 
 
 def _keys(cell: str = "c") -> nu.Nu:

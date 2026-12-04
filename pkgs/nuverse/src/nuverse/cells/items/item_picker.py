@@ -4,7 +4,7 @@ Its Config names the kind, by name, from the installed kinds
 (:mod:`._editing`); left as it is, text. It lists every item of the kind,
 from every scope, as ``Content.find`` walks them, each drawn with its kind's
 ``render_hit`` and a Pick button. The picked item's address,
-``{"kind", "scope": [level, id], "key"}``
+``{"kind", "node", "key"}``
 (:func:`nuspace.shapes.content.address`), is the cell's own state,
 :data:`LINK`: a program follows the link with
 ``nuspace.specs.content_spec(kind).kind`` and
@@ -21,6 +21,7 @@ import nuspace
 import nustd.kv
 import nustd.ui
 from nuspace.shapes.content import kind_name
+from nuspace.shapes.node import ROOT
 from nuspace.specs import CellSpec
 
 from .. import source
@@ -52,7 +53,7 @@ class Link(nu.Shape):
 
 
 #: The running cell's picked address (:class:`Link`).
-LINK = nuspace.here(Link).address
+LINK = nuspace.at(".").state(Link).address
 
 
 class Picked(nustd.ui.Row):
@@ -121,11 +122,16 @@ class Candidates(nu.Shape):
     rows = nustd.ui.ColumnRef.slot(Candidate.slot(gap=2, align="center", grow={"about": 1}), gap=1)
 
 
+def _kind_of(node: nu.Str) -> nu.Str:
+    """Where an item lives, as the candidate line says it: ``cell``, ``plane``, or ``space`` for root."""
+    kind = nuspace.atomic(nuspace.Space.nodes[node].kind.fallback(""))
+    return nu.Str(nu.If(node == ROOT, "space", kind))
+
+
 def _drawn(address: nu.Nu, under: nu.Nu, *, catch: nu.Nu) -> nu.Nu:
     """The item at ``address`` drawn as a hit under ``under``; ``catch`` when it cannot be."""
     at = nu.Dict(address)
-    scope = nu.List(at["scope"])
-    drawn = drawing(at["kind"], scope[0], scope[1], at["key"], under, hit=True)
+    drawn = drawing(at["kind"], at["node"], at["key"], under, hit=True)
     return nu.TryCatch(drawn, catch=lambda _: catch)
 
 
@@ -135,14 +141,15 @@ def _candidates(kind: type[Content[Any]]) -> nu.Nu:
 
     def drawn(entry: nu.Nu) -> nu.Nu:
         i, address = nu.List(entry)[0], nu.Dict(nu.List(nu.List(entry)[1])[0])
-        row, scope = rows[nu.Int(i)], nu.List(address["scope"])
+        row = rows[nu.Int(i)]
         about = row.about
+        node = nu.Str(address["node"])
         level = about.where[0].to(nustd.ui.TextRef.slot(tone="muted", size="sm"))
         key = about.where[1].to(nustd.ui.TextRef.slot(mono=True, size="sm"))
         # The hit first: the row's parts draw in the order first written.
         return (
             _drawn(address, about.hit, catch=about.hit.erase())
-            >> level.set(nu.str(scope[0]) + nu.Str(" ") + nu.str(scope[1]))
+            >> level.set(_kind_of(node) + nu.Str(" ") + node)
             >> key.set(nu.str(address["key"]))
             >> row.pick.init()
         )
@@ -165,13 +172,8 @@ def _candidates(kind: type[Content[Any]]) -> nu.Nu:
         )
         return draw >> nu.ForEachParAsync(entries, acts)
 
-    # Any item of the kind, at any scope: its three subtrees.
-    name = kind_name(kind)
-    changed = nu.OnAny(
-        nuspace.State.content_cells[name].on_change(),
-        nuspace.State.content_planes[name].on_change(),
-        nuspace.State.content_space[name].on_change(),
-    )
+    # Any item of the kind, at any node: its one subtree.
+    changed = nuspace.State.entities_by_kind[kind_name(kind)].on_change()
     return nu.ReactLatest(changed, nu.let(listed, found=nuspace.atomic(kind.find())), initial=True)
 
 

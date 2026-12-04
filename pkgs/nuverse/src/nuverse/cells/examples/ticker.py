@@ -22,7 +22,7 @@ class Tick(nu.Shape):
 
 def out() -> nu.Nu:
     """Count a second at a time, for as long as the cell runs, and show the count."""
-    tile, n = nustd.ui.StatRef("seconds"), nuspace.here(Tick).n
+    tile, n = nustd.ui.StatRef("seconds"), nuspace.at(".").state(Tick).n
     # One short commit per tick, never one held across the loop.
     step = nuspace.atomic(n.set(n.fallback(0) + 1) >> tile.set_value(nu.str(n)))
     return tile.set_label("Seconds this plane was open") >> nu.ForeverDo(nu.DelayedDo(1.0, step))

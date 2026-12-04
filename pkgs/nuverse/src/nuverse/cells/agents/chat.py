@@ -197,7 +197,7 @@ class View(nu.Shape):
     chat = Conversation.slot(gap=3)
 
 
-HELD = nuspace.here(Chat)
+HELD = nuspace.at(".").state(Chat)
 SETUP, CHAT = View.setup, View.chat
 HEADER, ENTRIES, PLAN, COMPOSER = CHAT.header, CHAT.entries, CHAT.plan, CHAT.box.composer
 

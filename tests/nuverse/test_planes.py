@@ -395,7 +395,7 @@ async def test_planes_redraws_a_shown_row_alone_and_ignores_planes_not_shown(sto
 # --- jobs --------------------------------------------------------------------------------
 
 
-JOBS = nuspace.at.plane(id="jp").state(jobs.Jobs)
+JOBS = nuspace.at.id("jp").state(jobs.Jobs)
 SELECTED = JOBS.selected
 
 
@@ -451,7 +451,7 @@ async def test_a_new_job_runs_its_starter(store):
     exec(compile(jobs.MAIN, "main", "exec"), scope)  # noqa: S102
     out = scope["out"]
     await store.run(inside(out, plane=job, cell=main))
-    assert await store.read(State.cells[main].extract()) == {"hello": "world"}
+    assert await store.read(State.nodes[main].extract()) == {"hello": "world"}
 
 
 async def test_the_jobs_table_lists_jobs_only_and_selects_on_click(store):

@@ -121,7 +121,7 @@ class Page(nu.Shape):
     level = nustd.kv.FloatRef.slot()        # the number the meter below reads
 
 
-PAGE = nuspace.at.plane.state(Page)         # this plane's state, shared by its cells
+PAGE = nuspace.at('..').state(Page)         # this plane's state, shared by its cells
 
 
 class Turn(nustd.ui.Card):
@@ -169,7 +169,7 @@ class Page(nu.Shape):
     level = nustd.kv.FloatRef.slot()        # the number from the slider above
 
 
-PAGE = nuspace.at.plane.state(Page)         # this plane's state, shared by its cells
+PAGE = nuspace.at('..').state(Page)         # this plane's state, shared by its cells
 
 
 class Reading(nustd.ui.Row):

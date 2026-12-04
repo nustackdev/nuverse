@@ -10,7 +10,6 @@ from typing import TYPE_CHECKING
 
 import nuspace
 from nuspace.places import Here
-from nuspace.shapes.content import CELL as CELL_LEVEL
 from nuspace.specs import CellSpec
 
 from .. import source
@@ -29,7 +28,7 @@ def out() -> nu.Nu:
     """The dropdown and the picked cell's items as columns, for as long as the cell runs."""
     plane = Here.plane
     moved = nuspace.plane.on_children_change(plane)
-    return picked(CELL_LEVEL, cell_options(plane), Here.cell, moved)
+    return picked(cell_options(plane), Here.cell, moved)
 
 
 CELL = CellSpec(

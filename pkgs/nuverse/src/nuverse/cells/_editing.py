@@ -8,7 +8,7 @@ says which the input holds, id by default) and the item's content key
 (blank for :data:`ITEM`). Where it points is the cell's own state
 (:class:`Target`), so two editors pointed at one item edit it together, and
 a program can point one by writing it
-(``nuspace.at.cell(id=c).state(Target).target.set(...)``).
+(``nuspace.at.id(c).state(Target).target.set(...)``).
 
 Every editor draws on one surface, :class:`Editor`: its control in a Field
 labelled with the cell's name, and Config behind a gear at the label's end
@@ -35,7 +35,8 @@ from nu.engine import Declared
 from nu.lang import ScalarQuery
 from nuspace.errors import Exists, Missing, Refused
 from nuspace.places import Here
-from nuspace.shapes.content import CELL, PLANE, SPACE, entries
+from nuspace.shapes.content import entries
+from nuspace.shapes.node import ROOT
 from nuspace.specs import content_spec, content_specs
 from nustd.ui.core import Ref as UiRef
 
@@ -92,6 +93,11 @@ __all__ = [
 ]
 
 
+#: The scope levels a Config picks from: which node holds the item. A cell
+#: (this one by default), a plane (this one by default) or the space, whose
+#: items are the root plane's.
+CELL, PLANE, SPACE = "cell", "plane", "space"
+
 #: The content key of the item an editor edits when its Config names none.
 ITEM = "value"
 
@@ -129,7 +135,7 @@ class Target(nu.Shape):
 
 
 #: The running cell's :class:`Target`.
-TARGET = nuspace.here(Target).target
+TARGET = nuspace.at(".").state(Target).target
 
 
 #: One row of a Config panel: its label in a left column, the control beside it.
@@ -254,11 +260,11 @@ def pointed(
     *,
     missing: Callable[[nu.Str], nu.Nu] | None = None,
 ) -> nu.Nu:
-    """``body(level, scope id, key)`` for the item a target names, blanks filled.
+    """``body(level, node id, key)`` for the item a target names, blanks filled.
 
-    ``level`` is a python str, one of the three, so ``body`` can build a ref
-    on it (:func:`~nuspace.shapes.content.entries`); the id and the key are
-    terms.
+    ``level`` is a python str, one of the three; the node id (root's for
+    the space) and the key are terms, so ``body`` builds the item's ref on
+    them (:func:`~nuspace.shapes.content.entries`).
 
     Named by path (``../notes``, ``/team``, ``~id/draft``; relative paths
     from this cell), the scope is resolved to its id, one read per segment,
@@ -299,7 +305,7 @@ def pointed(
     return nu.IfDo(
         level == PLANE,
         on(PLANE, Here.plane),
-        nu.IfDo(level == SPACE, body(SPACE, nu.Str(""), key), on(CELL, Here.cell)),
+        nu.IfDo(level == SPACE, body(SPACE, nu.Str(ROOT), key), on(CELL, Here.cell)),
     )
 
 
@@ -317,8 +323,9 @@ def editing(
     """
     held = nuspace.atomic(TARGET.fallback({}))
 
-    def edit(at: str, scope_id: nu.Str, key: nu.Str) -> nu.Nu:
-        return body(entries(kind, at, scope_id)[key])
+    def edit(at: str, node: nu.Str, key: nu.Str) -> nu.Nu:
+        del at
+        return body(entries(kind, node)[key])
 
     return nu.ReactLatest(
         TARGET.on_change(),
@@ -340,7 +347,7 @@ def where(
             (:data:`KIND`, :data:`LEVEL`), ``scope`` and ``by`` from
             :func:`scoped`, ``key`` an input.
         shown: What a select shows for a part the target leaves blank, by
-            name. ``level`` shows :data:`~nuspace.shapes.content.CELL`,
+            name. ``level`` shows :data:`CELL`,
             ``by`` :data:`BY_ID`.
 
     Returns:
@@ -428,7 +435,7 @@ def bounded(state: nu.Shape, control: nu.Nu) -> tuple[nu.Nu, list[nu.Nu]]:
     """``state``'s min, max and step on ``control`` and in :data:`BOUNDS`, both ways.
 
     What a number input and a slider configure: their bounds or range, and step.
-    ``state`` is the cell's own, eg ``nuspace.here(Range)``.
+    ``state`` is the cell's own, eg ``nuspace.at(".").state(Range)``.
 
     Returns:
         What draws them, and the reactions keeping them live.
@@ -527,29 +534,28 @@ class ForKind(ScalarQuery):
         return athunk
 
 
-def render(kind: type[Content[Any]], level: str, scope_id: str, key: str) -> nu.Nu:
+def render(kind: type[Content[Any]], node: str, key: str) -> nu.Nu:
     """One item drawn in full by its kind's ``render``: a :class:`ForKind` build."""
-    return kind.render(entries(kind, level, scope_id)[key])
+    return kind.render(entries(kind, node)[key])
 
 
-def render_hit(kind: type[Content[Any]], level: str, scope_id: str, key: str) -> nu.Nu:
+def render_hit(kind: type[Content[Any]], node: str, key: str) -> nu.Nu:
     """One item drawn as a search hit by its kind's ``render_hit``: a :class:`ForKind` build."""
-    return kind.render_hit(entries(kind, level, scope_id)[key])
+    return kind.render_hit(entries(kind, node)[key])
 
 
 def drawing(
     kind: nu.StrArg,
-    level: nu.StrArg,
-    scope_id: nu.StrArg,
+    node: nu.StrArg,
     key: nu.StrArg,
     under: nu.Nu,
     *,
     hit: bool = False,
 ) -> nu.Nu:
-    """The item at an address, all four known only at run time, drawn under ``under``. Brackets itself.
+    """The item at an address, all three known only at run time, drawn under ``under``. Brackets itself.
 
     Raises:
         LookupError: When it runs, no installed kind has the name.
     """
-    built = ForKind(kind, under, level, scope_id, key, build=render_hit if hit else render)
+    built = ForKind(kind, under, node, key, build=render_hit if hit else render)
     return nu.Eval(built)

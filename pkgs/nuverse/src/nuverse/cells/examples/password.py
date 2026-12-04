@@ -79,7 +79,7 @@ CHARSET = Box.characters.charset
 
 def out() -> nu.Nu:
     """The generator, for as long as the cell runs: an option changed, or Generate, draws again."""
-    state = nuspace.here(Pass)
+    state = nuspace.at(".").state(Pass)
     length = state.length.fallback(20)
     upper, digits, symbols = (s.fallback(True) for s in (state.upper, state.digits, state.symbols))
     alphabet = (

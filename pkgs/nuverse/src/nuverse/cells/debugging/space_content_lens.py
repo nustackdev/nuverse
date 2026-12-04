@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from nuspace.shapes.content import SPACE
+from nuspace.shapes.node import ROOT
 from nuspace.specs import CellSpec
 
 from .. import source
@@ -20,7 +20,7 @@ __all__ = ["CELL", "out"]
 
 def out() -> nu.Nu:
     """The space's items as columns, and the item at the cursor drawn, for as long as the cell runs."""
-    return browse(SPACE, "")
+    return browse(ROOT)
 
 
 CELL = CellSpec(

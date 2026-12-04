@@ -1,6 +1,6 @@
 """What an agent plane keeps: its Spec, the Session, the Asks, and the Trace of Turns and Entries.
 
-Everything sits in the agent plane's own state, ``State.planes[plane]``,
+Everything sits in the agent plane's own state, ``State.nodes[plane]``,
 one slot per name across these Shapes. Names follow ACP where the value is
 ACP's. Only the engine writes :class:`Session` and :class:`Trace`; views
 and agents write :class:`Asks` and a permission entry's ``answer``, through
@@ -117,19 +117,19 @@ class Trace(nu.Shape):
 
 def spec_of(plane: nu.StrArg) -> Spec:
     """Agent plane ``plane``'s :class:`Spec`. A ref, nothing read."""
-    return nuspace.at.plane(id=plane).state(Spec)
+    return nuspace.at.id(plane).state(Spec)
 
 
 def session_of(plane: nu.StrArg) -> Session:
     """Agent plane ``plane``'s :class:`Session`. A ref, nothing read."""
-    return nuspace.at.plane(id=plane).state(Session)
+    return nuspace.at.id(plane).state(Session)
 
 
 def asks_of(plane: nu.StrArg) -> Asks:
     """Agent plane ``plane``'s :class:`Asks`. A ref, nothing read."""
-    return nuspace.at.plane(id=plane).state(Asks)
+    return nuspace.at.id(plane).state(Asks)
 
 
 def trace_of(plane: nu.StrArg) -> Trace:
     """Agent plane ``plane``'s :class:`Trace`. A ref, nothing read."""
-    return nuspace.at.plane(id=plane).state(Trace)
+    return nuspace.at.id(plane).state(Trace)

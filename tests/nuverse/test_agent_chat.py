@@ -117,7 +117,7 @@ async def _chatting(store, browser: _Browser, monkeypatch) -> tuple[asyncio.Task
     await _wait(lambda: browser.has("start"))
     await asyncio.sleep(0.1)
     browser.notify("start", {"event": "click"})
-    held = nuspace.at.cell(id="c").state(chat.Chat).plane
+    held = nuspace.at.id("c").state(chat.Chat).plane
     plane = await until(store, held.fallback(""), bool)
     await _wait(lambda: browser.has("composer") and browser.has("status"))
     return task, plane
@@ -136,7 +136,7 @@ async def test_setup_starts_a_chat_and_the_chat_draws_the_trace(store, monkeypat
         assert browser.last("agent") == "claude"
         await asyncio.sleep(0.1)
         browser.notify("start", {"event": "click"})
-        held = nuspace.at.cell(id="c").state(chat.Chat).plane
+        held = nuspace.at.id("c").state(chat.Chat).plane
         plane = await until(store, held.fallback(""), bool)
         spec = agents.spec(plane)
         assert await store.read(nu.Dict.of(agent=spec.agent, cwd=spec.cwd)) == {
