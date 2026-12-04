@@ -17,7 +17,7 @@ import nuspace
 import nuspace.kernel
 import nuspace.web as web
 import nustd.ui
-from nuspace.specs import PlaneSpec, WebOptions
+from nuspace.specs import CellSpec, PlaneSpec, WebOptions
 from nuverse.planes import shim
 from nuverse.planes.runs import (
     BACKEND_COLUMN,
@@ -31,6 +31,7 @@ from nuverse.planes.runs import (
     ms,
     tile,
 )
+from nuverse.system import core
 
 
 __all__ = [
@@ -163,8 +164,8 @@ PLANE = PlaneSpec(
     "Workers",
     icon="cpu",
     description="The workers the backends hold, kept live.",
-    cells=(("counts", COUNTS), ("workers", TABLE)),
+    cells=(CellSpec("counts", "Counts", COUNTS), CellSpec("workers", "Workers", TABLE)),
     group="System",
     web=WebOptions(editable=True),
-    backend="async",
+    prog=core.INPROC_ASYNC,
 )

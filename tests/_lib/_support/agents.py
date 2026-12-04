@@ -17,7 +17,6 @@ import nu
 import nuspace
 from _support.made import MADE
 from nuspace.places import inside
-from nuspace.specs import SpecCells
 from nuverse import agents
 from nuverse.agents import engine, terms
 
@@ -107,7 +106,7 @@ async def start(
     if plane is None:
         plane = await store.made(agents.add("fake", cwd, into=MADE))
     run = await store.made(nuspace.atomic(nuspace.plane_run.add(plane, into=MADE)))
-    cell = await store.read(nuspace.at.plane(id=plane).state(SpecCells).ids["engine"])
+    cell = await store.read(nuspace.Space.indexes.by_name[plane].ids["engine"])
     term = inside(engine.engine(plane, idle=idle), plane=plane, cell=cell, plane_run=run)
     task = asyncio.create_task(store.run(term))
     held = Engine(store, plane, run, task)

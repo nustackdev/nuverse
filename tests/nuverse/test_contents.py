@@ -13,7 +13,7 @@ import nuverse
 from nuspace.places import inside
 from nuspace.shapes import Space, State
 from nuspace.shapes.content import CELL, PLANE, entries
-from nuspace.specs import add_cell, content_spec, kind_name, space_registry
+from nuspace.specs import content_spec, kind_name, space_registry
 from nuspace.web.planes import ensure, search
 from nustd.ui.core import Frame, WsSession
 from nustd.ui.core.session import Session
@@ -33,6 +33,7 @@ from nuverse.contents.flag import FlagContent
 from nuverse.contents.number import NumberContent
 from nuverse.contents.row import RowContent
 from nuverse.contents.text import TextContent
+from nuverse.system import core
 
 
 CONTENTS = nuverse.extension().contents
@@ -259,7 +260,7 @@ async def test_a_hit_on_an_item_never_written_draws_blank(store):
 
 
 async def _plane(store, plane: str = "p", **kwargs: object) -> None:
-    await store.do(nuspace.plane.add(plane, backend="async", **kwargs))
+    await store.do(nuspace.plane.add("root", core.INPROC_ASYNC, id=plane, **kwargs))
 
 
 @pytest.mark.parametrize(
@@ -278,7 +279,7 @@ async def _plane(store, plane: str = "p", **kwargs: object) -> None:
 )
 async def test_an_editor_keeps_its_value_in_its_cells_value_item(store, module, kind, value):
     await _plane(store)
-    await store.do(add_cell("p", module.CELL, id="c", fabrics=["ui"]))
+    await store.do(nuspace.cell.add("p", spec=module.CELL, id="c", fabrics=["ui"]))
     item = _at(kind, ITEM)
     await _put(store, item.value.set(value))
     assert ITEM == "value"
@@ -323,8 +324,8 @@ async def _hits(store, request: dict) -> list[tuple[str, list, str]]:
     """``request`` searched, its cell run where the test runs: the hits as ``(kind, scope, key)``."""
     await store.run(search.search(request, into=MADE))
     pid = await store.run(MADE)
-    (cell,) = await store.read(nu.list(Space.planes[pid].cells.keys()))
-    source = await store.read(Space.cells[cell].prog)
+    (cell,) = await store.read(nuspace.plane.children(pid))
+    source = await store.read(Space.nodes[cell].prog)
     namespace: dict = {}
     exec(compile(source, "search", "exec"), namespace)  # noqa: S102
     await store.run(inside(namespace["out"](), plane=pid, cell=cell))
@@ -341,7 +342,7 @@ async def test_a_search_by_kind_finds_what_cells_keep(store):
     await _plane(store, name="Budget")
     made = [(number_input, "n"), (slider, "s"), (text_editor, "t"), (text_input, "i"), (table, "g")]
     for module, cid in made:
-        await store.do(add_cell("p", module.CELL, id=cid, fabrics=["ui"]))
+        await store.do(nuspace.cell.add("p", spec=module.CELL, id=cid, fabrics=["ui"]))
     await _put(
         store,
         kept(NumberContent, "n", 250.0),

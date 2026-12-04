@@ -26,6 +26,7 @@ from nustd.ui.core.session import Session
 from nustd.ui.uploads import UploadView
 from nuverse.cells.media import audio, camera, file, gallery, image, mic, video
 from nuverse.contents.file import FileContent, Hit, MimeIs, kind
+from nuverse.system import core
 
 
 if TYPE_CHECKING:
@@ -203,15 +204,15 @@ async def _settles(store, term: nu.Nu, check: Callable[[object], bool]) -> objec
 
 
 async def _spec_cell(store, spec: object, cell: str = "c", plane: str = "p") -> None:
-    if not await store.read(nuspace.plane.exists(plane)):
-        await store.do(nuspace.plane.add(id=plane, backend="async"))
-    await store.do(nuspace.specs.add_cell(plane, spec, id=cell))
+    if not await store.read(nuspace.cell.exists(plane)):
+        await store.do(nuspace.plane.add("root", core.INPROC_ASYNC, id=plane))
+    await store.do(nuspace.cell.add(plane, spec=spec, id=cell))
 
 
 async def _running(store, tab: _Tab, blobs: nu.Nu, cell: str = "c", plane: str = "p"):
     """The cell's program, loaded as the kernel loads it, run with the tab, its uploads and the store."""
     env = session_env(lambda: "127.0.0.1:9")("s1")
-    prog = Space.cells[cell].prog
+    prog = Space.nodes[cell].prog
     load = prog.load(scope={"plane": plane, "cell": cell}, rewrite=Rewrites(env.rewrite))
     term = inside(await store.run(nuspace.atomic(load)), plane=plane, cell=cell)
     ctx = store.ctx.bind(Session, tab).bind(UploadView, UploadView(tab.root, SID))

@@ -18,7 +18,7 @@ import nustd.ui
 import nuverse
 from nuspace.places import Here, inside
 from nuspace.shapes import Space
-from nuspace.specs import SpecCells, add_plane, registered_name
+from nuspace.specs import registered_name
 from nuspace.web import Web
 from nuspace.web.shell import Shell
 from nuspace.web.utils import CellRoot
@@ -26,6 +26,7 @@ from nustd.ui.core import Frame, WsSession
 from nustd.ui.core.protocol import OP_INIT, OP_NOTIFY
 from nustd.ui.core.session import Session
 from nuverse.planes import quickstart
+from nuverse.system import core
 
 
 class _Browser(WsSession):
@@ -39,7 +40,7 @@ class _Browser(WsSession):
         self.frames.append(frame)
 
 
-SOURCES = dict(quickstart.PLANE.cells)
+SOURCES = {c.name: c.source for c in quickstart.PLANE.cells}
 
 
 class _Page(nu.Shape):
@@ -53,17 +54,17 @@ def _level(plane: str) -> nu.Nu:
 async def _load(store, plane: str, cell: str) -> nu.Nu:
     """The cell's prog loaded as the kernel loads it for a tab: its ui under the cell's node."""
     rewrite = CellRoot(Shell.viewer, Here.cell)
-    load = Space.cells[cell].prog.load(scope={"plane": plane, "cell": cell}, rewrite=rewrite)
+    load = Space.nodes[cell].prog.load(scope={"plane": plane, "cell": cell}, rewrite=rewrite)
     return await store.read(load)
 
 
 async def _cells(store, plane: str) -> dict:
-    """The plane's cells by the names its spec gave them, as its plane state keeps them."""
-    return await store.read(nuspace.at.plane(id=plane).state(SpecCells).ids.extract())
+    """The plane's cells by the names its spec gave them, found by name in the plane."""
+    return await store.read(Space.indexes.by_name[plane].ids.extract())
 
 
 async def _plane(store) -> dict:
-    await store.run(add_plane(quickstart.PLANE, "s"))
+    await store.run(nuspace.plane.add("root", spec=quickstart.PLANE, id="s"))
     return await _cells(store, "s")
 
 
@@ -130,16 +131,15 @@ def _texts(frames: list[dict]) -> str:
 def test_quickstart_registers_first_with_its_five_cells():
     spec = nuverse.extension().planes[0]
     assert spec is quickstart.PLANE
-    assert (spec.name, spec.label, spec.icon, spec.group, spec.backend) == (
+    assert (spec.name, spec.label, spec.icon, spec.group, spec.prog) == (
         "quickstart",
         "Quickstart",
         "emoji:👋",
         "Quickstart",
-        "async",
+        core.INPROC_ASYNC,
     )
     assert spec.meta == {}
     assert (spec.web.editable, spec.web.width) == (True, "page")
-    assert spec.key == ""
     assert list(SOURCES) == ["welcome", "dial", "meter", "agent", "next"]
 
 
@@ -162,7 +162,7 @@ def test_no_copy_carries_an_em_dash():
 
 @pytest.mark.parametrize("name", list(SOURCES))
 async def test_each_cell_loads_through_the_kernel_rewrites(store, name):
-    await store.do(nuspace.plane.add("p", backend="async"))
+    await store.do(nuspace.plane.add("root", core.INPROC_ASYNC, id="p"))
     await store.do(nuspace.cell.add("p", SOURCES[name], id="c", fabrics=["ui"]))
     term = await _load(store, "p", "c")
     assert isinstance(term, nu.Nu)
@@ -172,14 +172,14 @@ async def test_each_cell_loads_through_the_kernel_rewrites(store, name):
 async def test_every_cell_draws(store):
     cells = await _plane(store)
     assert sorted(cells) == sorted(SOURCES)
-    fabrics = {name: await store.read(Space.cells[cid].fabrics) for name, cid in cells.items()}
+    fabrics = {name: await store.read(Space.nodes[cid].fabrics) for name, cid in cells.items()}
     assert fabrics == {name: ["ui"] for name in SOURCES}
 
 
 async def test_the_plane_shows_on_the_web(store):
     await _plane(store)
     assert await store.read(Web.planes["s"].editable) is True
-    assert await store.read(Space.planes["s"].spec) == "nuverse.quickstart"
+    assert await store.read(Space.nodes["s"].spec) == "nuverse.quickstart"
 
 
 # --- drawing ---------------------------------------------------------------------------------
@@ -197,13 +197,13 @@ ORDER = {
 @pytest.mark.parametrize("name", list(SOURCES))
 async def test_each_cell_draws_in_declared_order_and_writes_nothing_on_the_way_in(store, name):
     cells = await _plane(store)
-    planes = await store.read(Space.planes.extract())
+    planes = await store.read(nu.List.of(Space.nodes.extract(), Space.entries.extract()))
     frames = _dicts(await _run(store, "s", cells[name]))
     assert frames
     tops = [p for p in _first_seen(frames) if len(p) == 1]
     assert tops == ORDER[name]
     assert await store.read(_level("s")) == -1.0
-    assert await store.read(Space.planes.extract()) == planes
+    assert await store.read(nu.List.of(Space.nodes.extract(), Space.entries.extract())) == planes
 
 
 async def test_the_slider_starts_at_the_stills_number(store):
@@ -261,7 +261,7 @@ async def test_a_broken_meter_shows_put_back_and_set_prog_hides_it(store):
     assert ops_seen[0] == "hide"
     assert "display" in ops_seen
     assert ops_seen[-1] == "hide"
-    assert await store.read(Space.cells[meter].prog) == quickstart.METER
+    assert await store.read(Space.nodes[meter].prog) == quickstart.METER
 
 
 class _Panel(nustd.ui.Column):
@@ -283,9 +283,9 @@ async def test_clicking_put_back_restores_meter(store):
     finally:
         task.cancel()
         await asyncio.gather(task, return_exceptions=True)
-    assert await store.read(Space.cells[meter].prog) == quickstart.METER
-    assert await store.read(Space.cells[meter].version) == 3
-    assert await store.read(Space.cells[meter].fabrics) == ["ui"]
+    assert await store.read(Space.nodes[meter].prog) == quickstart.METER
+    assert await store.read(Space.nodes[meter].prog_version) == 3
+    assert await store.read(Space.nodes[meter].fabrics) == ["ui"]
 
 
 async def test_a_plane_with_no_meter_keeps_put_back_down(store):
@@ -413,9 +413,10 @@ async def test_where_next_draws_a_card_per_demo_and_two_link_tiles(store):
 async def test_make_a_page_makes_an_empty_page_under_quickstart_and_goes_there(store):
     await _plane(store)
     browser = await _handle(store, _next()["make_page"]("s"))
-    (kid,) = await store.read(nu.list(Space.planes["s"].children.keys()))
-    assert await store.read(Space.planes[kid].name) == "My first page"
-    assert await store.read(nu.list(Space.planes[kid].cells.keys())) == []
+    children = await store.read(nuspace.plane.children("s"))
+    (kid,) = [k for k in children if await store.read(Space.nodes[k].kind) == "plane"]
+    assert await store.read(nuspace.cell.title(kid)) == "My first page"
+    assert await store.read(nuspace.plane.children(kid)) == []
     assert await store.read(Web.planes.contains(kid)) is True
     assert _pushed(browser) == [f"/p/{kid}"]
 
@@ -425,7 +426,7 @@ async def test_a_demo_opens_the_newest_plane_of_its_spec_made_once(store):
     from nuverse.planes import runs as demo
 
     await _plane(store)
-    made = Space.indexes.spec_planes[registered_name(demo.PLANE)].ids
+    made = Space.indexes.by_spec[registered_name(demo.PLANE)].ids
     open_made = _next()["open_made"]
     first = await _handle(store, open_made(demo.PLANE))
     (pid,) = await store.read(nu.list(made.keys()))
@@ -434,7 +435,7 @@ async def test_a_demo_opens_the_newest_plane_of_its_spec_made_once(store):
     assert await store.read(nu.list(made.keys())) == [pid]
     assert _pushed(again) == [f"/p/{pid}"]
     # Removed, the next open makes a new one, and it is the newest.
-    await store.do(nuspace.plane.remove(pid))
+    await store.do(nuspace.cell.remove(pid))
     third = await _handle(store, open_made(demo.PLANE))
     newest = await store.read(made.last())
     assert newest != pid

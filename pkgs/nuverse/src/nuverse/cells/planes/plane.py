@@ -13,8 +13,10 @@ import nuspace
 import nuspace.web
 import nustd.kv
 import nustd.ui
+from nuspace.ops.node import free_name
 from nuspace.places import Here
-from nuspace.specs import EMPTY_PLANE, CellSpec
+from nuspace.specs import CellSpec
+from nuverse.planes import empty
 
 from .. import source
 
@@ -22,7 +24,7 @@ from .. import source
 __all__ = ["CELL", "NAME", "Made", "out"]
 
 
-#: What a new plane is called until it is renamed.
+#: What a new plane is called until it is renamed, when no sibling has it.
 NAME = "Untitled"
 
 
@@ -38,8 +40,8 @@ LINK = nustd.ui.PageLinkRef("plane")
 def _make(held: nu.Ref) -> nu.Nu:
     """An empty plane under the cell's own, its id into ``held``. Brackets itself."""
     return nu.let(
-        lambda parent: nuspace.specs.add_plane(
-            EMPTY_PLANE, parent=nu.Str(parent), name=NAME, into=held
+        lambda parent: nuspace.plane.add(
+            nu.Str(parent), spec=empty.PLANE, name=free_name(nu.Str(parent), NAME), into=held
         ),
         parent=nu.Str(Here.plane),
     )

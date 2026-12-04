@@ -26,8 +26,8 @@ import nuspace
 import nustd.acp
 import nustd.time
 from nuspace.errors import Missing, Refused
+from nuspace.ops.node import free_name
 from nuspace.shapes import ROOT, Space
-from nuspace.specs import add_plane
 from nuspace.utils import MintId
 from nuspace.utils.checks import refuse
 from nuverse.planes.agent import PLANE
@@ -124,7 +124,8 @@ def add(
         cwd: The Session's working directory, absolute. Fixed for its life.
         system_prompt: Appended to the agent's own, ``""`` for none.
         parent: The plane it hangs under.
-        name: What to call it, ``"Agent"`` when absent.
+        name: What to call it, when free in ``parent``, else a generated
+            name. Absent: ``"Agent"`` when free.
         into: A ref set to the new plane's id, once its state is written.
 
     Raises:
@@ -138,7 +139,8 @@ def add(
 
     def made(pid: nu.ObjectRef) -> nu.Nu:
         plane = nu.Str(pid)
-        steps = add_plane(PLANE, parent=parent, name=name, into=pid) >> _seed(
+        called = None if name is None else free_name(parent, name)
+        steps = nuspace.plane.add(parent, spec=PLANE, name=called, into=pid) >> _seed(
             plane, agent, cwd, system_prompt
         )
         return steps if into is None else steps >> nuspace.atomic(into.set(plane))

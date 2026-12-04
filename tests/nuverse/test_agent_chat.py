@@ -11,11 +11,13 @@ from _support.agents import until
 import nu
 import nuspace
 from nuspace.places import inside
+from nuspace.utils.tree import parent_of
 from nustd.ui.core import OP_NOTIFY, Frame, WsSession
 from nustd.ui.core.session import Session
 from nuverse import agents
 from nuverse.agents import terms
 from nuverse.cells.agents import chat
+from nuverse.system import core
 
 
 pytestmark = pytest.mark.timeout(30)
@@ -77,8 +79,8 @@ def _installs(monkeypatch, *names: str, sdk: bool = True) -> None:
 
 
 async def _running(store, browser: _Browser) -> asyncio.Task:
-    await store.do(nuspace.plane.add(id="p", backend="async"))
-    await store.do(nuspace.specs.add_cell("p", chat.CELL, id="c"))
+    await store.do(nuspace.plane.add("root", core.INPROC_ASYNC, id="p"))
+    await store.do(nuspace.cell.add("p", spec=chat.CELL, id="c"))
     await store.do(nuspace.Space.info.path.set("/srv/space"))
     term = inside(chat.out(), plane="p", cell="c")
     return asyncio.create_task(nu.arun(term, store.ctx.bind(Session, browser)))
@@ -141,7 +143,7 @@ async def test_setup_starts_a_chat_and_the_chat_draws_the_trace(store, monkeypat
             "agent": "claude",
             "cwd": "/srv/space",
         }
-        assert await store.read(nuspace.Space.planes[plane].parent) == "p"
+        assert await store.read(parent_of(plane)) == "p"
         await _wait(lambda: browser.has("composer"))
         await _wait(lambda: browser.has("status"))
         assert browser.last("title") == {"label": "New chat"}

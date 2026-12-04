@@ -18,7 +18,7 @@ from nuverse.cells.debugging.lens import out as lens
 
 # The shape: what the lens expects to find. The prefix: where in the store
 # it lives. Here, this plane.
-out = lens(nuspace.shapes.Plane, nuspace.Space.planes[Here.plane])
+out = lens(nuspace.shapes.Node, nuspace.Space.nodes[Here.plane])
 '''
 
 

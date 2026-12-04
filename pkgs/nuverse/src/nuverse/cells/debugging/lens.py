@@ -40,9 +40,9 @@ from {__name__} import out as lens
 # SHAPE is a shape class: what the lens expects to find.
 # PREFIX is a ref: where in the store that shape lives. None means the root.
 #
-# One plane, for example:
-#   SHAPE = nuspace.shapes.Plane
-#   PREFIX = nuspace.Space.planes["home"]
+# One plane or cell, by id, for example the root plane:
+#   SHAPE = nuspace.shapes.Node
+#   PREFIX = nuspace.Space.nodes["root"]
 SHAPE = nuspace.Space
 PREFIX = None
 

@@ -13,11 +13,11 @@ import nu
 import nuspace
 from nuspace.errors import Missing, Refused
 from nuspace.shapes import Space
-from nuspace.specs import SpecCells
 from nuspace.web import Web
 from nuverse import agents
 from nuverse.agents import terms
 from nuverse.planes import agent as agent_plane
+from nuverse.system import core
 
 
 async def _plane(store, **kw) -> str:
@@ -31,12 +31,13 @@ async def _live(store, plane: str) -> list[str]:
 
 async def test_add_makes_a_headless_asleep_plane_with_its_spec(store):
     p = await _plane(store, system_prompt="be brief")
-    row = await store.read(Space.planes[p].extract())
-    assert (row["spec"], row["backend"], row["name"]) == ("nuverse.agent", "async", "Agent")
+    row = await store.read(Space.nodes[p].extract())
+    assert (row["spec"], row["prog"]) == ("nuverse.agent", core.INPROC_ASYNC)
+    assert await store.read(nuspace.cell.title(p)) == "Agent"
     assert not await store.read(Web.planes.contains(p))
-    cells = await store.read(nuspace.at.plane(id=p).state(SpecCells).ids.extract())
+    cells = await store.read(Space.indexes.by_name[p].ids.extract())
     assert list(cells) == ["engine"]
-    assert await store.read(Space.cells[cells["engine"]].prog) == agent_plane.ENGINE
+    assert await store.read(Space.nodes[cells["engine"]].prog) == agent_plane.ENGINE
     spec = agents.spec(p)
     held = nu.Dict.of(agent=spec.agent, cwd=spec.cwd, system_prompt=spec.system_prompt)
     assert await store.read(held) == {

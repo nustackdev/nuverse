@@ -16,8 +16,9 @@ import nu
 import nuspace
 import nuspace.web as web
 import nustd.ui
-from nuspace.specs import PlaneSpec, WebOptions
+from nuspace.specs import CellSpec, PlaneSpec, WebOptions
 from nuverse.planes import shim
+from nuverse.system import core
 
 
 __all__ = [
@@ -274,8 +275,12 @@ PLANE = PlaneSpec(
     "Runs",
     icon="activity",
     description="Live plane runs and their cells, kept live.",
-    cells=(("counts", COUNTS), ("live", LIVE), ("cells", CELLS)),
+    cells=(
+        CellSpec("counts", "Counts", COUNTS),
+        CellSpec("live", "Live", LIVE),
+        CellSpec("cells", "Cells", CELLS),
+    ),
     group="System",
     web=WebOptions(editable=True),
-    backend="async",
+    prog=core.INPROC_ASYNC,
 )

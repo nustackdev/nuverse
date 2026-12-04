@@ -5,28 +5,39 @@ whole space: a space may hold any number of planes, so each reads an index
 or one level of the tree, a page at a time.
 
 - ``by_spec``: one row per spec planes were made from, off
-  ``Space.indexes.spec_planes``: how many, and the newest.
+  ``Space.indexes.by_spec``: how many, and the newest. Cell specs share
+  that index, so a spec shows only once a plane was made from it.
 - ``planes``: the planes right under root, the first :data:`PAGE`, with
   their spec, whether they are system planes, and how many cells and planes
   each holds. Drawn whole when root's children change; a shown plane's row
   alone when that plane's own row changes, so its wakes follow what it
   shows, not the whole space.
 
-A count reads at most :data:`PAGE` ids and says ``100+`` past that. The
+A count reads at most :data:`PAGE` ids (entries, live or removed) and says
+``100+`` past that. The
 cells are shims (:func:`~nuverse.planes.shim`): :func:`by_spec` and
 :func:`listing` here are their code.
 """
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 import nu
 import nuspace
 import nuspace.web as web
 import nustd.ui
+from nuspace import shapes
 from nuspace.shapes import ROOT
-from nuspace.specs import PlaneSpec, WebOptions
+from nuspace.specs import CellSpec, PlaneSpec, WebOptions
+from nuspace.utils.tree import stamped
 from nuverse.planes import shim
 from nuverse.planes.runs import count_column, id_column, ids
+from nuverse.system import core
+
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 
 __all__ = [
@@ -49,7 +60,7 @@ __all__ = [
 #: The most ids one read takes: rows in a table, ids behind a count.
 PAGE = 100
 
-SPECS = nuspace.Space.indexes.spec_planes
+SPECS = nuspace.Space.indexes.by_spec
 
 LINK = nustd.ui.PageLinkRef.slot(variant="inline")
 
@@ -76,20 +87,33 @@ SPEC_TABLE = BySpec.specs[0].to(
 )
 
 
-def _spec_row(at: nu.ObjectRef) -> nu.Dict:
+def _is(kind: str) -> Callable[[nu.Nu], nu.Bool]:
+    return lambda n: nu.Bool(nuspace.Space.nodes[nu.Str(n)].kind.fallback("") == kind)
+
+
+def _spec_row(at: nu.ObjectRef) -> nu.List:
+    """``[made planes, row]``: whether the spec made any plane, and its row."""
     spec = nu.Str(at)
-    # Newest first, one page: the planes still in the space, removed ones skipped.
+    # Newest first, one page: the planes still in the space, removed ones and cells skipped.
     newest = nu.List(SPECS[spec].ids.reversed_keys(limit=PAGE + 1))
-    there = newest.iter().filter(lambda p: nuspace.plane.exists(nu.Str(p))).to_list()
+    planes = newest.iter().filter(_is(shapes.PLANE)).to_list()
+    there = planes.iter().filter(lambda p: nuspace.cell.exists(nu.Str(p))).to_list()
     # A capped count is a label, not a number.
     count = nu.If(newest.len() > PAGE, nu.str(PAGE) + "+", nu.str(there.len()))
     last = nu.If(there.len() > 0, web.page(nu.Str(there[0])), "")
-    return nu.Dict.of(spec=spec, planes=count, newest=last)
+    return nu.List.of(planes.len() > 0, nu.Dict.of(spec=spec, planes=count, newest=last))
 
 
 def draw_by_spec() -> nu.Nu:
     """Read the specs once and draw the table."""
-    rows = ids(SPECS).iter().map(_spec_row).to_list()
+    rows = (
+        ids(SPECS)
+        .iter()
+        .map(_spec_row)
+        .filter(lambda r: nu.Bool(nu.List(r)[0]))
+        .map(lambda r: nu.List(r)[1])
+        .to_list()
+    )
     return nu.let(lambda held: SPEC_TABLE.set_rows(held), held=nuspace.atomic(rows))
 
 
@@ -97,7 +121,7 @@ def by_spec(plane: nu.StrArg) -> nu.Nu:
     """The ``by_spec`` cell: drawn again when a plane is made from a spec, or one is removed."""
     changes = [
         SPECS.on_descendants_change("*", "ids", "*"),
-        nuspace.Space.indexes.removed.on_children_change(),
+        nuspace.Space.removed.on_children_change(),
     ]
     return nu.Reconcile(nuspace.atomic(nu.OnAny(*changes)), draw_by_spec())
 
@@ -134,28 +158,35 @@ TABLE_REF = Listing.planes[0].to(
 )
 
 
-def _counted(held: nu.Nu) -> nu.Nu:
-    # How many ids a plane's list holds, one page read at most.
-    page = nu.List(held.keys(limit=PAGE + 1))
-    return nu.If(page.len() > PAGE, nu.str(PAGE) + "+", nu.str(page.len()))
+def _live(container: nu.StrArg, kind: str, limit: int) -> tuple[nu.List, nu.List]:
+    """``container``'s first ``limit`` entries, and the live ones of ``kind`` among them. A read."""
+    page = nu.List(nu.list(nuspace.Space.entries[container].children.keys(limit=limit)))
+    kept = page.iter().filter(lambda n: nu.Bool(stamped(container, nu.Str(n))).not_())
+    return page, kept.filter(_is(kind)).to_list()
+
+
+def _counted(p: nu.Str, kind: str) -> nu.Nu:
+    # How many live children of a kind a plane holds, one page of its entries read at most.
+    page, kept = _live(p, kind, PAGE + 1)
+    return nu.If(page.len() > PAGE, nu.str(PAGE) + "+", nu.str(kept.len()))
 
 
 def row(p: nu.Str) -> nu.Dict:
     """Plane ``p``'s row in the top planes table. A read."""
-    plane = nuspace.Space.planes[p]
+    plane = nuspace.Space.nodes[p]
     return nu.Dict.of(
         name=web.page(p),
         spec=plane.spec.fallback(""),
         system=nu.If(plane.system.fallback(False), "system", ""),
-        cells=_counted(plane.cells),
-        planes=_counted(plane.children),
+        cells=_counted(p, shapes.CELL),
+        planes=_counted(p, shapes.PLANE),
         id=p,
     )
 
 
 def _top() -> nu.Nu:
-    # What the table shows: the planes right under root, the first PAGE.
-    return nu.list(nuspace.Space.planes[ROOT].children.keys(limit=PAGE))
+    # What the table shows: the live planes right under root, among its first PAGE entries.
+    return _live(ROOT, shapes.PLANE, PAGE)[1]
 
 
 def draw_listing() -> nu.Nu:
@@ -189,8 +220,8 @@ PLANE = PlaneSpec(
     "Planes",
     icon="layers",
     description="The planes by spec, and the planes at the top, kept live.",
-    cells=(("by_spec", BY_SPEC), ("planes", TABLE)),
+    cells=(CellSpec("by_spec", "By spec", BY_SPEC), CellSpec("planes", "Planes", TABLE)),
     group="System",
     web=WebOptions(editable=True),
-    backend="async",
+    prog=core.INPROC_ASYNC,
 )

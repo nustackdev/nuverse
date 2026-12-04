@@ -3,7 +3,7 @@
 An editor of one item (a text input, a number input, ...) edits its own
 cell's :data:`ITEM` by default. Its Config's Item tab can point it at
 another item of its kind: the scope's level (a cell, a plane, the space),
-the scope's id or key (blank for this cell or this plane; an inline switch
+the scope's id or path (blank for this cell or this plane; an inline switch
 says which the input holds, id by default) and the item's content key
 (blank for :data:`ITEM`). Where it points is the cell's own state
 (:class:`Target`), so two editors pointed at one item edit it together, and
@@ -33,6 +33,7 @@ import nustd.kv
 import nustd.ui
 from nu.engine import Declared
 from nu.lang import ScalarQuery
+from nuspace.errors import Exists, Missing, Refused
 from nuspace.places import Here
 from nuspace.shapes.content import CELL, PLANE, SPACE, entries
 from nuspace.specs import content_spec, content_specs
@@ -51,8 +52,8 @@ __all__ = [
     "BOUNDS",
     "BY",
     "BY_ID",
-    "BY_KEY",
     "BY_OPTIONS",
+    "BY_PATH",
     "CONFIG",
     "DEFAULT_KIND",
     "ENTRY",
@@ -101,12 +102,12 @@ LEVEL_OPTIONS = [
     {"value": SPACE, "label": "Space"},
 ]
 
-#: A Config names the scope by its id (the default) or by its key. See identity.md.
+#: A Config names the scope by its id (the default) or by its path, relative to this cell.
 BY_ID = "id"
-BY_KEY = "key"
+BY_PATH = "path"
 
 #: The switch beside the scope input: what the input holds.
-BY_OPTIONS = [{"value": BY_ID, "label": "ID"}, {"value": BY_KEY, "label": "Key"}]
+BY_OPTIONS = [{"value": BY_ID, "label": "ID"}, {"value": BY_PATH, "label": "Path"}]
 
 #: The gear a cell's Config opens from: an icon button, the panel floating under it.
 GEAR = nustd.ui.PopoverRef.slot(icon="settings-2", tooltip="Config", title="Config", width=300)
@@ -119,7 +120,7 @@ DEFAULT_KIND = "nuverse.Text"
 class Target(nu.Shape):
     """Where the cell's item is, plain data: ``level``, ``scope``, ``by``, ``key``, and ``kind`` for a viewer.
 
-    ``by`` says what ``scope`` holds: :data:`BY_ID` or :data:`BY_KEY`. A
+    ``by`` says what ``scope`` holds: :data:`BY_ID` or :data:`BY_PATH`. A
     part missing or blank takes its default: a cell, this cell or this
     plane, by id, :data:`ITEM`. Kept in the cell's own state (:data:`TARGET`).
     """
@@ -143,7 +144,7 @@ LEVEL = nustd.ui.SelectRef.slot(options=LEVEL_OPTIONS, size="sm")
 #: The select a viewer's Config picks the kind with, the control of a "Kind" row.
 KIND = nustd.ui.SelectRef.slot(placeholder="No content kinds registered", size="sm")
 
-#: The scope's id or key, the control of an "Identity" row.
+#: The scope's id or path, the control of an "Identity" row.
 IDENTITY = nustd.ui.InputRef.slot(placeholder="This cell or plane", size="sm")
 
 #: The switch at the end of the "Identity" row: what the identity is.
@@ -154,7 +155,7 @@ KEY = nustd.ui.InputRef.slot(placeholder=ITEM, size="sm")
 
 
 class Where(nustd.ui.Column):
-    """Where the item is, a row each: the scope level, its identity (by id or key), the item's key."""
+    """Where the item is, a row each: the scope level, its identity (by id or path), the item's key."""
 
     level = nustd.ui.FieldRef.slot(label="Scope", **ROW)
     scope = nustd.ui.FieldRef.slot(label="Identity", **ROW)
@@ -224,7 +225,7 @@ NAME = setting("name", "Name", nustd.ui.InputRef.slot(size="sm"))
 def scoped(rows: nu.Nu, *, key: bool = True) -> dict[str, nu.Nu]:
     """Where the item is, for :func:`where`, on the rows of a :class:`Where` (or any with its rows).
 
-    The level select, the identity input with its ID / Key switch at its
+    The level select, the identity input with its ID / Path switch at its
     row's end, and the key input (left out with ``key=False``, for a viewer
     of a whole scope), in the order they draw.
     """
@@ -259,40 +260,46 @@ def pointed(
     on it (:func:`~nuspace.shapes.content.entries`); the id and the key are
     terms.
 
-    Named by key, the scope is resolved to its id in one read of the key
-    index, the read ``nuspace.at.cell(key)`` and ``nuspace.at.plane(key)``
-    make, then everything goes by that id. Resolved again, ``body`` started
-    over, whenever that key's entry changes (set, moved, removed). A key no
-    live row holds addresses nothing: ``missing(why)`` runs instead of
-    ``body``. A blank key is this cell or this plane, as a blank id is.
+    Named by path (``../notes``, ``/team``, ``~id/draft``; relative paths
+    from this cell), the scope is resolved to its id, one read per segment,
+    then everything goes by that id. Resolved again, ``body`` started over,
+    whenever a name changes anywhere in the space (a cell added, renamed,
+    moved, removed or restored), since any of them may move what the path
+    finds. A path that finds no cell of the level's kind addresses nothing:
+    ``missing(why)`` runs instead of ``body``. A blank path is this cell or
+    this plane, as a blank id is.
 
     Args:
         held: A target, plain data (:class:`Target`).
         body: What to do with the item.
-        missing: What to do while the key finds no row, given why. Nothing
+        missing: What to do while the path finds no cell, given why. Nothing
             when left out.
     """
     scope, key = _given(held, "scope"), _given(held, "key")
     key = nu.Str(nu.If(key == "", ITEM, key))
     level = _given(held, "level")
-    by_key = (_given(held, "by") == BY_KEY).and_(scope != "")
+    by_path = (_given(held, "by") == BY_PATH).and_(scope != "")
 
-    def on(at: str, own: nu.StrArg, index: nustd.kv.DictRef) -> nu.Nu:
+    def on(at: str, own: nu.StrArg) -> nu.Nu:
         by_id = body(at, nu.Str(nu.If(scope == "", own, scope)), key)
-        gone = nu.Noop() if missing is None else missing(nu.Str(f"No {at} has the key ") + scope)
+        gone = nu.Noop() if missing is None else missing(nu.Str(f"No {at} at ") + scope)
 
         def found(id: nu.Nu) -> nu.Nu:
             return nu.IfDo(nu.Str(id) == "", gone, body(at, nu.Str(id), key))
 
-        resolved = nu.let(found, id=nuspace.atomic(index.get_item(scope, "")))
-        keyed = nu.ReactLatest(index[scope].on_change(), resolved, initial=True)
-        return nu.IfDo(by_key, keyed, by_id)
+        # Strict resolving raises on a path that finds nothing, or one spelled wrong.
+        cell = nu.Str(nuspace.at(scope).id)
+        kept = nu.If(nuspace.Space.nodes[cell].kind.fallback("") == at, cell, "")
+        found_id = nu.TryCatch(kept, errors=(Missing, ValueError), catch=lambda _: nu.Literal(""))
+        resolved = nu.let(found, id=nuspace.atomic(found_id))
+        names = nuspace.Space.indexes.by_name.on_descendants_change("*", "ids", "*")
+        pathed = nu.ReactLatest(names, resolved, initial=True)
+        return nu.IfDo(by_path, pathed, by_id)
 
-    keys = nuspace.Space.indexes
     return nu.IfDo(
         level == PLANE,
-        on(PLANE, Here.plane, keys.plane_keys),
-        nu.IfDo(level == SPACE, body(SPACE, nu.Str(""), key), on(CELL, Here.cell, keys.cell_keys)),
+        on(PLANE, Here.plane),
+        nu.IfDo(level == SPACE, body(SPACE, nu.Str(""), key), on(CELL, Here.cell)),
     )
 
 
@@ -306,7 +313,7 @@ def editing(
 
     Runs for as long as the cell does. Bare: inside :func:`editor`, or a
     cell's ``nuspace.bracketed``. ``missing(why)`` runs instead while the
-    cell points at a key no row holds (:func:`pointed`).
+    cell points at a path that finds no cell (:func:`pointed`).
     """
     held = nuspace.atomic(TARGET.fallback({}))
 
@@ -359,12 +366,17 @@ def where(
 def named() -> tuple[nu.Nu, list[nu.Nu]]:
     """The cell's name as the :data:`ENTRY` label and in the :data:`NAME` setting, renamed from there.
 
+    The name is the one in the plane the cell runs in. A name another cell
+    of the plane holds, or one spelled wrong, is not taken: the setting
+    shows the cell's name again.
+
     Returns:
         What draws it, and the reactions keeping it live.
     """
-    called = nuspace.Space.cells[Here.cell].name
+    called = nuspace.Space.entries[Here.plane].children[Here.cell].name
     show = ENTRY.set_label(called.fallback("")) >> NAME.set(called.fallback(""))
-    renamed = nuspace.atomic(nuspace.cell.rename(Here.cell, nu.Str(NAME)))
+    rename = nuspace.atomic(nuspace.cell.rename(nuspace.at("."), nu.Str(NAME)))
+    renamed = nu.TryCatch(rename, errors=(Exists, Refused), catch=lambda _: show)
     return show, [
         nu.ReactEvery(NAME.on_change(), renamed),
         nu.ReactEvery(called.on_change(), show),
@@ -397,7 +409,7 @@ def editor(
     def found(held: nu.Nu) -> nu.Nu:
         return ENTRY.set_error("") >> body(held)
 
-    # A key that finds no row: said on the entry, nothing edited until it does.
+    # A path that finds no cell: said on the entry, nothing edited until it does.
     edits = editing(kind, found, missing=ENTRY.set_error)
     return nuspace.bracketed(head >> nu.ParallelAsync(edits, *renames, *points, *also))
 

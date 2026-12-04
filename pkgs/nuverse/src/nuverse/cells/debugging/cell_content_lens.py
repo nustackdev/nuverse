@@ -28,7 +28,7 @@ __all__ = ["CELL", "out"]
 def out() -> nu.Nu:
     """The dropdown and the picked cell's items as columns, for as long as the cell runs."""
     plane = Here.plane
-    moved = nuspace.Space.planes[plane].cells.on_children_change()
+    moved = nuspace.plane.on_children_change(plane)
     return picked(CELL_LEVEL, cell_options(plane), Here.cell, moved)
 
 

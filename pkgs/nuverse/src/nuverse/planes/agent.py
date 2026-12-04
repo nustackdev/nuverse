@@ -15,8 +15,9 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from nuspace.specs import PlaneSpec
+from nuspace.specs import CellSpec, PlaneSpec
 from nuverse.planes import shim
+from nuverse.system import core
 
 
 if TYPE_CHECKING:
@@ -43,6 +44,6 @@ PLANE = PlaneSpec(
     "Agent",
     icon="bot",
     description="A coding agent's conversation, run headless over ACP.",
-    cells=(("engine", ENGINE),),
-    backend="async",
+    cells=(CellSpec("engine", "Engine", ENGINE),),
+    prog=core.INPROC_ASYNC,
 )

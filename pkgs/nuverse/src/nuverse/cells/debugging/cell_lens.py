@@ -35,7 +35,6 @@ def out(plane: nu.StrArg, cell: nu.StrArg, shape: type, at: Callable[[nu.Nu], nu
     """
     pick = nustd.ui.SelectRef("cell")
     lens = nustd.ui.lens.LensRef("lens")
-    cells = nuspace.Space.planes[plane].cells
 
     # The plane's cells in order, labelled by name, or by id when unnamed.
     options = nuspace.atomic(cell_options(plane))
@@ -51,7 +50,7 @@ def out(plane: nu.StrArg, cell: nu.StrArg, shape: type, at: Callable[[nu.Nu], nu
     lens_on_pick = nu.ReactLatest(pick.on_change(), browse, initial=True)
     # Cells added or removed on the plane: list them again.
     cells_moved = nu.ReactEvery(
-        nuspace.atomic(cells.on_children_change()), pick.set_options(options)
+        nuspace.atomic(nuspace.plane.on_children_change(plane)), pick.set_options(options)
     )
     return (
         pick.set_options(options) >> pick.set(first) >> nu.ParallelAsync(lens_on_pick, cells_moved)
@@ -71,8 +70,8 @@ from {__name__} import out as lens
 out = lens(
     Here.plane,
     Here.cell,
-    nuspace.shapes.Cell,
-    lambda picked: nuspace.Space.cells[picked],
+    nuspace.shapes.Node,
+    lambda picked: nuspace.Space.nodes[picked],
 )
 '''
 
