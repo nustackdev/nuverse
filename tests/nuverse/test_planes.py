@@ -429,7 +429,7 @@ async def test_the_jobs_table_lists_jobs_only_and_selects_on_click(store):
     await store.do(nuspace.plane.add("jp", core.INPROC_ASYNC, id="page"))
     await store.do(init.boot(job))
     await store.do(supervisor.supervise(job, policy=supervisor.ALWAYS, delay=5.0))
-    rows = _rows(await _frames(store, jobs.draw_jobs(), cell=("root", "jp", "jobs")))
+    rows = _rows(await _frames(store, jobs.draw_jobs(), plane="jp", cell="jobs"))
     stopped = {"label": "stopped", "tone": "neutral"}
     assert rows == [
         {"name": "Nightly", "boot": "boot", "restart": "always, 5s", "running": stopped, "id": job},
@@ -446,7 +446,7 @@ async def test_the_jobs_table_lists_jobs_only_and_selects_on_click(store):
 async def test_a_running_job_shows_as_running(store):
     job = await _job(store, system=True)
     await store.do(nuspace.run.add(job))
-    (row,) = _rows(await _frames(store, jobs.draw_jobs(), cell=("root", "jp", "jobs")))
+    (row,) = _rows(await _frames(store, jobs.draw_jobs(), plane="jp", cell="jobs"))
     assert row["running"] == {"label": "running", "tone": "ok"}
 
 
