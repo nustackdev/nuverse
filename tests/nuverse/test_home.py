@@ -328,6 +328,28 @@ async def test_history_redraws_on_a_visit_and_a_shown_rename_only(store):
         await _stop(task)
 
 
+async def test_history_tiles_never_redraw_on_cells_written_under_their_planes(store):
+    a, b = [await plane(store, name=n) for n in ("Alpha", "Beta")]
+    for p in (a, b):
+        await do(store, web.visit(p))
+    session, task = await _live(store, history.out())
+    try:
+        await _until(lambda: (session.last(_tile(a)) or {}).get("title") == "Alpha")
+        idle = await _quiet(session, 0.5)
+        # A cell added, edited and moved in a shown plane: no tile drawn again.
+        await do(store, nuspace.cell.add(a, "x = 1", id="c_one", name="one"))
+        await do(store, nuspace.cell.add(a, "y = 1", id="c_two", name="two"))
+        await do(store, nuspace.cell.set_prog("c_one", "x = 2"))
+        await do(store, nuspace.cell.move("c_two", before="c_one"))
+        assert await _quiet(session, 0.5) == idle
+        # The other shown plane renamed: its tile only.
+        await do(store, nuspace.cell.rename(b, "Bee"))
+        await _until(lambda: (session.last(_tile(b)) or {}).get("title") == "Bee")
+        assert session.last(_tile(a))["title"] == "Alpha"
+    finally:
+        await _stop(task)
+
+
 # --- Now ----------------------------------------------------------------------------------
 
 

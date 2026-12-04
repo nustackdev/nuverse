@@ -2,6 +2,7 @@
 
 The full commit stream, every package. Newest first.
 
+- History tiles redraw on their plane's rename or icon, not on its cell edits
 - Core prog tests name the prog a plane runs, not a backend
 - Changelog entries trimmed to the fourteen word limit
 - Tests draw cells under their pane, read views, expect permalinks and the live listing
