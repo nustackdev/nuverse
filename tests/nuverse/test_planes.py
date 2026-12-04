@@ -328,12 +328,13 @@ async def test_a_removed_plane_leaves_its_spec_row(store):
     assert by_spec == [{"spec": "nuverse.runs", "planes": "0", "newest": ""}]
 
 
-async def test_a_count_past_a_page_says_so(store):
+async def test_a_count_reads_every_direct_child_past_a_page(store):
     await store.do(nuspace.plane.add(ROOT, core.INPROC_ASYNC, id="big", name="Big"))
     for i in range(planes.PAGE + 1):
         await store.do(nuspace.plane.add("big", core.INPROC_ASYNC, id=f"k{i:03d}"))
+    await store.do(nuspace.cell.add("big", "x", id="c1", fabrics=[]))
     top = _made_here(_rows(await _frames(store, planes.draw_listing())))
-    assert top == [_top("Big", "", "", "0", f"{planes.PAGE}+", "big")]
+    assert top == [_top("Big", "", "", "1", f"{planes.PAGE + 1}", "big")]
 
 
 async def test_planes_redraws_a_shown_row_alone_and_ignores_planes_not_shown(store):

@@ -13,8 +13,8 @@ or one level of the tree, a page at a time.
   alone when that plane's own row changes, so its wakes follow what it
   shows, not the whole space.
 
-A count reads at most :data:`PAGE` ids (entries, live or removed) and says
-``100+`` past that. The
+A count reads every entry of its plane, live or removed: a plane's direct
+children are its own to list, never the space. The
 cells are shims (:func:`~nuverse.planes.shim`): :func:`by_spec` and
 :func:`listing` here are their code.
 """
@@ -158,17 +158,18 @@ TABLE_REF = Listing.planes[0].to(
 )
 
 
-def _live(container: nu.StrArg, kind: str, limit: int) -> tuple[nu.List, nu.List]:
-    """``container``'s first ``limit`` entries, and the live ones of ``kind`` among them. A read."""
-    page = nu.List(nu.list(nuspace.Space.entries[container].children.keys(limit=limit)))
+def _live(container: nu.StrArg, kind: str, limit: int | None) -> tuple[nu.List, nu.List]:
+    """``container``'s first ``limit`` entries (every one for None), and the live ones of ``kind`` among them. A read."""
+    children = nuspace.Space.entries[container].children
+    keys = children.keys() if limit is None else children.keys(limit=limit)
+    page = nu.List(nu.list(keys))
     kept = page.iter().filter(lambda n: nu.Bool(stamped(container, nu.Str(n))).not_())
     return page, kept.filter(_is(kind)).to_list()
 
 
 def _counted(p: nu.Str, kind: str) -> nu.Nu:
-    # How many live children of a kind a plane holds, one page of its entries read at most.
-    page, kept = _live(p, kind, PAGE + 1)
-    return nu.If(page.len() > PAGE, nu.str(PAGE) + "+", nu.str(kept.len()))
+    # How many live children of a kind a plane holds: its direct children, every one.
+    return nu.str(_live(p, kind, None)[1].len())
 
 
 def row(p: nu.Str) -> nu.Dict:
