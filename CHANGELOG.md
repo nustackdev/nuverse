@@ -2,6 +2,7 @@
 
 The full commit stream, every package. Newest first.
 
+- Core prog tests name the prog a plane runs, not a backend
 - Changelog entries trimmed to the fourteen word limit
 - Tests draw cells under their pane, read views, expect permalinks and the live listing
 - Movie and ops demo pages open again, at the doc width that replaced page

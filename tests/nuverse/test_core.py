@@ -113,10 +113,10 @@ def test_each_core_prog_names_itself_and_builds_on_nuspaces_blocks():
     assert "own_process" in core.MP and "own_process" not in core.INPROC_ASYNC
 
 
-@pytest.mark.parametrize("backend", ["async", "mp"])
+@pytest.mark.parametrize("kind", ["async", "mp"])
 @module_loop
-async def test_cells_run_and_the_run_ends_when_they_are_done(space, backend):
-    p, (a, b) = await space.plane(SET_42, SET_42, backend=backend)
+async def test_cells_run_and_the_run_ends_when_they_are_done(space, kind):
+    p, (a, b) = await space.plane(SET_42, SET_42, core=kind)
     r = await space.start(p, by="test")
     row = await space.run_row(r, ended, SLOW)
     assert (row["exit"], row["error"], row["by"]) == (EXIT_OK, "", "test")
@@ -126,10 +126,10 @@ async def test_cells_run_and_the_run_ends_when_they_are_done(space, backend):
         assert await space.read(tick(cell).n) == 42
 
 
-@pytest.mark.parametrize("backend", ["async", "mp"])
+@pytest.mark.parametrize("kind", ["async", "mp"])
 @module_loop
-async def test_one_failing_cell_does_not_stop_its_siblings(space, backend):
-    p, (steady, bad, ok) = await space.plane(FOREVER, RAISES, SET_42, backend=backend)
+async def test_one_failing_cell_does_not_stop_its_siblings(space, kind):
+    p, (steady, bad, ok) = await space.plane(FOREVER, RAISES, SET_42, core=kind)
     r = await space.start(p)
     row = await space.run_row(
         r,
@@ -145,10 +145,10 @@ async def test_one_failing_cell_does_not_stop_its_siblings(space, backend):
     assert row["exit"] == EXIT_FAILED
 
 
-@pytest.mark.parametrize("backend", ["async", "mp"])
+@pytest.mark.parametrize("kind", ["async", "mp"])
 @module_loop
-async def test_a_prog_edit_reloads_only_that_cell(space, backend):
-    p, (c, other) = await space.plane(FOREVER, FOREVER, backend=backend)
+async def test_a_prog_edit_reloads_only_that_cell(space, kind):
+    p, (c, other) = await space.plane(FOREVER, FOREVER, core=kind)
     r = await space.start(p)
     row = await all_live(space, r, c, other)
     first, sibling = cell_of(row, c), cell_of(row, other)
@@ -163,14 +163,14 @@ async def test_a_prog_edit_reloads_only_that_cell(space, backend):
     assert (row["exit"], cell_of(row, c)["exit"]) == (EXIT_KILLED, EXIT_KILLED)
 
 
-@pytest.mark.parametrize("backend", ["async", "mp"])
+@pytest.mark.parametrize("kind", ["async", "mp"])
 @module_loop
-async def test_a_kill_tears_the_run_and_its_processes_down(space, backend):
-    p, (a, b) = await space.plane(PID, PID, backend=backend)
+async def test_a_kill_tears_the_run_and_its_processes_down(space, kind):
+    p, (a, b) = await space.plane(PID, PID, core=kind)
     r = await space.start(p)
     row = await all_live(space, r, a, b)
     pids = [row["carrier"]["pid"], await pid_of(space, a), await pid_of(space, b)]
-    if backend == "mp":
+    if kind == "mp":
         # core.mp: each cell in a process of its own, below the run's carrier.
         assert len(set(pids)) == 3
     else:
@@ -185,7 +185,7 @@ async def test_a_kill_tears_the_run_and_its_processes_down(space, backend):
 
 @module_loop
 async def test_interrupt_reaches_a_leaf_two_processes_down(space):
-    p, _ = await space.plane(backend="mp")
+    p, _ = await space.plane(core="mp")
     q, (leaf,) = await space.plane(PID, parent=p, prog=MP)
     r = await space.start(p)
     key = f"{q}/{leaf}"
@@ -202,7 +202,7 @@ async def test_interrupt_reaches_a_leaf_two_processes_down(space):
 
 @module_loop
 async def test_kill_reaches_a_leaf_two_processes_down(space):
-    p, _ = await space.plane(backend="mp")
+    p, _ = await space.plane(core="mp")
     q, (stuck, leaf) = await space.plane(BLOCKS, PID, parent=p, prog=MP)
     r = await space.start(p)
     key = f"{q}/{leaf}"
@@ -220,7 +220,7 @@ async def test_a_restart_sweeps_started_runs_lost(tmp_path):
     """A kernel gone without a close: the next one reaps its started run lost, and runs go on."""
     data = str(tmp_path / "space")
     k = await opened("nuverse-crash", data=data, spares=0)
-    p, (c,) = await k.plane(FOREVER, backend="mp")
+    p, (c,) = await k.plane(FOREVER, core="mp")
     r = await k.start(p)
     await live_cell(k, r, c)
     q, _ = await k.plane(SET_42)
