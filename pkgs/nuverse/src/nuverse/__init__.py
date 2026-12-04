@@ -1,7 +1,7 @@
 """nuverse: the extensions a space offers out of the box.
 
-- :mod:`.planes`: what ``+`` creates beside nuspace's empty plane: ``quickstart``,
-  ``jobs``, ``runs``, ``workers``, ``planes``.
+- :mod:`.planes`: what ``+`` creates: the empty plane first, then
+  ``quickstart``, ``jobs``, ``runs``, ``workers``, ``planes``.
 - :mod:`.system`: the core progs (``core.inproc-async``, ``core.mp``) and the
   system planes, dot-named autoseed specs (``.supervisor``).
 - :mod:`.cells`: what ``/`` inserts, one module each, by category:
@@ -32,7 +32,8 @@ def extension() -> Extension:
     """Every nuverse Plane, Cell and content kind, as one extension.
 
     Each spec lives beside its code, ``PLANE``, ``CELL`` or ``CONTENT`` in
-    its module, gathered here in order: Planes as the picker lists them,
+    its module, gathered here in order: Planes as the picker lists them
+    (the empty plane first; dot-named system ones hidden from it, last),
     Cells as the ``/`` menu does, kinds as the search form does.
     """
     from nuspace.specs import Extension
@@ -62,7 +63,7 @@ def extension() -> Extension:
     from .cells.text import table, text_editor
     from .contents import date, flag, number, row, text
     from .contents import file as file_kind
-    from .planes import jobs, planes, quickstart, runs, workers
+    from .planes import empty, jobs, planes, quickstart, runs, workers
     from .system.planes.supervisor import plane as supervisor
 
     cells = (
@@ -98,7 +99,7 @@ def extension() -> Extension:
         converter,
     )
     return Extension(
-        planes=tuple(m.PLANE for m in (quickstart, jobs, runs, workers, planes, supervisor)),
+        planes=tuple(m.PLANE for m in (empty, quickstart, jobs, runs, workers, planes, supervisor)),
         cells=tuple(m.CELL for m in cells),
         contents=tuple(m.CONTENT for m in (text, number, flag, date, row, file_kind)),
     )

@@ -64,6 +64,7 @@ async def installed(store) -> None:
 def test_the_supervisor_is_a_dot_named_autoseed_spec_of_nuverse():
     ext = nuverse.extension()
     assert supervisor.PLANE in ext.planes
+    assert ext.planes[0].name == "empty"
     assert supervisor.PLANE.name == supervisor.NAME == ".supervisor"
     assert supervisor.PLANE.autoseed is True
     assert supervisor.PLANE.prog == init.PROG
