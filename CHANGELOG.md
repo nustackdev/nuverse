@@ -2,6 +2,7 @@
 
 The full commit stream, every package. Newest first.
 
+- The supervisor moves in as a hidden plane every new space installs
 - Planes run on real core progs: cells as tasks in one process, or each in its own
 - The nuverse extension registers specs only; env factories gave way to rules
 - Demos read their state per node, through paths and ids

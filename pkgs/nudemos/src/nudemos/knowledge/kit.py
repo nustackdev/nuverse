@@ -25,7 +25,7 @@ from typing import TYPE_CHECKING, Any
 import nu
 import nuspace
 import nuspace.specs
-import nuspace.system.supervisor
+import nuverse.system.planes.supervisor
 import nustd.kv
 import nustd.time
 from nuspace import Space
@@ -563,10 +563,10 @@ def _job(base: nu.Str, name: str, source: nu.StrArg) -> nu.Nu:
 
 def _supervised(base: nu.Str, name: str) -> nu.Nu:
     """The job put under the supervisor, restarted on a failure. Running again if its last run is over."""
-    policy = nuspace.system.supervisor.ON_FAILURE
+    policy = nuverse.system.planes.supervisor.ON_FAILURE
     return nu.let(
         lambda job: nuspace.atomic(
-            nuspace.system.supervisor.supervise(nu.Str(job), policy=policy, exists_ok=True)
+            nuverse.system.planes.supervisor.supervise(nu.Str(job), policy=policy, exists_ok=True)
         ),
         job=nuspace.atomic(job_of(base, name)),
     )

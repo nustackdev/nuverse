@@ -19,7 +19,7 @@ from typing import TYPE_CHECKING
 import nu
 import nuspace
 import nuspace.specs
-import nuspace.system.supervisor
+import nuverse.system.planes.supervisor
 import nuspace.web
 from nuspace.ops import node
 from nuspace.shapes import PLANE
@@ -69,11 +69,11 @@ def start(root: nu.StrArg) -> nu.Nu:
     Supervised on failure: a crash brings it back, a stop asked for leaves it down.
     """
     clear = nuspace.atomic(control_at(root).stop.set(False))
-    policy = nuspace.system.supervisor.ON_FAILURE
+    policy = nuverse.system.planes.supervisor.ON_FAILURE
 
     def supervised(job: nu.ObjectRef) -> nu.Nu:
         return nuspace.atomic(
-            nuspace.system.supervisor.supervise(nu.Str(job), policy=policy, exists_ok=True)
+            nuverse.system.planes.supervisor.supervise(nu.Str(job), policy=policy, exists_ok=True)
         )
 
     return _job(root) >> clear >> nu.let(supervised, job=nuspace.atomic(made_at(root).job))

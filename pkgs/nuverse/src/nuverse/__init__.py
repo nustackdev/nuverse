@@ -2,6 +2,8 @@
 
 - :mod:`.planes`: what ``+`` creates beside nuspace's empty plane: ``quickstart``,
   ``jobs``, ``runs``, ``workers``, ``planes``.
+- :mod:`.system`: the core progs (``core.inproc-async``, ``core.mp``) and the
+  system planes, dot-named autoseed specs (``.supervisor``).
 - :mod:`.cells`: what ``/`` inserts, one module each, by category:
   prose, agents, media, inputs, planes, items, lenses, examples.
 - :mod:`.agents`: a coding agent run on a headless plane, which the
@@ -61,6 +63,7 @@ def extension() -> Extension:
     from .contents import date, flag, number, row, text
     from .contents import file as file_kind
     from .planes import jobs, planes, quickstart, runs, workers
+    from .system.planes.supervisor import plane as supervisor
 
     cells = (
         text_editor,
@@ -95,7 +98,7 @@ def extension() -> Extension:
         converter,
     )
     return Extension(
-        planes=tuple(m.PLANE for m in (quickstart, jobs, runs, workers, planes)),
+        planes=tuple(m.PLANE for m in (quickstart, jobs, runs, workers, planes, supervisor)),
         cells=tuple(m.CELL for m in cells),
         contents=tuple(m.CONTENT for m in (text, number, flag, date, row, file_kind)),
     )

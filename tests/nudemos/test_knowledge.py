@@ -205,7 +205,8 @@ async def test_the_first_open_makes_every_page_once_and_the_checker(store) -> No
     from nudemos.knowledge import PLANE, kit
     from nuspace import Space
     from nuspace.shapes import PLANE as A_PLANE
-    from nuspace.system.supervisor import ON_FAILURE
+    from nuverse.system.planes import supervisor
+    from nuverse.system.planes.supervisor import ON_FAILURE
     from nuspace.utils.tree import parent_of
 
     await store.run(nuspace.plane.add("root", spec=PLANE, id="k"))
@@ -233,7 +234,7 @@ async def test_the_first_open_makes_every_page_once_and_the_checker(store) -> No
     assert kids == [pages["view"][name] for name, _, _ in kit.VIEWS] + [checker]
     assert await store.read(Space.nodes[checker].spec) == "knowledge_checker"
     assert await store.read(kit.base_of(checker)) == "k"
-    policy = nuspace.system.supervisor.supervised()[checker].policy
+    policy = supervisor.supervised()[checker].policy
     assert await store.read(policy) == ON_FAILURE
     assert await store.read(kit.live("k", "checker")) is False
     # A second start writes the job's prog again, on the same job.

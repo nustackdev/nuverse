@@ -26,7 +26,7 @@ import nu
 import nuspace
 import nuspace.web
 import nuspace.ops.node
-import nuspace.system.supervisor
+import nuverse.system.planes.supervisor
 import nustd.ui
 from nudemos.mnist import views
 from nudemos.mnist.job import launch_source
@@ -92,8 +92,8 @@ def launch(root, hp, name):
         ids = nuspace.at.id(p).state(Made)
         kept = ids.job.set(j)
         listed = nuspace.at.id(root).state(Runs).planes.set_item(p, True)
-        policy = nuspace.system.supervisor.ON_FAILURE
-        up = nuspace.system.supervisor.supervise(j, policy=policy, exists_ok=True)
+        policy = nuverse.system.planes.supervisor.ON_FAILURE
+        up = nuverse.system.planes.supervisor.supervise(j, policy=policy, exists_ok=True)
         return (
             nuspace.plane.add(root, spec=PAGE, name=nuspace.ops.node.free_name(root, name), into=page)
             >> nuspace.atomic(add)

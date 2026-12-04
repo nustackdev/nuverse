@@ -24,7 +24,7 @@ _IMPORTS = """\
 import nu
 import nustd.ui
 import nuspace
-import nuspace.system.supervisor
+import nuverse.system.planes.supervisor
 from nudemos.mnist import views
 from nudemos.mnist.state import run_at, sampled
 from nudemos.mnist.views import with_job
@@ -115,7 +115,7 @@ def press(job):
     run = run_at(job)
     status = nuspace.atomic(run.status.fallback(""))
     halt = nuspace.atomic(run.stop.set(True) >> run.status.set("stopping"))
-    up = nuspace.system.supervisor.supervise(job, policy=nuspace.system.supervisor.ON_FAILURE, exists_ok=True)
+    up = nuverse.system.planes.supervisor.supervise(job, policy=nuverse.system.planes.supervisor.ON_FAILURE, exists_ok=True)
     resume = nuspace.atomic(run.stop.set(False) >> run.status.set("resuming")) >> nuspace.atomic(up)
     return nu.let(lambda s: nu.IfDo(nu.Str(s) == "stopped", resume, nu.IfDo(nu.Str(s) == "training", halt)), s=status)
 

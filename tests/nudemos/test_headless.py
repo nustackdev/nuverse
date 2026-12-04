@@ -12,7 +12,7 @@ from _support.made import MADE
 import nuspace
 from nudemos import headless
 from nuspace import Space
-from nuspace.system import supervisor
+from nuverse.system.planes import supervisor
 from nuverse.system import core
 
 

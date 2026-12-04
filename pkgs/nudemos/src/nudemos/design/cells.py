@@ -116,7 +116,7 @@ def _sliders(rows: tuple[tuple[str, str, float, float, float], ...], columns: in
 
 
 WELCOME = _cell('''\
-import nuspace.system.supervisor
+import nuverse.system.planes.supervisor
 import nustd.time
 from nudemos import bases
 from nudemos.design import job, studio
@@ -167,7 +167,7 @@ def studio_job(base, S):
     def made(job):
         add = node.add(PLANE_KIND, base, core.INPROC_ASYNC, name=node.free_name(base, "studio"), spec="design_studio", fabrics=[], into=job)
         one = nuspace.cell.add(nu.Str(job), studio.STUDIO, name="studio", fabrics=[])
-        up = nuspace.system.supervisor.supervise(nu.Str(job), policy=nuspace.system.supervisor.ON_FAILURE, exists_ok=True)
+        up = nuverse.system.planes.supervisor.supervise(nu.Str(job), policy=nuverse.system.planes.supervisor.ON_FAILURE, exists_ok=True)
         kept = S.studio.set(nu.Str(job)) >> bases.belongs(nu.Str(job), base) >> up
         return nuspace.atomic(add >> one) >> nuspace.atomic(kept)
 

@@ -20,7 +20,7 @@ from typing import Any
 import nu
 import nuspace
 import nuspace.specs
-import nuspace.system.supervisor
+import nuverse.system.planes.supervisor
 import nustd.kv
 from nuspace import Space
 from nuspace.ops import node
@@ -149,13 +149,13 @@ def cut(base: nu.StrArg, export: nu.StrArg, version: nu.StrArg, spec: nu.Nu) -> 
             PLANE_KIND, p, core.MP, name="build", spec=JOB, fabrics=[], into=job
         ) >> nuspace.cell.add(j, source, name="build", fabrics=[])
         ids = nuspace.at.id(p).state(Made)
-        policy = nuspace.system.supervisor.ON_FAILURE
+        policy = nuverse.system.planes.supervisor.ON_FAILURE
         kept = (
             held.set(p)
             >> ids.job.set(j)
             >> bases.belongs(p, base)
             >> bases.belongs(j, base)
-            >> nuspace.system.supervisor.supervise(j, policy=policy, exists_ok=True)
+            >> nuverse.system.planes.supervisor.supervise(j, policy=policy, exists_ok=True)
         )
         return (
             nuspace.plane.add(

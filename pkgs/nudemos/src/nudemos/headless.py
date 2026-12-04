@@ -24,7 +24,7 @@ import nuspace
 from nuspace import Space
 from nuspace.ops import node
 from nuspace.shapes import PLANE
-from nuspace.system import supervisor
+from nuverse.system.planes import supervisor
 from nuspace.utils import MintId
 from nuverse.system import core
 

@@ -29,7 +29,8 @@ import nustd.ui
 from nuspace.ops.interactions import Fabrics
 from nuspace.ops.node import free_name
 from nuspace.specs import CellSpec, PlaneSpec, WebOptions
-from nuspace.system import init, supervisor
+from nuspace.system import init
+from nuverse.system.planes import supervisor
 from nuverse.planes import shim
 from nuverse.system import core
 

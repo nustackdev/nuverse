@@ -30,7 +30,7 @@ import nustd.itertools
 import nustd.time
 from nuspace import Space
 from nuspace.specs import CellSpec, PlaneSpec, WebOptions
-from nuspace.system.supervisor import ALWAYS, ON_FAILURE
+from nuverse.system.planes.supervisor import ALWAYS, ON_FAILURE
 from nuspace.utils import MintId
 from nuverse.system import core
 

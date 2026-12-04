@@ -26,7 +26,8 @@ from nudemos.memes.state import JOB, control_at, made_at, memes_at, root_of
 from nuspace import Space
 from nuspace.shapes import CELL
 from nuspace.shapes import PLANE as PLANE_KIND
-from nuspace.system.supervisor import ON_FAILURE
+from nuverse.system.planes import supervisor
+from nuverse.system.planes.supervisor import ON_FAILURE
 from nuverse.system import core
 
 
@@ -136,7 +137,7 @@ async def test_starting_makes_the_job_once_under_the_root(store):
     (cell,) = await store.read(_cells(job))
     assert await store.read(nuspace.cell.title(cell)) == "sync"
     assert await store.read(Space.nodes[cell].fabrics) == []
-    policy = nuspace.system.supervisor.supervised()[job].policy
+    policy = supervisor.supervised()[job].policy
     assert await store.read(policy) == ON_FAILURE
     assert await store.read(C.stop) is False
     await store.run(control.stop("m"))

@@ -18,7 +18,8 @@ import nuspace
 import nuverse
 from nuspace.places import Here, inside
 from nuspace.shapes import ROOT, Space, State
-from nuspace.system import ensure, init, supervisor
+from nuspace.system import ensure, init
+from nuverse.system.planes import supervisor
 from nuspace.web import Web, url
 from nuspace.web.shell import Shell
 from nuspace.web.utils import CellRoot
