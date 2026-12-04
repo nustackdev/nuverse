@@ -291,7 +291,7 @@ def _page(
         f"{ROOT}_{kind}",
         kind.title(),
         cells=tuple(cells),
-        web=nuspace.specs.WebOptions(editable=True, width="board" if wide else "page"),
+        web=nuspace.specs.WebOptions(editable=True, width="board" if wide else "doc"),
         prog=core.INPROC_ASYNC,
     )
     meta = nu.Dict.of(**{kind: subject})

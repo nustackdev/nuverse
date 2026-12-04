@@ -553,7 +553,7 @@ def _page(
         spec,
         kind.title(),
         cells=tuple(CellSpec(n, n.title(), source) for n, source in cells),
-        web=WebOptions(editable=True, width="board" if wide else "page"),
+        web=WebOptions(editable=True, width="board" if wide else "doc"),
         prog=core.INPROC_ASYNC,
     )
     about = nu.Dict.of(**{kind: subject})

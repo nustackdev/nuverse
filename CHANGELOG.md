@@ -2,6 +2,7 @@
 
 The full commit stream, every package. Newest first.
 
+- Movie and ops demo pages open again, at the doc width that replaced page
 - The planes plane counts every direct child of a plane, no longer capped at a page
 - The planes listing test expects the moved system planes on their core progs
 - The supervisor plane records the spec it was installed from, like other spec-made planes
