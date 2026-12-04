@@ -86,9 +86,7 @@ def launch(root, hp, name):
     # Three commits: the page, then the job and its cell (it draws nothing), then its id kept, the run listed and the job supervised.
     def made(page, job):
         p, j = nu.Str(page), nu.Str(job)
-        add = nuspace.ops.node.add(
-            "plane", p, core.MP, name="train", spec=JOB, fabrics=[], into=job
-        ) >> nuspace.cell.add(j, launch_source(hp), name="train", fabrics=[])
+        add = nuspace.plane.add(p, core.MP, spec=JOB, name="train", into=job) >> nuspace.cell.add(j, launch_source(hp), name="train", fabrics=[])
         ids = nuspace.at.id(p).state(Made)
         kept = ids.job.set(j)
         listed = nuspace.at.id(root).state(Runs).planes.set_item(p, True)

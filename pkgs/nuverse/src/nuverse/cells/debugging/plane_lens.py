@@ -12,13 +12,13 @@ _SOURCE = '''\
 """A lens on this plane. Point the shape and the prefix elsewhere to browse something else."""
 
 import nuspace
-from nuspace.places import Here
+from nuspace.places import here_container, here_id
 from nuverse.cells.debugging.lens import out as lens
 
 
 # The shape: what the lens expects to find. The prefix: where in the store
 # it lives. Here, this plane.
-out = lens(nuspace.shapes.Node, nuspace.Space.nodes[Here.plane])
+out = lens(nuspace.shapes.Node, nuspace.Space.nodes[here_container()])
 '''
 
 

@@ -25,12 +25,11 @@ from typing import TYPE_CHECKING, Any
 import nu
 import nuspace
 import nuspace.specs
-import nuverse.system.planes.supervisor
 import nustd.kv
 import nustd.time
+import nuverse.system.planes.supervisor
 from nuspace import Space
 from nuspace.ops import node
-from nuspace.shapes import PLANE as PLANE_KIND
 from nuspace.specs import CellSpec
 from nuverse.system import core
 
@@ -524,7 +523,7 @@ def job_of(base: nu.StrArg, name: str) -> nu.Str:
 def live(base: nu.StrArg, name: str) -> nu.Bool:
     """Whether a job has a run now, False before it is made. Bare read."""
     job = job_of(base, name)
-    return nu.Bool(nu.If(job == "", False, nuspace.plane_run.any_live(job)))
+    return nu.Bool(nu.If(job == "", False, nuspace.run.any_live(job)))
 
 
 def _job(base: nu.Str, name: str, source: nu.StrArg) -> nu.Nu:
@@ -538,14 +537,8 @@ def _job(base: nu.Str, name: str, source: nu.StrArg) -> nu.Nu:
     held = base_at(base).jobs[name]
 
     def make(job: nu.ObjectRef) -> nu.Nu:
-        plane = node.add(
-            PLANE_KIND,
-            base,
-            core.MP,
-            name=node.free_name(base, name),
-            spec=f"{ROOT}_{name}",
-            fabrics=[],
-            into=job,
+        plane = nuspace.plane.add(
+            base, core.MP, spec=f"{ROOT}_{name}", name=node.free_name(base, name), into=job
         )
         one = nuspace.cell.add(nu.Str(job), source, name=name, fabrics=[])
         kept = held.set(nu.Str(job)) >> bases.belongs(nu.Str(job), base)

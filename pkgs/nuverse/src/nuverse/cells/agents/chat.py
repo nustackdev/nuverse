@@ -35,7 +35,7 @@ import nu
 import nuspace
 import nustd.kv
 import nustd.ui
-from nuspace.places import Here
+from nuspace.places import here_container, here_id
 from nuspace.specs import CellSpec
 from nuverse import agents
 
@@ -433,7 +433,7 @@ def _setup() -> nu.Nu:
         def start(_: nu.Nu) -> nu.Nu:
             cwd = nu.Str(nuspace.atomic(nuspace.Space.info.path))
             return agents.add(
-                nu.Str(SETUP.agent), cwd, parent=Here.plane, name="Chat", into=HELD.plane
+                nu.Str(SETUP.agent), cwd, parent=here_container(), name="Chat", into=HELD.plane
             )
 
         draw = (
@@ -659,7 +659,7 @@ def _chat(plane: nu.Str) -> nu.Nu:
 
     def ask(sub: nu.Nu) -> nu.Nu:
         typed = nu.Str(nu.Dict(sub)["values"]["text"])
-        return nu.IfDo(typed.strip() != "", agents.ask(plane, typed, by=Here.cell))
+        return nu.IfDo(typed.strip() != "", agents.ask(plane, typed, by=here_id()))
 
     stop = agents.cancel(plane)
     draw = (

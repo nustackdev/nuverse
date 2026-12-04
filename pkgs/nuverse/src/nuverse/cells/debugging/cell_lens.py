@@ -61,15 +61,15 @@ _SOURCE = f'''\
 """A lens on one cell of this plane, picked from a dropdown. Point the shape and the prefix elsewhere to browse something else of it."""
 
 import nuspace
-from nuspace.places import Here
+from nuspace.places import here_container, here_id
 from {__name__} import out as lens
 
 
 # The shape: what the lens expects to find. The prefix, given the picked
 # cell's id: where in the store it lives. Here, the picked cell.
 out = lens(
-    Here.plane,
-    Here.cell,
+    here_container(),
+    here_id(),
     nuspace.shapes.Node,
     lambda picked: nuspace.Space.nodes[picked],
 )

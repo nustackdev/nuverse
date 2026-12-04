@@ -10,14 +10,17 @@ import pytest
 from _support.made import MADE
 
 import nuspace
+import nuspace.system
 from nudemos import headless
-from nuspace import Space
-from nuverse.system.planes import supervisor
+from nuspace import Space, specs
 from nuverse.system import core
+from nuverse.system.planes import supervisor
 
 
 async def _job(store, pid: str = "j") -> None:
+    """Job ``pid`` under root, ``/.init`` and the supervisor installed first, as a space has them."""
     cells = [("run", "def out(cell):\n    return None\n")]
+    await store.run(nuspace.system.ensure() >> specs.install(supervisor.PLANE))
     await store.run(headless.make(pid, parent="root", name="job", spec="demo_job", cells=cells))
 
 
@@ -46,7 +49,7 @@ async def test_a_job_is_a_plane_with_its_cells_and_no_web_row(store):
     assert is_null(await store.read(headless.cell_of("j", "nope")))
     from nuspace.web import Web
 
-    assert not await store.read(Web.planes.contains("j"))
+    assert not await store.read(Web.views.contains("j"))
 
 
 def test_a_job_refuses_two_cells_under_one_name():
@@ -94,12 +97,14 @@ async def test_supervise_is_make_sure_and_takes_the_new_policy(store):
 async def test_unsupervise_stops_the_run_the_supervisor_started(store):
     await _job(store)
     await store.run(headless.supervise("j"))
-    run = await store.made(nuspace.atomic(nuspace.plane_run.add("j", by=supervisor.BY, into=MADE)))
+    run = await store.made(nuspace.atomic(nuspace.run.add("j", by=supervisor.BY, into=MADE)))
+    # Started, as the dispatcher would: a stop of a pending run revokes it at once instead.
+    await store.do(nuspace.run.start(run))
     await store.do(supervisor.supervised()["j"].run.set(run))
     assert await store.read(headless.live("j")) is True
     await store.run(headless.unsupervise("j"))
     assert await store.read(supervisor.supervised().contains("j")) is False
-    row = Space.exec.plane_runs[run]
+    row = Space.runs[run]
     assert await store.read(row.interrupt_at.exists()) is True
     assert await store.read(row.kill_at.exists()) is True
     # Not supervised is fine.
@@ -109,10 +114,10 @@ async def test_unsupervise_stops_the_run_the_supervisor_started(store):
 async def test_restart_waits_the_run_out_then_asks_for_a_new_one(store):
     await _job(store)
     await store.run(headless.supervise("j"))
-    run = await store.made(nuspace.atomic(nuspace.plane_run.add("j", by=supervisor.BY, into=MADE)))
+    run = await store.made(nuspace.atomic(nuspace.run.add("j", by=supervisor.BY, into=MADE)))
     await store.do(supervisor.supervised()["j"].run.set(run))
     # The kernel's side: the run ended, so the wait returns at once.
-    await store.do(nuspace.plane_run.end(run, "interrupted"))
+    await store.do(nuspace.run.end(run, "interrupted"))
     await store.run(headless.restart("j", supervisor.ALWAYS, 1.0))
     # Its run over, supervising it again forgets it: the supervisor asks for a new one.
     assert await store.read(supervisor.supervised()["j"].run.exists()) is False

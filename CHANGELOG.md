@@ -2,6 +2,7 @@
 
 The full commit stream, every package. Newest first.
 
+- Runs and Workers show runs, execs and carriers; demo jobs record specs the public way
 - Owlbridge, the research desk and the ops demo install once per space again
 - An agent's engine is owned by one execution, so a restarted engine cell takes over
 - The empty plane is registered and comes first in the add-plane list

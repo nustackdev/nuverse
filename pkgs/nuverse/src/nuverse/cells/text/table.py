@@ -18,7 +18,7 @@ import nuspace
 import nustd.kv
 import nustd.ui
 import nustd.ui.table
-from nuspace.places import Here
+from nuspace.places import here_id
 from nuspace.specs import CellSpec, kind_name
 
 from ...contents.row import Row, RowContent
@@ -86,7 +86,7 @@ class View(nu.Shape):
 
 def out() -> nu.Nu:
     """Seed once, then the grid as the store holds it, for as long as the cell runs."""
-    held, sheet = rows(Here.cell), nuspace.at(".").state(Sheet)
+    held, sheet = rows(here_id()), nuspace.at(".").state(Sheet)
     seed = nu.IfDo(
         sheet.seeded.is_null(),
         nu.Sequential(*(held[k].cells.set(cells) for k, cells in SEED.items()))

@@ -21,7 +21,7 @@ import nu
 import nuspace
 import nustd.kv
 import nustd.ui
-from nuspace.places import Here
+from nuspace.places import here_id
 from nuspace.shapes.content import entries
 from nuspace.specs import CellSpec
 from nuspace.utils import MintId
@@ -78,7 +78,7 @@ GRID, DROP = BODY.grid, BODY.drop
 
 def _items() -> nustd.kv.DictRef:
     """The cell's own file items, by content key."""
-    return entries(FileContent, Here.cell)
+    return entries(FileContent, here_id())
 
 
 # ---- the grid -------------------------------------------------------------------------

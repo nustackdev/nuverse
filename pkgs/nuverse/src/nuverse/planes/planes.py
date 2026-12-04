@@ -100,7 +100,7 @@ def _spec_row(at: nu.ObjectRef) -> nu.List:
     there = planes.iter().filter(lambda p: nuspace.cell.exists(nu.Str(p))).to_list()
     # A capped count is a label, not a number.
     count = nu.If(newest.len() > PAGE, nu.str(PAGE) + "+", nu.str(there.len()))
-    last = nu.If(there.len() > 0, web.page(nu.Str(there[0])), "")
+    last = nu.If(there.len() > 0, web.plane_link(nu.Str(there[0])), "")
     return nu.List.of(planes.len() > 0, nu.Dict.of(spec=spec, planes=count, newest=last))
 
 
@@ -175,7 +175,7 @@ def row(p: nu.Str) -> nu.Dict:
     """Plane ``p``'s row in the top planes table. A read."""
     plane = nuspace.Space.nodes[p]
     return nu.Dict.of(
-        name=web.page(p),
+        name=web.plane_link(p),
         spec=plane.spec.fallback(""),
         system=nu.If(plane.system.fallback(False), "system", ""),
         cells=_counted(p, shapes.CELL),

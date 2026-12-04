@@ -10,7 +10,7 @@ draw time::
     # column: {"key": "what", "cell": ui.PageLinkRef.slot(variant="inline")}
 
 Call it once per link column. ``prop="label"`` suits a ``LinkRef`` cell.
-Rows drawn in a term, titled off the store, take ``nuspace.web.page(pid)``
+Rows drawn in a term, titled off the store, take ``nuspace.web.plane_link(pid)``
 instead; this is for rows a host helper built, which carry their own label.
 """
 

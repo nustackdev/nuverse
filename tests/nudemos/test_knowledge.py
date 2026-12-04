@@ -205,9 +205,9 @@ async def test_the_first_open_makes_every_page_once_and_the_checker(store) -> No
     from nudemos.knowledge import PLANE, kit
     from nuspace import Space
     from nuspace.shapes import PLANE as A_PLANE
+    from nuspace.utils.tree import parent_of
     from nuverse.system.planes import supervisor
     from nuverse.system.planes.supervisor import ON_FAILURE
-    from nuspace.utils.tree import parent_of
 
     await store.run(nuspace.plane.add("root", spec=PLANE, id="k"))
     await store.run(kit.seed(nu.Str("k")))

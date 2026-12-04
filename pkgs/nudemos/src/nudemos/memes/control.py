@@ -19,10 +19,9 @@ from typing import TYPE_CHECKING
 import nu
 import nuspace
 import nuspace.specs
-import nuverse.system.planes.supervisor
 import nuspace.web
+import nuverse.system.planes.supervisor
 from nuspace.ops import node
-from nuspace.shapes import PLANE
 from nuverse.system import core
 
 from .. import bases
@@ -40,7 +39,7 @@ __all__ = ["live", "make_token", "open_token", "restart", "start", "stop"]
 def live(root: nu.StrArg) -> nu.Bool:
     """Whether the sync job has a run now, False before its first start. Bare read."""
     job = nu.Str(made_at(root).job.fallback(""))
-    return nu.Bool(nu.If(job == "", False, nuspace.plane_run.any_live(job)))
+    return nu.Bool(nu.If(job == "", False, nuspace.run.any_live(job)))
 
 
 def _job(root: nu.StrArg) -> nu.Nu:
@@ -52,8 +51,8 @@ def _job(root: nu.StrArg) -> nu.Nu:
     made = made_at(root)
 
     def make(job: nu.ObjectRef) -> nu.Nu:
-        plane = node.add(
-            PLANE, root, core.MP, name=node.free_name(root, "sync"), spec=JOB, fabrics=[], into=job
+        plane = nuspace.plane.add(
+            root, core.MP, spec=JOB, name=node.free_name(root, "sync"), into=job
         )
         one = nuspace.cell.add(nu.Str(job), SYNC, name="sync", fabrics=[])
         kept = made.job.set(nu.Str(job)) >> bases.belongs(nu.Str(job), root)

@@ -299,8 +299,8 @@ async def test_the_first_open_fills_the_desk_and_makes_its_pages_once(store):
     from nudemos.research import kit
     from nuspace import Space
     from nuspace.shapes import PLANE as A_PLANE
-    from nuverse.system.planes import supervisor
     from nuspace.utils.tree import parent_of
+    from nuverse.system.planes import supervisor
 
     await store.run(nuspace.plane.add("root", spec=PLANE, id="d"))
     assert await store.read(kit.BASE_ID) == "d"
@@ -340,8 +340,8 @@ async def test_a_run_is_a_page_and_a_job_under_it(store):
     import nuspace
     from nudemos import headless
     from nudemos.research import kit
-    from nuverse.system.planes import supervisor
     from nuspace.utils.tree import parent_of
+    from nuverse.system.planes import supervisor
 
     await store.run(nuspace.plane.add("root", spec=PLANE, id="d"))
     await store.run(kit.seed(nu.Str("d")))

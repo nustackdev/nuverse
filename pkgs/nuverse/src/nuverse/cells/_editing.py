@@ -34,7 +34,7 @@ import nustd.ui
 from nu.engine import Declared
 from nu.lang import ScalarQuery
 from nuspace.errors import Exists, Missing, Refused
-from nuspace.places import Here
+from nuspace.places import here_container, here_id
 from nuspace.shapes.content import entries
 from nuspace.shapes.node import ROOT
 from nuspace.specs import content_spec, content_specs
@@ -304,8 +304,8 @@ def pointed(
 
     return nu.IfDo(
         level == PLANE,
-        on(PLANE, Here.plane),
-        nu.IfDo(level == SPACE, body(SPACE, nu.Str(ROOT), key), on(CELL, Here.cell)),
+        on(PLANE, here_container()),
+        nu.IfDo(level == SPACE, body(SPACE, nu.Str(ROOT), key), on(CELL, here_id())),
     )
 
 
@@ -380,7 +380,7 @@ def named() -> tuple[nu.Nu, list[nu.Nu]]:
     Returns:
         What draws it, and the reactions keeping it live.
     """
-    called = nuspace.Space.entries[Here.plane].children[Here.cell].name
+    called = nuspace.Space.entries[here_container()].children[here_id()].name
     show = ENTRY.set_label(called.fallback("")) >> NAME.set(called.fallback(""))
     rename = nuspace.atomic(nuspace.cell.rename(nuspace.at("."), nu.Str(NAME)))
     renamed = nu.TryCatch(rename, errors=(Exists, Refused), catch=lambda _: show)

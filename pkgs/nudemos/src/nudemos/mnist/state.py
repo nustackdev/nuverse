@@ -180,6 +180,6 @@ def runs_change(root: nu.StrArg) -> nu.Nu:
 def status_of(job: nu.StrArg) -> nu.Str:
     """A run's status, ``down`` for one that says it trains but has no live run. Bare read."""
     said = run_at(job).status.fallback("starting")
-    live = nu.If(nuspace.cell.exists(job), nuspace.plane_run.any_live(job), False)
+    live = nu.If(nuspace.cell.exists(job), nuspace.run.any_live(job), False)
     resting = (said == "done").or_(said == "stopped")
     return nu.Str(nu.If(resting.or_(live), said, "down"))

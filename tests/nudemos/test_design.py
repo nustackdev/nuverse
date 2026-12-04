@@ -183,12 +183,11 @@ async def test_an_edit_lands_in_the_system_and_undoes(store):
 
 async def test_a_cut_makes_its_release_once_under_export(store):
     import nu
-    import nuspace
     from nuspace import Space
-    from nuverse.system.planes import supervisor
-    from nuverse.system.planes.supervisor import ON_FAILURE
     from nuspace.utils.tree import parent_of
     from nuverse.system import core
+    from nuverse.system.planes import supervisor
+    from nuverse.system.planes.supervisor import ON_FAILURE
 
     await _design(store)
     export = await store.read(job.export_of("d"))

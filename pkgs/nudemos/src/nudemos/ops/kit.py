@@ -30,9 +30,9 @@ import nustd.itertools
 import nustd.time
 from nuspace import Space
 from nuspace.specs import CellSpec, PlaneSpec, WebOptions
-from nuverse.system.planes.supervisor import ALWAYS, ON_FAILURE
 from nuspace.utils import MintId
 from nuverse.system import core
+from nuverse.system.planes.supervisor import ALWAYS, ON_FAILURE
 
 from .. import headless
 from . import model
@@ -250,7 +250,7 @@ def _job_note(root: nu.StrArg, name: nu.StrArg, fields: dict, text: nu.StrArg) -
 
 def run_now(root: nu.StrArg, name: nu.StrArg) -> nu.Nu:
     """Run job ``name`` once now, beside its schedule."""
-    return nuspace.atomic(nuspace.plane_run.add(worker_of(name), by="ops")) >> nuspace.atomic(
+    return nuspace.atomic(nuspace.run.add(worker_of(name), by="ops")) >> nuspace.atomic(
         event("job", nu.Str(name) + " run by hand", nu.Str("jobs.") + name)
     )
 

@@ -23,10 +23,9 @@ import nu
 import nuspace
 from nuspace import Space
 from nuspace.ops import node
-from nuspace.shapes import PLANE
-from nuverse.system.planes import supervisor
 from nuspace.utils import MintId
 from nuverse.system import core
+from nuverse.system.planes import supervisor
 
 
 if TYPE_CHECKING:
@@ -82,15 +81,8 @@ def make(
         raise ValueError(msg)
     ids = [nu.Str(_Minted.ids[cname]) for cname in names]
     mints = [_Minted.ids[cname].set(MintId("c")) for cname in names]
-    made = node.add(
-        PLANE,
-        parent,
-        prog,
-        id=plane,
-        name=node.free_name(parent, name),
-        spec=spec,
-        meta=meta,
-        fabrics=[],
+    made = nuspace.plane.add(
+        parent, prog, spec=spec, id=plane, name=node.free_name(parent, name), meta=meta
     )
     added = [
         nuspace.cell.add(plane, src, id=cid, name=cname, fabrics=[])
@@ -129,7 +121,7 @@ def supervise(
 
 
 def _run(plane: nu.StrArg) -> nu.Str:
-    """The plane run the supervisor last asked for of ``plane``, ``""`` for none. A State read."""
+    """The run the supervisor last asked for of ``plane``, ``""`` for none. A State read."""
     return nu.Str(supervisor.supervised()[plane].run.fallback(""))
 
 
@@ -142,7 +134,7 @@ def unsupervise(plane: nu.StrArg) -> nu.Nu:
 
     def off(run: nu.ObjectRef) -> nu.Nu:
         r = nu.Str(run)
-        stop = nuspace.atomic(nuspace.plane_run.stop(r))
+        stop = nuspace.atomic(nuspace.run.stop(r))
         return nuspace.atomic(supervisor.unsupervise(plane, missing_ok=True)) >> nu.IfDo(
             r != "", stop
         )
@@ -161,15 +153,13 @@ def restart(
 
     def again(run: nu.ObjectRef) -> nu.Nu:
         r = nu.Str(run)
-        stopped = nuspace.atomic(nuspace.plane_run.stop(r)) >> nuspace.bracketed(
-            nuspace.plane_run.wait(r)
-        )
+        stopped = nuspace.atomic(nuspace.run.stop(r)) >> nuspace.bracketed(nuspace.run.wait(r))
         return nu.IfDo(r != "", stopped) >> supervise(plane, policy, delay)
 
     return nu.let(again, run=nuspace.atomic(_run(plane)))
 
 
 def live(plane: nu.StrArg) -> nu.Bool:
-    """Whether ``plane`` has a live plane run, False when there is no such plane. A Space read, bare."""
+    """Whether ``plane`` has a live run, False when there is no such plane. A Space read, bare."""
     known = nuspace.cell.exists(plane, removed=True)
-    return nu.Bool(nu.If(known, nuspace.plane_run.any_live(plane), False))
+    return nu.Bool(nu.If(known, nuspace.run.any_live(plane), False))

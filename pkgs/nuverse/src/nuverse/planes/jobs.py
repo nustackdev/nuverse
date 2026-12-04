@@ -30,9 +30,9 @@ from nuspace.ops.interactions import Fabrics
 from nuspace.ops.node import free_name
 from nuspace.specs import CellSpec, PlaneSpec, WebOptions
 from nuspace.system import init
-from nuverse.system.planes import supervisor
 from nuverse.planes import shim
 from nuverse.system import core
+from nuverse.system.planes import supervisor
 
 
 __all__ = [
@@ -186,7 +186,7 @@ def restart_label(pid: nu.StrArg) -> nu.Str:
 
 def _row(at: nu.ObjectRef) -> nu.Dict:
     j = nu.Str(at)
-    running = nuspace.plane_run.any_live(j)
+    running = nuspace.run.any_live(j)
     return nu.Dict.of(
         name=nuspace.cell.title(j),
         boot=nu.If(init.boot_list().contains(j), "boot", ""),
@@ -220,7 +220,7 @@ def listing(plane: nu.StrArg) -> nu.Nu:
         nuspace.plane.on_children_change(plane),
         init.boot_list().on_change(),
         supervisor.supervised().on_change(),
-        nuspace.plane_run.on_live_change(),
+        nuspace.run.on_live_change(),
     ]
     return nu.ParallelAsync(
         nu.Reconcile(nuspace.atomic(nu.OnAny(*changes)), draw_jobs()),

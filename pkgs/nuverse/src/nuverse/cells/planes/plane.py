@@ -14,7 +14,7 @@ import nuspace.web
 import nustd.kv
 import nustd.ui
 from nuspace.ops.node import free_name
-from nuspace.places import Here
+from nuspace.places import here_container
 from nuspace.specs import CellSpec
 from nuverse.planes import empty
 
@@ -43,7 +43,7 @@ def _make(held: nu.Ref) -> nu.Nu:
         lambda parent: nuspace.plane.add(
             nu.Str(parent), spec=empty.PLANE, name=free_name(nu.Str(parent), NAME), into=held
         ),
-        parent=nu.Str(Here.plane),
+        parent=nu.Str(here_container()),
     )
 
 

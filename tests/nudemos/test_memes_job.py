@@ -26,9 +26,9 @@ from nudemos.memes.state import JOB, control_at, made_at, memes_at, root_of
 from nuspace import Space
 from nuspace.shapes import CELL
 from nuspace.shapes import PLANE as PLANE_KIND
+from nuverse.system import core
 from nuverse.system.planes import supervisor
 from nuverse.system.planes.supervisor import ON_FAILURE
-from nuverse.system import core
 
 
 FIXTURES = Path(__file__).parent / "fixtures" / "memes"
