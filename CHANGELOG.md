@@ -2,6 +2,7 @@
 
 The full commit stream, every package. Newest first.
 
+- The supervisor plane records the spec it was installed from, like other spec-made planes
 - Home, search, settings, indexer, pruner and reactions move in as hidden autoseed planes
 - Tests run cells by their chain and put demo jobs under the installed supervisor
 - Runs and Workers show runs, execs and carriers; demo jobs record specs the public way

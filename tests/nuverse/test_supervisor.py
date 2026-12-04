@@ -75,7 +75,7 @@ async def test_its_install_tree_adds_it_once_under_root_and_boots_it(store):
     pid = await store.read(system.plane_named(supervisor.NAME))
     assert pid.startswith("p_")
     node = await store.read(Space.nodes[pid].extract())
-    assert (node["system"], node["prog"]) == (True, init.PROG)
+    assert (node["system"], node["prog"], node["spec"]) == (True, init.PROG, "nuverse..supervisor")
     (main,) = await store.read(nuspace.plane.children(pid))
     assert await store.read(Space.nodes[main].prog) == supervisor.CELL
     assert await store.read(nu.list(init.boot_list().keys())) == [pid]

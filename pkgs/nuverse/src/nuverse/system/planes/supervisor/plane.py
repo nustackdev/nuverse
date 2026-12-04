@@ -44,7 +44,7 @@ import nu
 from nuspace import ops
 from nuspace.ops.brackets import atomic
 from nuspace.shapes import EXIT_FAILED, EXIT_OK, Space
-from nuspace.specs import PlaneSpec
+from nuspace.specs import PlaneSpec, registered_name
 from nuspace.system import init
 from nuspace.system import install as installed
 from nuspace.utils import keys_of
@@ -206,12 +206,14 @@ def install(spec: PlaneSpec | None = None, **placement: object) -> nu.Nu:
     """The supervisor's install tree: ``/.supervisor`` made where missing, booted, its policies' dict made.
 
     Safe to run again: one per space, under root, whatever placement is
-    asked (``spec`` and ``placement`` are what a spec's install is called
-    with, and are not used). Told to telemetry as made by the system.
-    Needs ``/.init``.
+    asked (``placement`` is what a spec's install is called with, and is
+    not used). Its node records the spec. Told to telemetry as made by the
+    system. Needs ``/.init``.
     """
-    del spec, placement
-    return installed(NAME, (("main", CELL),)) >> atomic(supervised().init({}))
+    del placement
+    name = registered_name(PLANE if spec is None else spec)
+    made = installed(NAME, (("main", CELL),), spec=name)
+    return made >> atomic(supervised().init({}))
 
 
 #: The supervisor as a spec: dot-named (hidden from ``+``), installed at every space's init.
