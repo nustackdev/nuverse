@@ -15,7 +15,6 @@ from _support.made import MADE
 
 import nu
 import nuspace
-import nuspace.web.planes
 import nuverse
 from nuspace.places import here_id, inside
 from nuspace.shapes import ROOT, Space, State
@@ -27,7 +26,9 @@ from nuspace.web.utils import CellRoot
 from nustd.ui import Session
 from nuverse.planes import jobs, planes, runs, workers
 from nuverse.system import core
-from nuverse.system.planes import supervisor
+from nuverse.system.planes import home, supervisor
+from nuverse.system.planes.search import plane as search
+from nuverse.system.planes.settings import plane as settings
 
 
 LIVE = [jobs, runs, workers, planes]
@@ -138,7 +139,7 @@ def _rows(frames: list) -> list:
 
 
 #: The titles of the system planes every space is opened with.
-_OPENED_WITH = {title for _, title, *_ in nuspace.web.planes.PLANES}
+_OPENED_WITH = {home.NAME, search.NAME, settings.NAME}
 
 
 def _made_here(rows: list) -> list:

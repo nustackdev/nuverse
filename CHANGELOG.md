@@ -2,6 +2,7 @@
 
 The full commit stream, every package. Newest first.
 
+- Home, search, settings, indexer, pruner and reactions move in as hidden autoseed planes
 - Tests run cells by their chain and put demo jobs under the installed supervisor
 - Runs and Workers show runs, execs and carriers; demo jobs record specs the public way
 - Owlbridge, the research desk and the ops demo install once per space again

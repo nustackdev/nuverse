@@ -13,8 +13,8 @@ import nuverse
 from nuspace.places import inside
 from nuspace.shapes import Space, State
 from nuspace.shapes.content import entries
-from nuspace.specs import content_spec, kind_name, space_registry
-from nuspace.web.planes import ensure, search
+from nuspace.specs import content_spec, kind_name
+from nuspace.web.specs import Specs, listing
 from nustd.ui.core import Frame, WsSession
 from nustd.ui.core.session import Session
 from nuverse.cells._editing import DEFAULT_KIND, ITEM
@@ -34,6 +34,7 @@ from nuverse.contents.number import NumberContent
 from nuverse.contents.row import RowContent
 from nuverse.contents.text import TextContent
 from nuverse.system import core
+from nuverse.system.planes.search import plane as search
 
 
 CONTENTS = nuverse.extension().contents
@@ -77,7 +78,9 @@ def test_every_kind_is_registered_by_its_package_and_name():
     ]
     assert nuverse.extension().contents == CONTENTS
     assert [content_spec(n) for n in names] == list(CONTENTS)
-    assert list(space_registry(extensions=["nuverse"]).contents) == names
+    specs = Specs(["nuverse"])
+    nu.run(listing(specs))
+    assert list(specs.registry.contents) == names
 
 
 def test_a_viewer_of_any_kind_shows_text_by_default():
@@ -338,7 +341,7 @@ async def test_a_search_by_kind_finds_what_cells_keep(store):
     def kept(kind: type, cell: str, value: object) -> nu.Nu:
         return _at(kind, ITEM, cell=cell).value.set(value)
 
-    await store.run(ensure())
+    await store.run(search.install_searches())
     await _plane(store, name="Budget")
     made = [(number_input, "n"), (slider, "s"), (text_editor, "t"), (text_input, "i"), (table, "g")]
     for module, cid in made:

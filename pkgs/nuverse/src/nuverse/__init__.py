@@ -3,7 +3,9 @@
 - :mod:`.planes`: what ``+`` creates: the empty plane first, then
   ``quickstart``, ``jobs``, ``runs``, ``workers``, ``planes``.
 - :mod:`.system`: the core progs (``core.inproc-async``, ``core.mp``) and the
-  system planes, dot-named autoseed specs (``.supervisor``).
+  system planes, dot-named autoseed specs (``.reactions``, ``.home``,
+  ``.search``, ``.settings``, ``.home-indexer``, ``.desk-pruner``,
+  ``.supervisor``).
 - :mod:`.cells`: what ``/`` inserts, one module each, by category:
   prose, agents, media, inputs, planes, items, lenses, examples.
 - :mod:`.agents`: a coding agent run on a headless plane, which the
@@ -33,7 +35,8 @@ def extension() -> Extension:
 
     Each spec lives beside its code, ``PLANE``, ``CELL`` or ``CONTENT`` in
     its module, gathered here in order: Planes as the picker lists them
-    (the empty plane first; dot-named system ones hidden from it, last),
+    (the empty plane first; dot-named system ones hidden from it, last,
+    the reactions before the indexer and the pruner, which add a reaction),
     Cells as the ``/`` menu does, kinds as the search form does.
     """
     from nuspace.specs import Extension
@@ -64,6 +67,12 @@ def extension() -> Extension:
     from .contents import date, flag, number, row, text
     from .contents import file as file_kind
     from .planes import empty, jobs, planes, quickstart, runs, workers
+    from .system.planes.home import plane as home
+    from .system.planes.indexer import plane as indexer
+    from .system.planes.pruner import plane as pruner
+    from .system.planes.reactions import plane as reactions
+    from .system.planes.search import plane as search
+    from .system.planes.settings import plane as settings
     from .system.planes.supervisor import plane as supervisor
 
     cells = (
@@ -98,8 +107,9 @@ def extension() -> Extension:
         password,
         converter,
     )
+    system = (reactions, home, search, settings, indexer, pruner, supervisor)
     return Extension(
-        planes=tuple(m.PLANE for m in (empty, quickstart, jobs, runs, workers, planes, supervisor)),
+        planes=tuple(m.PLANE for m in (empty, quickstart, jobs, runs, workers, planes, *system)),
         cells=tuple(m.CELL for m in cells),
         contents=tuple(m.CONTENT for m in (text, number, flag, date, row, file_kind)),
     )
