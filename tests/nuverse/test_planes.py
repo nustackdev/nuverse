@@ -507,7 +507,7 @@ async def test_deleting_a_job_cleans_boot_and_supervision(store):
 
 
 def test_every_plane_names_a_core_prog():
-    """Every plane ``+`` offers runs on a core prog; system planes on ``/.init``'s fixed one."""
+    """Every plane ``+`` offers runs on a core prog; system service planes on ``/.init``'s, web planes on the async one."""
     specs = [s for s in nuverse.extension().planes if not s.name.startswith(".")]
     system = [s for s in nuverse.extension().planes if s.name.startswith(".")]
 
@@ -516,4 +516,12 @@ def test_every_plane_names_a_core_prog():
         ("empty", "quickstart", "jobs", "runs", "workers", "planes"), core.INPROC_ASYNC
     )
     assert jobs.JOB.prog == core.MP
-    assert {spec.name: spec.prog for spec in system} == {".supervisor": init.PROG}
+    assert {spec.name: spec.prog for spec in system} == {
+        ".reactions": init.PROG,
+        ".home": core.INPROC_ASYNC,
+        ".search": core.INPROC_ASYNC,
+        ".settings": core.INPROC_ASYNC,
+        ".home-indexer": core.INPROC_ASYNC,
+        ".desk-pruner": core.INPROC_ASYNC,
+        ".supervisor": init.PROG,
+    }

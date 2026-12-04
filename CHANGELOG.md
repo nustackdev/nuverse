@@ -2,6 +2,7 @@
 
 The full commit stream, every package. Newest first.
 
+- The planes listing test expects the moved system planes on their core progs
 - The supervisor plane records the spec it was installed from, like other spec-made planes
 - Home, search, settings, indexer, pruner and reactions move in as hidden autoseed planes
 - Tests run cells by their chain and put demo jobs under the installed supervisor
