@@ -31,8 +31,9 @@ from nuspace import Space
 from nuspace.places import inside
 from nuspace.shapes import CELL
 from nuspace.shapes import PLANE as PLANE_KIND
-from nuspace.web import Web
-from nuspace.web.env import session_env
+from nuspace.web import view
+from nuspace.web.shell import Shell
+from nuspace.web.utils import CellRoot
 from nustd.ui.core import Frame, WsSession
 from nustd.ui.core.session import Session
 from nuverse.system import core
@@ -123,9 +124,9 @@ def _cell_ids(p: str) -> nu.Nu:
 
 
 async def _load(store, plane: str, cell: str) -> nu.Nu:
-    """The cell's program, loaded as the kernel loads it, through a session's rewrite."""
-    env = session_env(lambda: "127.0.0.1:9")("s1")
-    load = Space.nodes[cell].prog.load(scope={"plane": plane, "cell": cell}, rewrite=env.rewrite)
+    """The cell's program, loaded as the kernel loads it, its ui under the cell's node in a pane."""
+    rewrite = CellRoot(Shell.viewer, "pane", cell)
+    load = Space.nodes[cell].prog.load(scope={"plane": plane, "cell": cell}, rewrite=rewrite)
     return await store.read(load)
 
 
@@ -220,7 +221,7 @@ async def test_each_demo_is_created_with_its_cells(store, module):
     assert row["spec"] == f"nudemos.{spec.name}"
     assert row["prog"] == core.INPROC_ASYNC
     assert row["icon"] == f"lucide:{spec.icon}"
-    shown = await store.read(Web.planes["p1"].extract())
+    shown = await store.read(view("p1"))
     assert shown == {"editable": True, "width": spec.web.width}
     ids = await _cells(store, "p1")
     # In the spec's order on the plane, each found by its name in the plane.
@@ -356,7 +357,7 @@ async def test_a_cell_moves_the_page_with_a_history_ref_under_itself(store):
     finally:
         await _stop(task)
     (frame,) = [f for f in tab.frames if f.ref[-1] == "history"]
-    assert frame.payload == {"action": "push", "uri": "/p/p_run?id=7"}
+    assert frame.payload == {"action": "push", "uri": "/c/~p_run?id=7"}
     # Rooted under the cell like any other Ref it draws, typed for the kit's History.
     assert frame.ref[-2:] == ("c", "history")
     assert frame.chain[-1][1] == "HistoryRef"

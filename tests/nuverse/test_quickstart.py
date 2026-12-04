@@ -91,8 +91,8 @@ def _dicts(browser: _Browser) -> list[dict]:
 
 
 def _path(frame: dict) -> tuple[str, ...]:
-    """The node a frame lands on, below the cell: its ref after ``viewer/cells/<cell>``."""
-    return tuple(frame["ref"][3:])
+    """The node a frame lands on, below the cell: its ref after ``viewer/cells/<pane>/<cell>``."""
+    return tuple(frame["ref"][4:])
 
 
 def _first_seen(frames: list[dict]) -> list[tuple[str, ...]]:
@@ -139,7 +139,7 @@ def test_quickstart_registers_after_the_empty_plane_with_its_five_cells():
         core.INPROC_ASYNC,
     )
     assert spec.meta == {}
-    assert (spec.web.editable, spec.web.width) == (True, "page")
+    assert (spec.web.editable, spec.web.width) == (True, "doc")
     assert list(SOURCES) == ["welcome", "dial", "meter", "agent", "next"]
 
 
@@ -178,7 +178,7 @@ async def test_every_cell_draws(store):
 
 async def test_the_plane_shows_on_the_web(store):
     await _plane(store)
-    assert await store.read(Web.planes["s"].editable) is True
+    assert await store.read(Web.views["s"].editable) is True
     assert await store.read(Space.nodes["s"].spec) == "nuverse.quickstart"
 
 
@@ -417,8 +417,8 @@ async def test_make_a_page_makes_an_empty_page_under_quickstart_and_goes_there(s
     (kid,) = [k for k in children if await store.read(Space.nodes[k].kind) == "plane"]
     assert await store.read(nuspace.cell.title(kid)) == "My first page"
     assert await store.read(nuspace.plane.children(kid)) == []
-    assert await store.read(Web.planes.contains(kid)) is True
-    assert _pushed(browser) == [f"/p/{kid}"]
+    assert await store.read(Web.views.contains(kid)) is True
+    assert _pushed(browser) == [f"/c/~{kid}"]
 
 
 async def test_a_demo_opens_the_newest_plane_of_its_spec_made_once(store):
@@ -430,16 +430,16 @@ async def test_a_demo_opens_the_newest_plane_of_its_spec_made_once(store):
     open_made = _next()["open_made"]
     first = await _handle(store, open_made(demo.PLANE))
     (pid,) = await store.read(nu.list(made.keys()))
-    assert _pushed(first) == [f"/p/{pid}"]
+    assert _pushed(first) == [f"/c/~{pid}"]
     again = await _handle(store, open_made(demo.PLANE))
     assert await store.read(nu.list(made.keys())) == [pid]
-    assert _pushed(again) == [f"/p/{pid}"]
+    assert _pushed(again) == [f"/c/~{pid}"]
     # Removed, the next open makes a new one, and it is the newest.
     await store.do(nuspace.cell.remove(pid))
     third = await _handle(store, open_made(demo.PLANE))
     newest = await store.read(made.last())
     assert newest != pid
-    assert _pushed(third) == [f"/p/{newest}"]
+    assert _pushed(third) == [f"/c/~{newest}"]
 
 
 # --- telemetry -------------------------------------------------------------------------------

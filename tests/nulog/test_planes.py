@@ -22,8 +22,9 @@ from nulog import planes
 from nulog.planes import state
 from nuspace import Space
 from nuspace.places import inside
-from nuspace.specs import space_registry
-from nuspace.web.env import session_env
+from nuspace.web.shell import Shell
+from nuspace.web.specs import Specs, listing
+from nuspace.web.utils import CellRoot
 from nustd.ui.core import Frame, WsSession
 from nustd.ui.core.protocol import OP_NOTIFY
 from nustd.ui.core.session import Session
@@ -161,10 +162,8 @@ def _run(store, plane: str, cell: str, browser: _Browser) -> asyncio.Task:
     """The cell, run as the kernel runs it, in its own task."""
 
     async def go() -> None:
-        env = session_env(lambda: "127.0.0.1:9")("s1")
-        load = Space.nodes[cell].prog.load(
-            scope={"plane": plane, "cell": cell}, rewrite=env.rewrite
-        )
+        rewrite = CellRoot(Shell.viewer, "pane", cell)
+        load = Space.nodes[cell].prog.load(scope={"plane": plane, "cell": cell}, rewrite=rewrite)
         term = inside(await store.read(load), cell=("root", plane, cell))
         await nu.arun(term, store.ctx.bind(Session, browser))
 
@@ -194,7 +193,9 @@ async def _stop(task: asyncio.Task) -> None:
 
 
 def test_the_extension_registers_the_log_plane():
-    reg = space_registry(extensions=["nulog"])
+    specs = Specs(["nulog"])
+    nu.run(listing(specs))
+    reg = specs.registry
     assert list(reg.planes) == ["nulog.log"]
     spec = reg.planes["nulog.log"]
     assert [c.name for c in spec.planes] == ["nulog_messages", "nulog_metrics", "nulog_config"]
@@ -203,7 +204,9 @@ def test_the_extension_registers_the_log_plane():
 
 
 def test_the_entry_point_finds_it():
-    assert "nulog.log" in space_registry().planes
+    specs = Specs()
+    nu.run(listing(specs))
+    assert "nulog.log" in specs.registry.planes
 
 
 def test_every_plane_opens_with_the_bar():

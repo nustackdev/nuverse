@@ -17,7 +17,8 @@ from nudemos.movies.data import FILMS, slug
 from nuspace import Space
 from nuspace.shapes import CELL
 from nuspace.shapes import PLANE as PLANE_KIND
-from nuspace.web.env import session_env
+from nuspace.web.shell import Shell
+from nuspace.web.utils import CellRoot
 from nustd.ui.core import Frame, WsSession
 from nustd.ui.core.protocol import OP_NOTIFY
 from nustd.ui.core.session import Session
@@ -112,8 +113,8 @@ async def _names(store, plane: str) -> list[str]:
 
 async def _run(store, plane: str, cell: str, browser: _Browser) -> asyncio.Task:
     """The cell's program run as the kernel runs it, inside its ``Here`` frame."""
-    env = session_env(lambda: "127.0.0.1:9")("s1")
-    load = Space.nodes[cell].prog.load(scope={"plane": plane, "cell": cell}, rewrite=env.rewrite)
+    rewrite = CellRoot(Shell.viewer, "pane", cell)
+    load = Space.nodes[cell].prog.load(scope={"plane": plane, "cell": cell}, rewrite=rewrite)
     term = nuspace.places.inside(await store.run(nuspace.atomic(load)), cell=("root", plane, cell))
     return asyncio.create_task(nu.arun(term, store.ctx.bind(Session, browser)))
 
@@ -236,7 +237,7 @@ async def test_the_first_run_builds_the_tree(seeded):
     assert await store.read(kit.base_of("m")) == "m"
     assert await store.read(Space.nodes[caine].meta["person"]) == "Michael Caine"
     assert await store.read(Space.nodes[dune].icon) == "emoji:🚀"
-    assert await store.read(nuspace.web.Web.planes[dune].width) == "page"
+    assert await store.read(nuspace.web.Web.views[dune].width) == "doc"
     for page, spec in ((dune, cells.FILM), (caine, cells.PERSON)):
         assert await _names(store, page) == [c.name for c in spec]
         for c in (await _cells(store, page)).values():

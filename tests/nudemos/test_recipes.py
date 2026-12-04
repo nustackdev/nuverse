@@ -21,7 +21,8 @@ from nudemos.recipes import meridian
 from nuspace import Space
 from nuspace.places import inside
 from nuspace.web import url
-from nuspace.web.env import session_env
+from nuspace.web.shell import Shell
+from nuspace.web.utils import CellRoot
 from nustd.ui.core import Frame, WsSession
 from nustd.ui.core.protocol import OP_INIT
 from nustd.ui.core.session import Session
@@ -67,9 +68,19 @@ def _cell_ids(p: str) -> nu.Nu:
 
 
 async def _load(store, plane: str, cell: str) -> nu.Nu:
-    env = session_env(lambda: "127.0.0.1:9")("s1")
-    load = Space.nodes[cell].prog.load(scope={"plane": plane, "cell": cell}, rewrite=env.rewrite)
+    rewrite = CellRoot(Shell.viewer, "pane", cell)
+    load = Space.nodes[cell].prog.load(scope={"plane": plane, "cell": cell}, rewrite=rewrite)
     return await store.read(load)
+
+
+def _made(store, index: str):
+    """A check that every page is made under ``index``: its first run makes them, a compile first."""
+
+    async def made() -> bool:
+        kids = await store.read(nu.List(_planes(index))[:10])
+        return len(kids) == len(recipes.RECIPES)
+
+    return made
 
 
 async def _run_until_drawn(
@@ -261,7 +272,7 @@ async def test_each_cell_loads_through_the_kernel_rewrites(store, source):
 async def test_the_index_makes_every_page_once_under_itself(store):
     await store.run(nuspace.plane.add("root", spec=recipes.PLANE, id="r"))
     index = (await _cells(store, "r"))["index"]
-    browser = await _run_until_drawn(store, "r", index)
+    browser = await _run_until_drawn(store, "r", index, until=_made(store, "r"))
     kids = await store.read(nu.List(_planes("r"))[:10])
     assert kids == [recipes.page_id("r", name) for name in recipes.RECIPES]
     assert [await store.read(nuspace.cell.title(k)) for k in kids] == [
@@ -281,12 +292,7 @@ async def test_the_index_makes_every_page_once_under_itself(store):
 async def test_a_removed_page_stays_removed(store):
     await store.run(nuspace.plane.add("root", spec=recipes.PLANE, id="r"))
     index = (await _cells(store, "r"))["index"]
-
-    async def made() -> bool:
-        kids = await store.read(nu.List(_planes("r"))[:10])
-        return len(kids) == len(recipes.RECIPES)
-
-    await _run_until_drawn(store, "r", index, settle=0.1, until=made)
+    await _run_until_drawn(store, "r", index, settle=0.1, until=_made(store, "r"))
     await store.do(nuspace.cell.remove(recipes.page_id("r", "detail")))
     await _run_until_drawn(store, "r", index, settle=0.5)
     kids = await store.read(nu.List(_planes("r"))[:10])
@@ -296,7 +302,8 @@ async def test_a_removed_page_stays_removed(store):
 
 async def test_a_page_draws_its_recipe_linked_to_its_siblings(store):
     await store.run(nuspace.plane.add("root", spec=recipes.PLANE, id="r"))
-    await _run_until_drawn(store, "r", (await _cells(store, "r"))["index"])
+    index = (await _cells(store, "r"))["index"]
+    await _run_until_drawn(store, "r", index, until=_made(store, "r"))
     page = recipes.page_id("r", "catalog")
     browser = await _run_until_drawn(store, page, (await _cells(store, page))["catalog"])
     inits = [f for f in browser.frames if f.op == OP_INIT]

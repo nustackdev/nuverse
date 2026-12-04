@@ -223,7 +223,8 @@ async def test_the_first_open_seeds_once(store):
     import nuspace.places
     from nuspace import Space
     from nuspace.utils.tree import parent_of
-    from nuspace.web.env import session_env
+    from nuspace.web.shell import Shell
+    from nuspace.web.utils import CellRoot
     from nustd.ui.core import WsSession
     from nustd.ui.core.session import Session
 
@@ -236,8 +237,8 @@ async def test_the_first_open_seeds_once(store):
 
     await _design(store)
     cell = await store.read(Space.indexes.by_name["d"].ids["welcome"])
-    env = session_env(lambda: "127.0.0.1:9")("s1")
-    load = Space.nodes[cell].prog.load(scope={"plane": "d", "cell": cell}, rewrite=env.rewrite)
+    rewrite = CellRoot(Shell.viewer, "pane", cell)
+    load = Space.nodes[cell].prog.load(scope={"plane": "d", "cell": cell}, rewrite=rewrite)
     s = kit.system("d")
 
     async def opened() -> None:

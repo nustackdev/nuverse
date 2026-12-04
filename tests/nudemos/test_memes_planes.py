@@ -27,7 +27,8 @@ from nudemos.memes.chain import decode_block
 from nudemos.memes.job import written
 from nudemos.memes.state import OVERVIEW, TOKEN, made_at, memes_at, overview_of, root_of
 from nuspace import Space
-from nuspace.web.env import session_env
+from nuspace.web.shell import Shell
+from nuspace.web.utils import CellRoot
 from nustd.ui.core import Frame, WsSession
 from nustd.ui.core.session import Session
 from nuverse.system import core
@@ -117,8 +118,8 @@ async def _kids(store, plane: str) -> list[str]:
 async def _drive(store, plane: str, cell: str, quiet: float = 0.25, most: float = 8.0) -> _Browser:
     """Run the cell as the kernel would till it draws and goes quiet, then cancel it. Raises what it raised."""
     browser = _Browser()
-    env = session_env(lambda: "127.0.0.1:9")("s1")
-    load = Space.nodes[cell].prog.load(scope={"plane": plane, "cell": cell}, rewrite=env.rewrite)
+    rewrite = CellRoot(Shell.viewer, "pane", cell)
+    load = Space.nodes[cell].prog.load(scope={"plane": plane, "cell": cell}, rewrite=rewrite)
     term = nuspace.places.inside(await store.run(nuspace.atomic(load)), cell=("root", plane, cell))
     task = asyncio.create_task(nu.arun(term, store.ctx.bind(Session, browser)))
     loop = asyncio.get_running_loop()
@@ -184,7 +185,7 @@ async def test_opening_a_token_makes_its_page_once_under_the_overview(store):
     assert await store.read(Space.nodes[page].meta.extract()) == {"mint": CAP}
     assert await store.read(nuspace.cell.title(page)) == "cap"
     assert await store.read(Space.nodes[page].icon) == "lucide:coins"
-    assert await store.read(nuspace.web.Web.planes[page].width) == "board"
+    assert await store.read(nuspace.web.Web.views[page].width) == "board"
     assert await store.read(root_of(page)) == "m"
     await nu.arun(control.open_token("m", CAP, history), session)
     assert await _kids(store, overview) == [page]

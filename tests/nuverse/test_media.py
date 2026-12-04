@@ -17,10 +17,10 @@ import pytest
 import nu
 import nuspace
 import nustd.blob
-from nuspace.kernel.body import Rewrites
 from nuspace.places import inside
 from nuspace.shapes.content import entries
-from nuspace.web.env import session_env
+from nuspace.web.shell import Shell
+from nuspace.web.utils import CellRoot
 from nustd.ui.core import OP_NOTIFY, Frame, WsSession
 from nustd.ui.core.session import Session
 from nustd.ui.uploads import UploadView
@@ -211,9 +211,9 @@ async def _spec_cell(store, spec: object, cell: str = "c", plane: str = "p") -> 
 
 async def _running(store, tab: _Tab, blobs: nu.Nu, cell: str = "c", plane: str = "p"):
     """The cell's program, loaded as the kernel loads it, run with the tab, its uploads and the store."""
-    env = session_env(lambda: "127.0.0.1:9")("s1")
+    rewrite = CellRoot(Shell.viewer, "pane", cell)
     prog = Space.nodes[cell].prog
-    load = prog.load(scope={"plane": plane, "cell": cell}, rewrite=Rewrites(env.rewrite))
+    load = prog.load(scope={"plane": plane, "cell": cell}, rewrite=rewrite)
     term = inside(await store.run(nuspace.atomic(load)), cell=("root", plane, cell))
     ctx = store.ctx.bind(Session, tab).bind(UploadView, UploadView(tab.root, SID))
     return asyncio.create_task(nu.arun(nu.With(blobs, body=term), ctx))

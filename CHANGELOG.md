@@ -2,6 +2,7 @@
 
 The full commit stream, every package. Newest first.
 
+- Tests draw cells under their pane, read views and expect permalinks and the live listing
 - Movie and ops demo pages open again, at the doc width that replaced page
 - The planes plane counts every direct child of a plane, no longer capped at a page
 - The planes listing test expects the moved system planes on their core progs

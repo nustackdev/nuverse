@@ -13,7 +13,8 @@ from nudemos.mnist.job import job_source
 from nuspace import Space
 from nuspace.shapes import CELL
 from nuspace.shapes import PLANE as PLANE_KIND
-from nuspace.web.env import session_env
+from nuspace.web.shell import Shell
+from nuspace.web.utils import CellRoot
 from nuverse.system import core
 
 
@@ -77,8 +78,8 @@ async def test_each_cell_loads_through_the_kernel_rewrites(store, name):
     source = SOURCES[name]
     await store.do(nuspace.plane.add("root", core.INPROC_ASYNC, id="p"))
     await store.do(nuspace.cell.add("p", source, id="c"))
-    env = session_env(lambda: "127.0.0.1:9")("s1")
-    load = Space.nodes["c"].prog.load(scope={"plane": "p", "cell": "c"}, rewrite=env.rewrite)
+    rewrite = CellRoot(Shell.viewer, "pane", "c")
+    load = Space.nodes["c"].prog.load(scope={"plane": "p", "cell": "c"}, rewrite=rewrite)
     term = await store.run(nuspace.atomic(load))
     assert isinstance(term, nu.Nu)
     nu.validate(nu.compile(term))

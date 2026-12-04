@@ -11,11 +11,11 @@ import pytest
 import nu
 import nuspace
 import nuverse
-from nuspace.kernel.body import Rewrites
 from nuspace.places import inside
 from nuspace.shapes.content import kind_name
 from nuspace.utils.tree import parent_of
-from nuspace.web.env import session_env
+from nuspace.web.shell import Shell
+from nuspace.web.utils import CellRoot
 from nustd.ui.core import OP_NOTIFY, Frame, WsSession
 from nustd.ui.core.session import Session
 from nuverse.cells._editing import BY_ID, BY_PATH, CELL, ITEM, PLANE, SPACE, Target
@@ -144,10 +144,10 @@ def _state(cell: str, shape: type) -> object:
 
 
 async def _load(store, plane: str, cell: str) -> nu.Nu:
-    """The cell's program, loaded through the session env's rewrite, as a cell run loads it."""
-    env = session_env(lambda: "127.0.0.1:9")("s1")
+    """The cell's program, loaded as a cell run on a tab loads it: its ui under the cell's node in a pane."""
+    rewrite = CellRoot(Shell.viewer, "pane", cell)
     prog = Space.nodes[cell].prog
-    load = prog.load(scope={"plane": plane, "cell": cell}, rewrite=Rewrites(env.rewrite))
+    load = prog.load(scope={"plane": plane, "cell": cell}, rewrite=rewrite)
     return await store.run(nuspace.atomic(load))
 
 
@@ -1034,7 +1034,7 @@ async def test_plane_makes_one_plane_under_its_own_and_links_it(store):
                 f.ref[-1] == "plane" and isinstance(f.payload, dict) for f in browser.frames
             )
         )
-        assert browser.last("plane")["href"] == f"/p/{made}"
+        assert browser.last("plane")["href"] == f"/c/~{made}"
         # Renamed, the link follows.
         await store.do(nuspace.cell.rename(made, "Basil"))
         await _until(lambda: browser.last("plane").get("title") == "Basil")
