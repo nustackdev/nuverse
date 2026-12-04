@@ -229,4 +229,5 @@ CELL = CellSpec(
     description="Every item of one kind in one scope: open, add and remove them.",
     group="Items",
     icon="list-checks",
+    classes=("web",),
 )

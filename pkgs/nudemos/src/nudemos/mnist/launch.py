@@ -171,6 +171,9 @@ PLANE = PlaneSpec(
     icon="rocket",
     description="Start MNIST training runs from a form.",
     web=WebOptions(editable=True, width="board"),
-    cells=(CellSpec("form", "Form", FORM), CellSpec("runs", "Runs", RUNS)),
+    cells=(
+        CellSpec("form", "Form", FORM, classes=("web",)),
+        CellSpec("runs", "Runs", RUNS, classes=("web",)),
+    ),
     prog=core.INPROC_ASYNC,
 )

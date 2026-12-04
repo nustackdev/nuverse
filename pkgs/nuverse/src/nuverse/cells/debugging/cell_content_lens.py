@@ -38,4 +38,5 @@ CELL = CellSpec(
     description="Browses one cell's content items by kind, raw and rendered. This cell first.",
     group="Debugging",
     icon="package",
+    classes=("web",),
 )

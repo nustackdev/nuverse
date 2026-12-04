@@ -305,9 +305,9 @@ PLANE = PlaneSpec(
     icon="activity",
     description="Live runs and the cells executing in them, kept live.",
     cells=(
-        CellSpec("counts", "Counts", COUNTS),
-        CellSpec("live", "Live", LIVE),
-        CellSpec("cells", "Cells", CELLS),
+        CellSpec("counts", "Counts", COUNTS, classes=("web",)),
+        CellSpec("live", "Live", LIVE, classes=("web",)),
+        CellSpec("cells", "Cells", CELLS, classes=("web",)),
     ),
     group="System",
     web=WebOptions(editable=True),

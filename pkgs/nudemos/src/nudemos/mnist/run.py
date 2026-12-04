@@ -275,11 +275,11 @@ PAGE = PlaneSpec(
     description="One MNIST training run: live curves, digits and distributions, steered from here.",
     web=WebOptions(editable=True, width="board"),
     cells=(
-        CellSpec("status", "Status", STATUS),
-        CellSpec("steer", "Steer", STEER),
-        CellSpec("curves", "Curves", CURVES),
-        CellSpec("digits", "Digits", DIGITS),
-        CellSpec("dists", "Dists", DISTS),
+        CellSpec("status", "Status", STATUS, classes=("web",)),
+        CellSpec("steer", "Steer", STEER, classes=("web",)),
+        CellSpec("curves", "Curves", CURVES, classes=("web",)),
+        CellSpec("digits", "Digits", DIGITS, classes=("web",)),
+        CellSpec("dists", "Dists", DISTS, classes=("web",)),
     ),
     prog=core.INPROC_ASYNC,
 )

@@ -52,4 +52,5 @@ CELL = CellSpec(
     description="A sound recorded in place, kept as file content in the blob store.",
     group="Media",
     icon="mic",
+    classes=("web",),
 )

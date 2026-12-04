@@ -260,6 +260,9 @@ PLANE = PlaneSpec(
     icon="list",
     description="One log stream, read off either end, filtered, live.",
     web=WebOptions(editable=True, width="board"),
-    cells=(CellSpec("bar", "Bar", BAR), CellSpec("messages", "Messages", MESSAGES)),
+    cells=(
+        CellSpec("bar", "Bar", BAR, classes=("web",)),
+        CellSpec("messages", "Messages", MESSAGES, classes=("web",)),
+    ),
     prog=core.INPROC_ASYNC,
 )

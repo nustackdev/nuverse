@@ -128,7 +128,7 @@ PAGES = {
         label,
         icon=icon,
         description=_summary(recipe),
-        cells=(CellSpec(recipe, label, _source(recipe)),),
+        cells=(CellSpec(recipe, label, _source(recipe), classes=("web",)),),
         web=_WEB,
         prog=core.INPROC_ASYNC,
     )
@@ -185,7 +185,7 @@ PLANE = PlaneSpec(
     "Recipes",
     icon="compass",
     description="Whole pages from the kit in plain Python: a dashboard, a detail page, a catalog, settings, a landing.",
-    cells=(CellSpec("index", "Index", INDEX),),
+    cells=(CellSpec("index", "Index", INDEX, classes=("web",)),),
     web=_WEB,
     group="Recipes",
     prog=core.INPROC_ASYNC,

@@ -140,11 +140,11 @@ PLANE = PlaneSpec(
     description="The memes terminal: tokens, trades and launches, live.",
     web=WebOptions(editable=True, width="board"),
     cells=(
-        CellSpec("sync", "Sync", BAR),
-        CellSpec("tiles", "Tiles", TILES),
-        CellSpec("tokens", "Tokens", TOKENS),
-        CellSpec("tape", "Tape", TAPE),
-        CellSpec("launches", "Launches", LAUNCHES),
+        CellSpec("sync", "Sync", BAR, classes=("web",)),
+        CellSpec("tiles", "Tiles", TILES, classes=("web",)),
+        CellSpec("tokens", "Tokens", TOKENS, classes=("web",)),
+        CellSpec("tape", "Tape", TAPE, classes=("web",)),
+        CellSpec("launches", "Launches", LAUNCHES, classes=("web",)),
     ),
     prog=core.INPROC_ASYNC,
 )

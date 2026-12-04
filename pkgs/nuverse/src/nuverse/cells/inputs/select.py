@@ -80,4 +80,5 @@ CELL = CellSpec(
     description="One option of a list kept as text content, its options under Config.",
     group="Inputs",
     icon="list",
+    classes=("web",),
 )

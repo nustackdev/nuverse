@@ -206,6 +206,6 @@ PLANE = PlaneSpec(
     icon="pencil",
     description="Pick a trained MNIST model, draw a digit, and watch it read.",
     web=WebOptions(editable=True, width="board"),
-    cells=(CellSpec("read", "Read", READ),),
+    cells=(CellSpec("read", "Read", READ, classes=("web",)),),
     prog=core.INPROC_ASYNC,
 )

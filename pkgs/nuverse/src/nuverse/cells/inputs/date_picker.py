@@ -45,4 +45,5 @@ CELL = CellSpec(
     description="A date kept as date content, picked from a calendar.",
     group="Inputs",
     icon="calendar",
+    classes=("web",),
 )

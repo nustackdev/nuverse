@@ -56,4 +56,5 @@ CELL = CellSpec(
     description="A number on a slider kept as number content, its range under Config.",
     group="Inputs",
     icon="gauge",
+    classes=("web",),
 )

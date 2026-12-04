@@ -229,4 +229,5 @@ CELL = CellSpec(
     description="Picks an item of any kind and keeps its address, linking this cell to it.",
     group="Items",
     icon="link",
+    classes=("web",),
 )

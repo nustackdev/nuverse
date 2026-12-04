@@ -71,4 +71,5 @@ CELL = CellSpec(
     description="A new plane under this one, and a link to it here.",
     group="Planes",
     icon="file-plus",
+    classes=("web",),
 )

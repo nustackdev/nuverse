@@ -114,4 +114,5 @@ CELL = CellSpec(
     description="A photo or a video taken in place, kept as file content in the blob store.",
     group="Media",
     icon="camera",
+    classes=("web",),
 )

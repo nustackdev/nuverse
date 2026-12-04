@@ -2,6 +2,7 @@
 
 The full commit stream, every package. Newest first.
 
+- Spec cells that draw carry the web class, so pages draw in tabs again
 - History tiles redraw on their plane's rename or icon, not on its cell edits
 - Core prog tests name the prog a plane runs, not a backend
 - Changelog entries trimmed to the fourteen word limit

@@ -452,9 +452,9 @@ PLANE = PlaneSpec(
     icon="briefcase",
     description="Headless planes that run code: make them, boot them, restart them.",
     cells=(
-        CellSpec("jobs", "Jobs", TABLE),
-        CellSpec("new", "New", NEW),
-        CellSpec("job", "Job", DETAIL),
+        CellSpec("jobs", "Jobs", TABLE, classes=("web",)),
+        CellSpec("new", "New", NEW, classes=("web",)),
+        CellSpec("job", "Job", DETAIL, classes=("web",)),
     ),
     group="System",
     web=WebOptions(editable=True),

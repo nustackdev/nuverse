@@ -134,4 +134,5 @@ CELL = CellSpec(
     description="Any one item of any kind, drawn in full, picked under Config.",
     group="Items",
     icon="file-text",
+    classes=("web",),
 )

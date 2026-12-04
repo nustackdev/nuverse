@@ -44,4 +44,5 @@ CELL = CellSpec(
     description="An on or off kept as flag content, the cell's own or any other.",
     group="Inputs",
     icon="square-check-big",
+    classes=("web",),
 )

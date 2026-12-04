@@ -697,4 +697,5 @@ CELL = CellSpec(
     description="Chat with a coding agent, Claude Code or Codex, run on a plane of its own.",
     group="Agents",
     icon="bot",
+    classes=("web",),
 )

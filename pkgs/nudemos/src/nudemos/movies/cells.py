@@ -236,11 +236,11 @@ def out(plane):
 
 
 ROOT = (
-    CellSpec("welcome", "Welcome", WELCOME),
-    CellSpec("stats", "Stats", STATS),
-    CellSpec("add", "Add", ADD),
-    CellSpec("films", "Films", FILMS),
-    CellSpec("wall", "Wall", WALL),
+    CellSpec("welcome", "Welcome", WELCOME, classes=("web",)),
+    CellSpec("stats", "Stats", STATS, classes=("web",)),
+    CellSpec("add", "Add", ADD, classes=("web",)),
+    CellSpec("films", "Films", FILMS, classes=("web",)),
+    CellSpec("wall", "Wall", WALL, classes=("web",)),
 )
 
 
@@ -479,11 +479,11 @@ def out(plane):
 
 
 FILM = (
-    CellSpec("poster", "Poster", POSTER),
-    CellSpec("ours", "Ours", OURS),
-    CellSpec("notes", "Notes", NOTES),
-    CellSpec("connected", "Connected", CONNECTED),
-    CellSpec("facts", "Facts", FACTS),
+    CellSpec("poster", "Poster", POSTER, classes=("web",)),
+    CellSpec("ours", "Ours", OURS, classes=("web",)),
+    CellSpec("notes", "Notes", NOTES, classes=("web",)),
+    CellSpec("connected", "Connected", CONNECTED, classes=("web",)),
+    CellSpec("facts", "Facts", FACTS, classes=("web",)),
 )
 
 
@@ -583,7 +583,10 @@ def out(plane):
 """
 
 
-PERSON = (CellSpec("profile", "Profile", PROFILE), CellSpec("circle", "Circle", CIRCLE))
+PERSON = (
+    CellSpec("profile", "Profile", PROFILE, classes=("web",)),
+    CellSpec("circle", "Circle", CIRCLE, classes=("web",)),
+)
 
 
 # --- the ways to browse ----------------------------------------------------------------------
@@ -646,7 +649,7 @@ def out(plane):
 """
 
 
-PEOPLE = (CellSpec("people", "People", PEOPLE_GRID),)
+PEOPLE = (CellSpec("people", "People", PEOPLE_GRID, classes=("web",)),)
 
 
 CHART = """\
@@ -730,7 +733,10 @@ def out(plane):
 """
 
 
-TIMELINE = (CellSpec("chart", "Chart", CHART), CellSpec("decades", "Decades", DECADES))
+TIMELINE = (
+    CellSpec("chart", "Chart", CHART, classes=("web",)),
+    CellSpec("decades", "Decades", DECADES, classes=("web",)),
+)
 
 
 FLOWS = """\
@@ -781,4 +787,7 @@ def out(plane):
 """
 
 
-ATLAS = (CellSpec("flows", "Flows", FLOWS), CellSpec("store", "Store", LENS))
+ATLAS = (
+    CellSpec("flows", "Flows", FLOWS, classes=("web",)),
+    CellSpec("store", "Store", LENS, classes=("web",)),
+)

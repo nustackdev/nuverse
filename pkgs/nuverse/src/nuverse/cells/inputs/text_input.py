@@ -45,4 +45,5 @@ CELL = CellSpec(
     description="A line of text kept as text content, the cell's own or any other.",
     group="Inputs",
     icon="pen-tool",
+    classes=("web",),
 )

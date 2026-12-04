@@ -179,4 +179,5 @@ CELL = CellSpec(
     description="Length, mass, temperature and time: type on either side, the other follows.",
     group="Examples",
     icon="calculator",
+    classes=("web",),
 )

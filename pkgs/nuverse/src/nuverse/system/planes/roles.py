@@ -39,11 +39,11 @@ def role_plane(role: nu.StrArg) -> nu.Str:
 
 
 def _cells(plane: nu.StrArg, cells: Sequence[tuple[str, str]], fabrics: list[str]) -> nu.Nu:
-    """A new plane's cells, in order, their fabrics given: no build."""
+    """A new plane's cells, in order, their fabrics given: no build. Each draws, so each is ``web``."""
     adds: nu.Nu = nu.Noop()
     for name, source in cells:
         adds = adds >> nuspace.cell.add(
-            plane, source, name=name, fabrics=list(fabrics), origin="system"
+            plane, source, name=name, classes=["web"], fabrics=list(fabrics), origin="system"
         )
     return adds
 

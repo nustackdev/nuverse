@@ -274,9 +274,9 @@ def out(plane):
 
 
 ROOT = (
-    CellSpec("intro", "Intro", INTRO),
-    CellSpec("sync", "Sync", BAR),
-    CellSpec("tiles", "Tiles", TILES),
-    CellSpec("pulse", "Pulse", PULSE),
-    CellSpec("launches", "Launches", LAUNCHES),
+    CellSpec("intro", "Intro", INTRO, classes=("web",)),
+    CellSpec("sync", "Sync", BAR, classes=("web",)),
+    CellSpec("tiles", "Tiles", TILES, classes=("web",)),
+    CellSpec("pulse", "Pulse", PULSE, classes=("web",)),
+    CellSpec("launches", "Launches", LAUNCHES, classes=("web",)),
 )

@@ -152,10 +152,10 @@ PLANE = PlaneSpec(
     description="Where the memes sync reads from, how fast, and from which slot.",
     web=WebOptions(editable=True, width="board"),
     cells=(
-        CellSpec("sync", "Sync", BAR),
-        CellSpec("settings", "Settings", SETTINGS),
-        CellSpec("state", "State", STATE),
-        CellSpec("about", "About", ABOUT),
+        CellSpec("sync", "Sync", BAR, classes=("web",)),
+        CellSpec("settings", "Settings", SETTINGS, classes=("web",)),
+        CellSpec("state", "State", STATE, classes=("web",)),
+        CellSpec("about", "About", ABOUT, classes=("web",)),
     ),
     prog=core.INPROC_ASYNC,
 )

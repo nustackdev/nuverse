@@ -128,4 +128,5 @@ CELL = CellSpec(
     description="A strong password, drawn again whenever its length or characters change.",
     group="Examples",
     icon="key",
+    classes=("web",),
 )

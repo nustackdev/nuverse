@@ -173,10 +173,10 @@ def out(plane):
 
 
 ROOT = (
-    CellSpec("welcome", "Welcome", WELCOME),
-    CellSpec("pulse", "Pulse", PULSE),
-    CellSpec("live", "Live", LIVE),
-    CellSpec("feed", "Feed", FEED),
+    CellSpec("welcome", "Welcome", WELCOME, classes=("web",)),
+    CellSpec("pulse", "Pulse", PULSE, classes=("web",)),
+    CellSpec("live", "Live", LIVE, classes=("web",)),
+    CellSpec("feed", "Feed", FEED, classes=("web",)),
 )
 
 

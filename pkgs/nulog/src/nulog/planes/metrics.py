@@ -188,6 +188,9 @@ PLANE = PlaneSpec(
     icon="chart-line",
     description="One metric series over a window, charted from a sample, live.",
     web=WebOptions(editable=True, width="board"),
-    cells=(CellSpec("bar", "Bar", BAR), CellSpec("metrics", "Metrics", METRICS)),
+    cells=(
+        CellSpec("bar", "Bar", BAR, classes=("web",)),
+        CellSpec("metrics", "Metrics", METRICS, classes=("web",)),
+    ),
     prog=core.INPROC_ASYNC,
 )

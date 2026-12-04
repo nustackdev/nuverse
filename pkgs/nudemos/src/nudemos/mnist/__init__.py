@@ -81,7 +81,10 @@ PLANE = PlaneSpec(
     icon="network",
     description="Train a CNN on MNIST, steer it live, track the runs, and read digits you draw.",
     web=WebOptions(editable=True, width="board"),
-    cells=(CellSpec("intro", "Intro", INTRO), CellSpec("leader", "Leader", compare.LEADER)),
+    cells=(
+        CellSpec("intro", "Intro", INTRO, classes=("web",)),
+        CellSpec("leader", "Leader", compare.LEADER, classes=("web",)),
+    ),
     planes=(launch.PLANE, compare.PLANE, read.PLANE),
     group="Demos",
     prog=core.INPROC_ASYNC,

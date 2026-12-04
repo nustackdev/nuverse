@@ -43,7 +43,10 @@ _WIDE = WebOptions(editable=True, width="board")
 
 def _specs(page_cells: tuple[tuple[str, str], ...]) -> tuple[CellSpec, ...]:
     """``(name, source)`` per cell as the CellSpecs a PlaneSpec nests, each named ``name``."""
-    return tuple(CellSpec(n, n.replace("_", " ").capitalize(), src) for n, src in page_cells)
+    return tuple(
+        CellSpec(n, n.replace("_", " ").capitalize(), src, classes=("web",))
+        for n, src in page_cells
+    )
 
 
 def _page(

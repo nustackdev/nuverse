@@ -62,4 +62,5 @@ CELL = CellSpec(
     description="A number kept as number content, with its bounds and step under Config.",
     group="Inputs",
     icon="hash",
+    classes=("web",),
 )

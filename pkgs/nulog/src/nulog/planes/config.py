@@ -168,9 +168,9 @@ PLANE = PlaneSpec(
     description="Which nulog store this Log plane reads, and how often.",
     web=WebOptions(editable=True, width="board"),
     cells=(
-        CellSpec("bar", "Bar", BAR),
-        CellSpec("config", "Config", CONFIG),
-        CellSpec("about", "About", ABOUT),
+        CellSpec("bar", "Bar", BAR, classes=("web",)),
+        CellSpec("config", "Config", CONFIG, classes=("web",)),
+        CellSpec("about", "About", ABOUT, classes=("web",)),
     ),
     prog=core.INPROC_ASYNC,
 )

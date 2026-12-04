@@ -35,4 +35,5 @@ CELL = CellSpec(
     description="A stat tile counting the seconds its plane was open.",
     group="Examples",
     icon="timer",
+    classes=("web",),
 )

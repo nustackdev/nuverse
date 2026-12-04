@@ -47,7 +47,10 @@ PLANE = PlaneSpec(
     icon="sprout",
     description="Larkspur's wiki, handbook and notes: every page live, every fact cited once.",
     web=WebOptions(editable=True, width="board"),
-    cells=tuple(CellSpec(n, n.replace("_", " ").capitalize(), src) for n, src in cells.ROOT),
+    cells=tuple(
+        CellSpec(n, n.replace("_", " ").capitalize(), src, classes=("web",))
+        for n, src in cells.ROOT
+    ),
     group="Demos",
     prog=core.INPROC_ASYNC,
 )

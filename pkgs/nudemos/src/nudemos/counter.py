@@ -80,7 +80,10 @@ PLANE = PlaneSpec(
     icon="hash",
     description="A count ticking once a second, kept in its cell's state.",
     web=WebOptions(editable=True),
-    cells=(CellSpec("count", "Count", COUNT), CellSpec("about", "About", ABOUT)),
+    cells=(
+        CellSpec("count", "Count", COUNT, classes=("web",)),
+        CellSpec("about", "About", ABOUT, classes=("web",)),
+    ),
     group="Demos",
     prog=core.INPROC_ASYNC,
 )

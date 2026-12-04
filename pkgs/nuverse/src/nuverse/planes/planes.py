@@ -221,7 +221,10 @@ PLANE = PlaneSpec(
     "Planes",
     icon="layers",
     description="The planes by spec, and the planes at the top, kept live.",
-    cells=(CellSpec("by_spec", "By spec", BY_SPEC), CellSpec("planes", "Planes", TABLE)),
+    cells=(
+        CellSpec("by_spec", "By spec", BY_SPEC, classes=("web",)),
+        CellSpec("planes", "Planes", TABLE, classes=("web",)),
+    ),
     group="System",
     web=WebOptions(editable=True),
     prog=core.INPROC_ASYNC,

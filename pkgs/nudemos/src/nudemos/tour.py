@@ -40,7 +40,7 @@ PLANE = PlaneSpec(
     icon="compass",
     description="A counter and a sampled series, nested under one plane.",
     web=WebOptions(editable=True),
-    cells=(CellSpec("intro", "Intro", INTRO),),
+    cells=(CellSpec("intro", "Intro", INTRO, classes=("web",)),),
     planes=(counter.PLANE, sampled.PLANE),
     group="Demos",
     prog=core.INPROC_ASYNC,

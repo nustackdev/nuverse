@@ -169,10 +169,10 @@ PLANE = PlaneSpec(
     description="The memes sync, watched: throughput, lag, latency, errors.",
     web=WebOptions(editable=True, width="board"),
     cells=(
-        CellSpec("sync", "Sync", BAR),
-        CellSpec("health", "Health", HEALTH),
-        CellSpec("charts", "Charts", CHARTS),
-        CellSpec("errors", "Errors", ERRORS),
+        CellSpec("sync", "Sync", BAR, classes=("web",)),
+        CellSpec("health", "Health", HEALTH, classes=("web",)),
+        CellSpec("charts", "Charts", CHARTS, classes=("web",)),
+        CellSpec("errors", "Errors", ERRORS, classes=("web",)),
     ),
     prog=core.INPROC_ASYNC,
 )

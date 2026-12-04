@@ -33,4 +33,5 @@ CELL = CellSpec(
     description="An image dropped in place, kept as file content in the blob store.",
     group="Media",
     icon="image",
+    classes=("web",),
 )

@@ -30,4 +30,5 @@ CELL = CellSpec(
     description="Browses the space's own content items by kind, raw and rendered.",
     group="Debugging",
     icon="library",
+    classes=("web",),
 )

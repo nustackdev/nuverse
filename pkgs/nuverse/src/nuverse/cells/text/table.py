@@ -105,4 +105,5 @@ CELL = CellSpec(
     description="An editable data table, each row kept as row content of the cell.",
     group="Text",
     icon="table",
+    classes=("web",),
 )

@@ -56,6 +56,6 @@ CELL = CellSpec(
     description="Text a person reads and edits, markdown kept as text content.",
     group="Text",
     icon="type",
-    classes=("prose",),
+    classes=("prose", "web"),
     default_for=("prose",),
 )

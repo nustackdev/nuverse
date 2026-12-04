@@ -134,7 +134,10 @@ def cut(base: nu.StrArg, export: nu.StrArg, version: nu.StrArg, spec: nu.Nu) -> 
         PAGE,
         "Release",
         icon="tag",
-        cells=tuple(CellSpec(n, n.replace("_", " ").capitalize(), src) for n, src in RELEASE),
+        cells=tuple(
+            CellSpec(n, n.replace("_", " ").capitalize(), src, classes=("web",))
+            for n, src in RELEASE
+        ),
         web=nuspace.specs.WebOptions(editable=True, width="board"),
         prog=core.INPROC_ASYNC,
     )

@@ -58,4 +58,5 @@ CELL = CellSpec(
     description="Browses the whole space, or any shape in it, as cascading columns.",
     group="Debugging",
     icon="scan-search",
+    classes=("web",),
 )

@@ -39,7 +39,10 @@ def cell(body: str) -> str:
 
 def specs(cells: tuple[tuple[str, str], ...]) -> tuple[CellSpec, ...]:
     """``(name, source)`` per cell as the CellSpecs a PlaneSpec nests, each named ``name``."""
-    return tuple(CellSpec(name, name.replace("_", " ").capitalize(), src) for name, src in cells)
+    return tuple(
+        CellSpec(name, name.replace("_", " ").capitalize(), src, classes=("web",))
+        for name, src in cells
+    )
 
 
 BAR = cell("""\

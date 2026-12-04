@@ -139,9 +139,9 @@ PLANE = PlaneSpec(
     description="A series that grows forever, charted from a reservoir sample.",
     web=WebOptions(editable=True, width="board"),
     cells=(
-        CellSpec("feed", "Feed", FEED),
-        CellSpec("chart", "Chart", CHART),
-        CellSpec("about", "About", ABOUT),
+        CellSpec("feed", "Feed", FEED, classes=("web",)),
+        CellSpec("chart", "Chart", CHART, classes=("web",)),
+        CellSpec("about", "About", ABOUT, classes=("web",)),
     ),
     group="Demos",
     prog=core.INPROC_ASYNC,

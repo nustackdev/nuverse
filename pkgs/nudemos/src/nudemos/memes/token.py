@@ -214,8 +214,8 @@ def out(plane):
 
 
 CELLS = (
-    CellSpec("head", "Head", HEAD),
-    CellSpec("numbers", "Numbers", NUMBERS),
-    CellSpec("chart", "Chart", CHART),
-    CellSpec("trades", "Trades", TRADES),
+    CellSpec("head", "Head", HEAD, classes=("web",)),
+    CellSpec("numbers", "Numbers", NUMBERS, classes=("web",)),
+    CellSpec("chart", "Chart", CHART, classes=("web",)),
+    CellSpec("trades", "Trades", TRADES, classes=("web",)),
 )

@@ -144,9 +144,9 @@ PLANE = PlaneSpec(
     description="Every MNIST run side by side: a table, overlaid curves, the best one.",
     web=WebOptions(editable=True, width="board"),
     cells=(
-        CellSpec("leader", "Leader", LEADER),
-        CellSpec("table", "Table", TABLE),
-        CellSpec("overlay", "Overlay", OVERLAY),
+        CellSpec("leader", "Leader", LEADER, classes=("web",)),
+        CellSpec("table", "Table", TABLE, classes=("web",)),
+        CellSpec("overlay", "Overlay", OVERLAY, classes=("web",)),
     ),
     prog=core.INPROC_ASYNC,
 )

@@ -29,4 +29,5 @@ CELL = CellSpec(
     description="Browses the plane the cell sits on as cascading columns.",
     group="Debugging",
     icon="layers",
+    classes=("web",),
 )

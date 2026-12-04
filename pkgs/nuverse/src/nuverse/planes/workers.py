@@ -159,7 +159,10 @@ PLANE = PlaneSpec(
     "Workers",
     icon="cpu",
     description="The carriers the kernel's runs sit on, kept live.",
-    cells=(CellSpec("counts", "Counts", COUNTS), CellSpec("workers", "Workers", TABLE)),
+    cells=(
+        CellSpec("counts", "Counts", COUNTS, classes=("web",)),
+        CellSpec("workers", "Workers", TABLE, classes=("web",)),
+    ),
     group="System",
     web=WebOptions(editable=True),
     prog=core.INPROC_ASYNC,

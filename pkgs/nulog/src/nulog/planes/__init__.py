@@ -43,9 +43,9 @@ PLANE = PlaneSpec(
     description="A nulog store read live: log streams, metric series, and its config.",
     web=WebOptions(editable=True, width="board"),
     cells=(
-        CellSpec("intro", "Intro", INTRO),
-        CellSpec("bar", "Bar", BAR),
-        CellSpec("overview", "Overview", OVERVIEW),
+        CellSpec("intro", "Intro", INTRO, classes=("web",)),
+        CellSpec("bar", "Bar", BAR, classes=("web",)),
+        CellSpec("overview", "Overview", OVERVIEW, classes=("web",)),
     ),
     planes=CHILDREN,
     group="Observe",

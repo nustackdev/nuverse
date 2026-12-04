@@ -34,4 +34,5 @@ CELL = CellSpec(
     description="Browses one plane's own content items by kind, raw and rendered. This plane first.",
     group="Debugging",
     icon="folder-open",
+    classes=("web",),
 )

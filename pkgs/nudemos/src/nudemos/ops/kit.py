@@ -552,7 +552,7 @@ def _page(
     page = PlaneSpec(
         spec,
         kind.title(),
-        cells=tuple(CellSpec(n, n.title(), source) for n, source in cells),
+        cells=tuple(CellSpec(n, n.title(), source, classes=("web",)) for n, source in cells),
         web=WebOptions(editable=True, width="board" if wide else "doc"),
         prog=core.INPROC_ASYNC,
     )

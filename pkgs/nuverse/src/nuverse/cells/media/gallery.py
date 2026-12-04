@@ -194,4 +194,5 @@ CELL = CellSpec(
     description="Images, videos and sound dropped in a grid, kept as file content.",
     group="Media",
     icon="images",
+    classes=("web",),
 )

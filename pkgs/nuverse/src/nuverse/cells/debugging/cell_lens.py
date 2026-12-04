@@ -83,4 +83,5 @@ CELL = CellSpec(
     description="Browses one cell of this plane, picked from a dropdown.",
     group="Debugging",
     icon="box",
+    classes=("web",),
 )
