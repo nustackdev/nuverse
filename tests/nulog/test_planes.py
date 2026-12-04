@@ -22,11 +22,12 @@ from nulog import planes
 from nulog.planes import state
 from nuspace import Space
 from nuspace.places import inside
-from nuspace.specs import SpecCells, space_registry
+from nuspace.specs import space_registry
 from nuspace.web.env import session_env
 from nustd.ui.core import Frame, WsSession
 from nustd.ui.core.protocol import OP_NOTIFY
 from nustd.ui.core.session import Session
+from nuverse.system import core
 
 
 if TYPE_CHECKING:
@@ -142,17 +143,18 @@ def _write(path: Path, n: int = 5) -> str:
 
 async def _seed(store, path: str = "", root: str = ROOT) -> dict:
     """The Log tree under ``root``, pointed at ``path``; its planes' ids by spec name."""
-    await store.run(nuspace.specs.add_plane(planes.PLANE, id=root))
+    await store.run(nuspace.plane.add("root", spec=planes.PLANE, id=root))
     if path:
         await store.run(state.point(root, path))
-    kids = await store.read(nu.list(Space.planes[root].children.keys()))
-    names = [c.name for c in planes.PLANE.children]
+    children = await store.read(nuspace.plane.children(root))
+    kids = [k for k in children if await store.read(Space.nodes[k].kind) == "plane"]
+    names = [c.name for c in planes.PLANE.planes]
     return {planes.PLANE.name: root, **dict(zip(names, kids, strict=True))}
 
 
 async def _cells(store, plane: str) -> dict:
-    """The plane's cells by the names its spec gave them, as the spec kept them."""
-    return await store.read(nuspace.at.plane(id=plane).state(SpecCells).ids.extract())
+    """The plane's cells by the names its spec gave them, found by name in the plane."""
+    return await store.read(Space.indexes.by_name[plane].ids.extract())
 
 
 def _run(store, plane: str, cell: str, browser: _Browser) -> asyncio.Task:
@@ -160,7 +162,7 @@ def _run(store, plane: str, cell: str, browser: _Browser) -> asyncio.Task:
 
     async def go() -> None:
         env = session_env(lambda: "127.0.0.1:9")("s1")
-        load = Space.cells[cell].prog.load(
+        load = Space.nodes[cell].prog.load(
             scope={"plane": plane, "cell": cell}, rewrite=env.rewrite
         )
         term = inside(await store.read(load), plane=plane, cell=cell)
@@ -195,8 +197,9 @@ def test_the_extension_registers_the_log_plane():
     reg = space_registry(extensions=["nulog"])
     assert list(reg.planes) == ["nulog.log"]
     spec = reg.planes["nulog.log"]
-    assert [c.name for c in spec.children] == ["nulog_messages", "nulog_metrics", "nulog_config"]
-    assert spec.backend == "async" and all(c.backend == "async" for c in spec.children)
+    assert [c.name for c in spec.planes] == ["nulog_messages", "nulog_metrics", "nulog_config"]
+    assert spec.prog == core.INPROC_ASYNC
+    assert all(c.prog == core.INPROC_ASYNC for c in spec.planes)
 
 
 def test_the_entry_point_finds_it():
@@ -204,13 +207,13 @@ def test_the_entry_point_finds_it():
 
 
 def test_every_plane_opens_with_the_bar():
-    for spec in (planes.PLANE, *planes.PLANE.children):
-        assert dict(spec.cells)["bar"] == planes.BAR, spec.name
+    for spec in (planes.PLANE, *planes.PLANE.planes):
+        assert {c.name: c.source for c in spec.cells}["bar"] == planes.BAR, spec.name
 
 
 def test_every_cell_is_a_shim_over_package_code():
-    for spec in (planes.PLANE, *planes.PLANE.children):
-        for name, prog in spec.cells:
+    for spec in (planes.PLANE, *planes.PLANE.planes):
+        for name, prog in ((c.name, c.source) for c in spec.cells):
             scope: dict = {}
             exec(prog, scope)  # noqa: S102 (the package's own prog)
             module = next(v for k, v in scope.items() if k != "out" and not k.startswith("__"))
@@ -224,12 +227,12 @@ def test_every_cell_is_a_shim_over_package_code():
 
 async def test_every_cell_runs_and_draws(store, tmp_path):
     ids = await _seed(store, _write(tmp_path / "logs.db"))
-    specs = [planes.PLANE, *planes.PLANE.children]
+    specs = [planes.PLANE, *planes.PLANE.planes]
     drawn: dict[str, _Browser] = {}
     tasks = []
     for spec in specs:
         cells = await _cells(store, ids[spec.name])
-        for name, _ in spec.cells:
+        for name in (c.name for c in spec.cells):
             browser = drawn[f"{spec.name}.{name}"] = _Browser()
             tasks.append(_run(store, ids[spec.name], cells[name], browser))
     try:
@@ -258,7 +261,7 @@ async def test_every_cell_runs_and_draws(store, tmp_path):
 
     # The intro: a tile per child plane, linked to it, titled off it.
     pages = drawn["log.intro"].pages()
-    assert [p["href"] for p in pages] == [web.url(ids[c.name]) for c in planes.PLANE.children]
+    assert [p["href"] for p in pages] == [web.url(ids[c.name]) for c in planes.PLANE.planes]
     assert [p["title"] for p in pages] == ["Messages", "Metrics", "Config"]
 
     # Messages: the first stream picked, its newest entry first, the tiles over it.

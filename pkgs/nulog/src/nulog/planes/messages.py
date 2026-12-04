@@ -20,7 +20,8 @@ import nu
 import nuspace
 import nustd.time
 import nustd.ui as ui
-from nuspace.specs import PlaneSpec, WebOptions
+from nuspace.specs import CellSpec, PlaneSpec, WebOptions
+from nuverse.system import core
 
 from . import consts, fmt, reads
 from .cells import BAR, MESSAGES
@@ -259,6 +260,6 @@ PLANE = PlaneSpec(
     icon="list",
     description="One log stream, read off either end, filtered, live.",
     web=WebOptions(editable=True, width="board"),
-    cells=(("bar", BAR), ("messages", MESSAGES)),
-    backend="async",
+    cells=(CellSpec("bar", "Bar", BAR), CellSpec("messages", "Messages", MESSAGES)),
+    prog=core.INPROC_ASYNC,
 )

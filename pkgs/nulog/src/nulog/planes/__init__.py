@@ -22,7 +22,8 @@ Needs nuspace: install ``nulog[space]``. ``import nulog`` never loads this.
 
 from __future__ import annotations
 
-from nuspace.specs import PlaneSpec, WebOptions
+from nuspace.specs import CellSpec, PlaneSpec, WebOptions
+from nuverse.system import core
 
 from . import config, messages, metrics
 from .cells import BAR, INTRO, OVERVIEW
@@ -41,8 +42,12 @@ PLANE = PlaneSpec(
     icon="database",
     description="A nulog store read live: log streams, metric series, and its config.",
     web=WebOptions(editable=True, width="board"),
-    cells=(("intro", INTRO), ("bar", BAR), ("overview", OVERVIEW)),
-    children=CHILDREN,
+    cells=(
+        CellSpec("intro", "Intro", INTRO),
+        CellSpec("bar", "Bar", BAR),
+        CellSpec("overview", "Overview", OVERVIEW),
+    ),
+    planes=CHILDREN,
     group="Observe",
-    backend="async",
+    prog=core.INPROC_ASYNC,
 )

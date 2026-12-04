@@ -18,7 +18,8 @@ import nu
 import nuspace
 import nustd.time
 import nustd.ui as ui
-from nuspace.specs import PlaneSpec, WebOptions
+from nuspace.specs import CellSpec, PlaneSpec, WebOptions
+from nuverse.system import core
 
 from . import consts, fmt, reads
 from .cells import BAR, METRICS
@@ -187,6 +188,6 @@ PLANE = PlaneSpec(
     icon="chart-line",
     description="One metric series over a window, charted from a sample, live.",
     web=WebOptions(editable=True, width="board"),
-    cells=(("bar", BAR), ("metrics", METRICS)),
-    backend="async",
+    cells=(CellSpec("bar", "Bar", BAR), CellSpec("metrics", "Metrics", METRICS)),
+    prog=core.INPROC_ASYNC,
 )
