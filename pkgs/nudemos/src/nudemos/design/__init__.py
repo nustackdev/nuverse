@@ -29,7 +29,8 @@ checks at once:
 
 from __future__ import annotations
 
-from nuspace.specs import PlaneSpec, WebOptions
+from nuspace.specs import CellSpec, PlaneSpec, WebOptions
+from nuverse.system import core
 
 from . import cells
 
@@ -40,6 +41,11 @@ __all__ = ["PLANE"]
 _WIDE = WebOptions(editable=True, width="board")
 
 
+def _specs(page_cells: tuple[tuple[str, str], ...]) -> tuple[CellSpec, ...]:
+    """``(name, source)`` per cell as the CellSpecs a PlaneSpec nests, each named ``name``."""
+    return tuple(CellSpec(n, n.replace("_", " ").capitalize(), src) for n, src in page_cells)
+
+
 def _page(
     name: str, label: str, icon: str, page_cells: tuple[tuple[str, str], ...], *children: PlaneSpec
 ) -> PlaneSpec:
@@ -48,9 +54,9 @@ def _page(
         label,
         icon=icon,
         web=_WIDE,
-        cells=page_cells,
-        children=children,
-        backend="async",
+        cells=_specs(page_cells),
+        planes=children,
+        prog=core.INPROC_ASYNC,
     )
 
 
@@ -60,8 +66,8 @@ PLANE = PlaneSpec(
     icon="palette",
     description="The nustack design system: one live spec, and every swatch, control, mock and asset drawn from it.",
     web=_WIDE,
-    cells=cells.ROOT,
-    children=(
+    cells=_specs(cells.ROOT),
+    planes=(
         _page(
             "tokens",
             "Tokens",
@@ -81,5 +87,5 @@ PLANE = PlaneSpec(
         _page("principles", "Principles", "book-open", cells.PRINCIPLES),
     ),
     group="Demos",
-    backend="async",
+    prog=core.INPROC_ASYNC,
 )

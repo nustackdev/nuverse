@@ -34,6 +34,8 @@ import nuspace.web
 import nustd.kv
 import nustd.ui
 from nuspace import Space
+from nuspace.ops import node
+from nuverse.system import core
 
 from .. import bases
 from .data import FILMS, slug
@@ -41,6 +43,8 @@ from .data import FILMS, slug
 
 if TYPE_CHECKING:
     from collections.abc import Callable
+
+    from nuspace.specs import CellSpec
 
 
 __all__ = [
@@ -124,7 +128,7 @@ def base_of(plane: nu.StrArg) -> nu.Str:
 
 def about(plane: nu.StrArg, kind: str) -> nu.Str:
     """What a page is about, from its meta: ``film`` (a key) or ``person`` (a name)."""
-    return nu.str(Space.planes[plane].meta[kind].fallback(""))
+    return nu.str(Space.nodes[plane].meta[kind].fallback(""))
 
 
 def on_catalog(plane: str, build: Callable[[nu.Str], nu.Nu]) -> nu.Nu:
@@ -272,14 +276,14 @@ def _page(
     kind: str,
     subject: nu.Nu,
     icon: nu.StrArg,
-    cells: tuple[tuple[str, str], ...],
+    cells: tuple[CellSpec, ...],
     wide: bool = False,
 ) -> nu.Nu:
     """A page under ``parent`` with its cells, made once: a page the catalog holds already is left alone.
 
     ``held`` is the catalog's slot for the page's id (eg
     ``catalog(base).planes.film[key]``). Made in a row of commits: the plane
-    with every cell and its web row (``nuspace.specs.add_plane``), then its
+    with every cell and its web row (``nuspace.plane.add(spec=)``), then its
     meta and icon (what it is about), then its id into ``held`` with its
     cinematheque recorded in its own state (:func:`nudemos.bases.belongs`).
     """
@@ -288,17 +292,15 @@ def _page(
         kind.title(),
         cells=tuple(cells),
         web=nuspace.specs.WebOptions(editable=True, width="board" if wide else "page"),
-        backend="async",
+        prog=core.INPROC_ASYNC,
     )
     meta = nu.Dict.of(**{kind: subject})
 
     def make(made: nu.ObjectRef) -> nu.Nu:
         pid = nu.Str(made)
         return (
-            nuspace.specs.add_plane(spec, parent=parent, name=name, into=made)
-            >> nuspace.atomic(
-                nuspace.plane.set_meta(pid, meta) >> nuspace.plane.set_icon(pid, icon)
-            )
+            nuspace.plane.add(parent, spec=spec, name=node.free_name(parent, name), into=made)
+            >> nuspace.atomic(nuspace.cell.set_meta(pid, meta) >> nuspace.cell.set_icon(pid, icon))
             >> nuspace.atomic(held.set(pid) >> bases.belongs(pid, base))
         )
 
@@ -364,7 +366,7 @@ def seed(base: nu.Str) -> nu.Nu:
 
     cat = catalog(base)
 
-    def browsing(name: str, label: str, icon: str, cells: tuple[tuple[str, str], ...]) -> nu.Nu:
+    def browsing(name: str, label: str, icon: str, cells: tuple[CellSpec, ...]) -> nu.Nu:
         held = cat.planes.folder[name]
         return _page(held, base, base, label, "view", name, icon, cells, wide=True)
 

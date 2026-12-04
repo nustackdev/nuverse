@@ -137,22 +137,22 @@ async def test_the_first_open_writes_the_history_and_starts_the_jobs_once(store)
     from nuspace import Space
     from nuspace.system import supervisor
 
-    await store.run(nuspace.specs.add_plane(data.PLANE, "o"))
+    await store.run(nuspace.plane.add("root", spec=data.PLANE, id="o"))
     assert await store.read(kit.ROOT_ID) == "o"
     await store.run(kit.seed(nu.Str("o")))
     await store.run(kit.seed(nu.Str("o")))
     assert await store.read(kit.SHOP.ready) is True
     assert await store.read(kit.SHOP.beat) == 1
-    kids = await store.read(nu.list(Space.planes["o"].children.keys()))
+    kids = await store.read(nuspace.plane.children("o"))
     for name in ("stream", "importer"):
         # At an id minted once and kept in the store, made once.
         jid = await store.read(kit.job_of("o", name))
         assert kids.count(jid) == 1
-        assert await store.read(Space.planes[jid].spec) == kit.JOB
+        assert await store.read(Space.nodes[jid].spec) == kit.JOB
         assert await store.read(supervisor.supervised()[jid].policy) == supervisor.ON_FAILURE
     # The pages declared on the spec are found by what they were made from.
     revenue = await store.read(kit.page_of("o", "data_revenue"))
-    assert await store.read(Space.planes[revenue].spec) == "data_revenue"
+    assert await store.read(Space.nodes[revenue].spec) == "data_revenue"
     links = await store.read(kit.pages("o"))
     assert links["revenue"] == revenue
     # A view over the tables reads the shards.

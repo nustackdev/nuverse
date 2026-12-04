@@ -27,6 +27,8 @@ import nu
 import nuspace
 import nustd.kv
 from nuspace import Space
+from nuspace.shapes import PLANE
+from nuspace.utils.tree import parent_of
 
 from .. import bases
 
@@ -136,9 +138,8 @@ def root_of(plane: nu.StrArg) -> nu.Str:
     Raises:
         Removed: The root a plane recorded is removed.
     """
-    row = Space.planes[plane]
-    under = nu.List.of(*CHILDREN).contains(row.spec.fallback(""))
-    here = nu.str(nu.If(under, row.parent.fallback(""), plane))
+    under = nu.List.of(*CHILDREN).contains(Space.nodes[plane].spec.fallback(""))
+    here = nu.str(nu.If(under, parent_of(plane), plane))
     held = nuspace.at.plane(id=plane).state(bases.Belongs).base
     return nu.Str(nu.If(held.exists(), bases.recorded(plane), here))
 
@@ -146,10 +147,12 @@ def root_of(plane: nu.StrArg) -> nu.Str:
 def overview_of(root: nu.StrArg) -> nu.Str:
     """The root's Overview plane, where token pages hang; the root itself when it has none. Bare read.
 
-    One page of the root's first children: the spec puts the Overview first.
+    One page of the root's first child planes: the spec puts the Overview first.
     """
-    first = nu.List(Space.planes[root].children.keys(limit=_FIRST))
-    found = first.iter().filter(lambda p: Space.planes[nu.Str(p)].spec.fallback("") == OVERVIEW)
+    kids = nuspace.plane.children(root).iter()
+    planes = kids.filter(lambda p: Space.nodes[nu.Str(p)].kind == PLANE).to_list()
+    first = nu.List(planes)[:_FIRST]
+    found = first.iter().filter(lambda p: Space.nodes[nu.Str(p)].spec.fallback("") == OVERVIEW)
     return nu.str(found.first(default=root))
 
 

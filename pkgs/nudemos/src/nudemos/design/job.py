@@ -23,6 +23,10 @@ import nuspace.specs
 import nuspace.system.supervisor
 import nustd.kv
 from nuspace import Space
+from nuspace.ops import node
+from nuspace.shapes import PLANE as PLANE_KIND
+from nuspace.specs import CellSpec
+from nuverse.system import core
 
 from .. import bases
 from . import logo, raster
@@ -83,7 +87,7 @@ def job_of(page: nu.StrArg) -> nu.Str:
 
 def job_cell(job: nu.StrArg) -> nu.Str:
     """The job's one cell, NULL for a job with none. Bare read: one seek."""
-    return nu.Str(Space.planes[job].cells.first(default=nu.NullForm()))
+    return nu.Str(nuspace.plane.children(job).iter().first(default=nu.NullForm()))
 
 
 def build_at(job: nu.StrArg) -> Build:
@@ -96,9 +100,9 @@ def export_of(base: nu.StrArg) -> nu.Str:
 
     One page of the plane's first children: the spec makes Export among them.
     """
-    first = nu.List(Space.planes[base].children.keys(limit=_FIRST))
+    first = nu.List(nuspace.plane.children(base)[:_FIRST])
     found = first.iter().filter(
-        lambda p: Space.planes[nu.Str(p)].spec.fallback("") == "design_export"
+        lambda p: Space.nodes[nu.Str(p)].spec.fallback("") == "design_export"
     )
     return nu.str(found.first(default=""))
 
@@ -131,9 +135,9 @@ def cut(base: nu.StrArg, export: nu.StrArg, version: nu.StrArg, spec: nu.Nu) -> 
         PAGE,
         "Release",
         icon="tag",
-        cells=RELEASE,
+        cells=tuple(CellSpec(n, n.replace("_", " ").capitalize(), src) for n, src in RELEASE),
         web=nuspace.specs.WebOptions(editable=True, width="board"),
-        backend="async",
+        prog=core.INPROC_ASYNC,
     )
     held = system(base).release_planes[_slug(version)]
     source = build_source(version, spec)
@@ -141,8 +145,8 @@ def cut(base: nu.StrArg, export: nu.StrArg, version: nu.StrArg, spec: nu.Nu) -> 
     def made(page: nu.ObjectRef, job: nu.ObjectRef) -> nu.Nu:
         p, j = nu.Str(page), nu.Str(job)
         meta = nu.Dict.of(version=version)
-        add = nuspace.plane.add(
-            parent=p, name="build", backend="mp", spec=JOB, into=job
+        add = node.add(
+            PLANE_KIND, p, core.MP, name="build", spec=JOB, fabrics=[], into=job
         ) >> nuspace.cell.add(j, source, name="build", fabrics=[])
         ids = nuspace.at.plane(id=p).state(Made)
         policy = nuspace.system.supervisor.ON_FAILURE
@@ -154,8 +158,10 @@ def cut(base: nu.StrArg, export: nu.StrArg, version: nu.StrArg, spec: nu.Nu) -> 
             >> nuspace.system.supervisor.supervise(j, policy=policy, exists_ok=True)
         )
         return (
-            nuspace.specs.add_plane(page_spec, parent=export, name=version, into=page)
-            >> nuspace.atomic(nuspace.plane.set_meta(p, meta) >> add)
+            nuspace.plane.add(
+                export, spec=page_spec, name=node.free_name(export, version), into=page
+            )
+            >> nuspace.atomic(nuspace.cell.set_meta(p, meta) >> add)
             >> nuspace.atomic(kept)
         )
 
@@ -262,6 +268,7 @@ import nustd.time
 from nudemos.design import job
 from nudemos.design.job import Build
 from nudemos.design.kit import root_of, system
+from nuspace.utils.tree import parent_of
 
 #: This release's build: the job's own cell's state.
 BUILT = nuspace.here(Build)
@@ -314,7 +321,7 @@ def one(item):
 
 
 def out(plane):
-    page = nuspace.atomic(nuspace.Space.planes[plane].parent)
+    page = nuspace.atomic(parent_of(plane))
     fresh = nuspace.atomic(
         BUILT.version.set(VERSION) >> BUILT.status.set("building") >> BUILT.done.set(0)
         >> BUILT.index.set([]) >> BUILT.total.set(count()) >> BUILT.started.set(nustd.time.time())

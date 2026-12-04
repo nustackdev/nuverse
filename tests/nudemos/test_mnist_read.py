@@ -12,7 +12,6 @@ import pytest
 import nu
 import nuspace
 import nuspace.places
-import nuspace.specs
 from nudemos.mnist import views
 from nudemos.mnist.ink import blank
 from nudemos.mnist.interactions import Classify, Holds, MnistDigit, Use
@@ -21,6 +20,9 @@ from nudemos.mnist.reader import KEEP, Reader, image_png
 from nudemos.mnist.state import Made, Runs, run_at
 from nudemos.mnist.trainer import Trainer
 from nuspace import Space
+from nuspace.ops import node
+from nuspace.shapes import PLANE as PLANE_KIND
+from nuverse.system import core
 
 
 SYNTHETIC = {"data": "synthetic", "device": "cpu", "batch_size": 16}
@@ -101,10 +103,10 @@ async def _trained(store, parent: str = "root") -> None:
     pace = {"chunk": 4, "look": 3, "eval": 2, "save": 2}
     source = job_source({**SYNTHETIC, "epochs": 1}, **pace)
     await store.do(
-        nuspace.plane.add("job", backend="mp", spec="mnist_job", parent=parent)
+        node.add(PLANE_KIND, parent, core.MP, id="job", spec="mnist_job")
         >> nuspace.cell.add("job", source, id="job_main", fabrics=[])
     )
-    load = Space.cells["job_main"].prog.load(scope={"plane": "job", "cell": "job_main"})
+    load = Space.nodes["job_main"].prog.load(scope={"plane": "job", "cell": "job_main"})
     term = nuspace.places.inside(
         await store.run(nuspace.atomic(load)), plane="job", cell="job_main"
     )
@@ -151,8 +153,8 @@ async def test_the_shelf_lists_runs_with_their_models_and_no_bytes(store):
     from nudemos.mnist.run import PAGE
 
     await store.run(
-        nuspace.specs.add_plane(PLANE, "m")
-        >> nuspace.specs.add_plane(PAGE, "r", parent="m", name="Run 1")
+        nuspace.plane.add("root", spec=PLANE, id="m")
+        >> nuspace.plane.add("m", spec=PAGE, id="r", name="Run 1")
     )
     await _trained(store, parent="r")
     # What Launch keeps: the run in the MNIST plane's list, its job on the page.
@@ -167,7 +169,7 @@ async def test_the_shelf_lists_runs_with_their_models_and_no_bytes(store):
     c, _ = nu.run(views.choices([[job, name, view, models]]))
     assert c["first"] == "job"
     # A run page removed from the space drops off the shelf.
-    await store.do(nuspace.plane.remove("r"))
+    await store.do(nuspace.cell.remove("r"))
     assert await store.read(views.shelf("m")) == []
 
 

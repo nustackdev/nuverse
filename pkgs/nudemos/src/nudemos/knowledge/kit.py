@@ -29,6 +29,10 @@ import nuspace.system.supervisor
 import nustd.kv
 import nustd.time
 from nuspace import Space
+from nuspace.ops import node
+from nuspace.shapes import PLANE as PLANE_KIND
+from nuspace.specs import CellSpec
+from nuverse.system import core
 
 from .. import bases
 from . import seed as seeding
@@ -70,6 +74,7 @@ __all__ = [
     "seed",
     "set_fact",
     "set_status",
+    "specs",
     "start_checker",
     "start_import",
     "tick",
@@ -154,9 +159,14 @@ def base_of(plane: nu.StrArg) -> nu.Str:
     return bases.base_of(plane, PLANE)
 
 
+def specs(cells: tuple[tuple[str, str], ...]) -> tuple[CellSpec, ...]:
+    """``(name, source)`` per cell as the CellSpecs a PlaneSpec nests, each named ``name``."""
+    return tuple(CellSpec(name, name.replace("_", " ").capitalize(), src) for name, src in cells)
+
+
 def about(plane: nu.StrArg) -> nu.Str:
     """The page's subject from its meta: a doc's slug, or a view's name."""
-    return nu.str(Space.planes[plane].meta["subject"].fallback(""))
+    return nu.str(Space.nodes[plane].meta["subject"].fallback(""))
 
 
 def base_at(base: nu.StrArg) -> Base:
@@ -331,26 +341,24 @@ def _page(
     ``held`` is the base's slot for the page's id (eg ``b.planes.doc[slug]``).
     ``parent`` is read in a snapshot of its own first. Made in a row of
     commits: the plane with every cell and its web row
-    (``nuspace.specs.add_plane``), then its meta and icon, then its id into
+    (``nuspace.plane.add(spec=...)``), then its meta and icon, then its id into
     ``held`` with its base recorded in its own state
     (:func:`nudemos.bases.belongs`).
     """
     spec = nuspace.specs.PlaneSpec(
         f"{ROOT}_{kind}",
         kind.title(),
-        cells=tuple(cells),
+        cells=specs(cells),
         web=nuspace.specs.WebOptions(editable=True, width="board"),
-        backend="async",
+        prog=core.INPROC_ASYNC,
     )
     meta = nu.Dict.of(subject=subject)
 
     def make(made: nu.ObjectRef, under: nu.ObjectRef) -> nu.Nu:
-        pid = nu.Str(made)
+        pid, parent = nu.Str(made), nu.Str(under)
         return (
-            nuspace.specs.add_plane(spec, parent=nu.Str(under), name=name, into=made)
-            >> nuspace.atomic(
-                nuspace.plane.set_meta(pid, meta) >> nuspace.plane.set_icon(pid, icon)
-            )
+            nuspace.plane.add(parent, spec=spec, name=node.free_name(parent, name), into=made)
+            >> nuspace.atomic(nuspace.cell.set_meta(pid, meta) >> nuspace.cell.set_icon(pid, icon))
             >> nuspace.atomic(held.set(pid) >> bases.belongs(pid, base))
         )
 
@@ -492,7 +500,7 @@ def seed(base: nu.Str) -> nu.Nu:
         take = nu.IfDo(b.seeded.is_null(), b.seeded.set(True) >> mine.set(True))
         views = nu.Sequential(*(view_page(base, n, label, icon) for n, label, icon in VIEWS))
         # the root reads as the team's own wiki, not the category it is registered under
-        named = nuspace.atomic(nuspace.plane.rename(base, "Larkspur"))
+        named = nuspace.atomic(nuspace.cell.rename(base, "Larkspur"))
         build = (
             named
             >> views
@@ -530,11 +538,13 @@ def _job(base: nu.Str, name: str, source: nu.StrArg) -> nu.Nu:
     held = base_at(base).jobs[name]
 
     def make(job: nu.ObjectRef) -> nu.Nu:
-        plane = nuspace.plane.add(
-            parent=base,
-            name=name,
-            backend="mp",
+        plane = node.add(
+            PLANE_KIND,
+            base,
+            core.MP,
+            name=node.free_name(base, name),
             spec=f"{ROOT}_{name}",
+            fabrics=[],
             into=job,
         )
         one = nuspace.cell.add(nu.Str(job), source, name=name, fabrics=[])
@@ -542,7 +552,7 @@ def _job(base: nu.Str, name: str, source: nu.StrArg) -> nu.Nu:
         return nuspace.atomic(plane >> one) >> nuspace.atomic(kept)
 
     def again(job: nu.ObjectRef) -> nu.Nu:
-        cell = Space.planes[nu.Str(job)].cells.first()
+        cell = nu.Str(nuspace.plane.children(nu.Str(job))[0])
         return nuspace.atomic(nuspace.cell.set_prog(cell, source, fabrics=[]))
 
     return nu.let(

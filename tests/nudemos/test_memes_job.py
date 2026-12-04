@@ -17,7 +17,6 @@ import pytest
 import nu
 import nuspace
 import nuspace.places
-import nuspace.specs
 import nuspace.web
 import nustd.http
 from nudemos.memes import PLANE, control
@@ -25,7 +24,10 @@ from nudemos.memes import book as booklib
 from nudemos.memes.chain import decode_block
 from nudemos.memes.state import JOB, control_at, made_at, memes_at, root_of
 from nuspace import Space
+from nuspace.shapes import CELL
+from nuspace.shapes import PLANE as PLANE_KIND
 from nuspace.system.supervisor import ON_FAILURE
+from nuverse.system import core
 
 
 FIXTURES = Path(__file__).parent / "fixtures" / "memes"
@@ -89,11 +91,31 @@ async def _until(check, timeout: float = 30.0) -> None:
         await asyncio.sleep(0.05)
 
 
+def _planes(p):
+    """A plane's live child planes, in order: a read."""
+    return (
+        nuspace.plane.children(p)
+        .iter()
+        .filter(lambda n: Space.nodes[nu.Str(n)].kind == PLANE_KIND)
+        .to_list()
+    )
+
+
+def _cells(p):
+    """A plane's live cells, in order: a read."""
+    return (
+        nuspace.plane.children(p)
+        .iter()
+        .filter(lambda n: Space.nodes[nu.Str(n)].kind == CELL)
+        .to_list()
+    )
+
+
 async def _run_job(store) -> asyncio.Task:
     """The job's one cell, run as the kernel runs it: loaded from the store, in its ``Here`` frame."""
     job = await store.read(made_at("m").job)
-    cell = await store.read(Space.planes[job].cells.first())
-    load = Space.cells[cell].prog.load(scope={"plane": job, "cell": cell})
+    cell = await store.read(nu.List(_cells(job))[0])
+    load = Space.nodes[cell].prog.load(scope={"plane": job, "cell": cell})
     term = nuspace.places.inside(await store.run(nuspace.atomic(load)), plane=job, cell=cell)
     return asyncio.create_task(nu.arun(term, store.ctx))
 
@@ -102,18 +124,18 @@ M, C = memes_at("m"), control_at("m")
 
 
 async def test_starting_makes_the_job_once_under_the_root(store):
-    await store.run(nuspace.specs.add_plane(PLANE, "m"))
+    await store.run(nuspace.plane.add("root", spec=PLANE, id="m"))
     await store.run(control.start("m") >> control.start("m"))
     job = await store.read(made_at("m").job)
-    kids = await store.read(nu.list(Space.planes["m"].children.keys()))
+    kids = await store.read(_planes("m"))
     assert kids[-1] == job and kids.count(job) == 1
-    row = Space.planes[job]
-    assert (await store.read(row.backend), await store.read(row.spec)) == ("mp", JOB)
+    row = Space.nodes[job]
+    assert (await store.read(row.prog), await store.read(row.spec)) == (core.MP, JOB)
     assert await store.read(root_of(job)) == "m"
     assert await store.read(nuspace.web.Web.planes.contains(job)) is False
-    (cell,) = await store.read(nu.list(row.cells.keys()))
-    assert await store.read(Space.cells[cell].name) == "sync"
-    assert await store.read(Space.cells[cell].fabrics) == []
+    (cell,) = await store.read(_cells(job))
+    assert await store.read(nuspace.cell.title(cell)) == "sync"
+    assert await store.read(Space.nodes[cell].fabrics) == []
     policy = nuspace.system.supervisor.supervised()[job].policy
     assert await store.read(policy) == ON_FAILURE
     assert await store.read(C.stop) is False
@@ -122,7 +144,7 @@ async def test_starting_makes_the_job_once_under_the_root(store):
 
 
 async def test_the_job_follows_the_chain_backs_off_and_stops(store, chain):
-    await store.run(nuspace.specs.add_plane(PLANE, "m") >> control.start("m"))
+    await store.run(nuspace.plane.add("root", spec=PLANE, id="m") >> control.start("m"))
     task = await _run_job(store)
 
     async def launched():
@@ -178,7 +200,7 @@ async def _points(store) -> bool:
 
 
 async def test_starting_over_from_a_slot_reads_from_there(store, chain):
-    await store.run(nuspace.specs.add_plane(PLANE, "m"))
+    await store.run(nuspace.plane.add("root", spec=PLANE, id="m"))
     await store.run(control.restart("m", 998))
     assert await store.read(C.epoch) == 1
     chain.limited = True

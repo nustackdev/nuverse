@@ -11,15 +11,17 @@ import pytest
 import nu
 import nuspace
 import nuspace.places
-import nuspace.specs
 import nuspace.web
 from nudemos.movies import PLANE, cells, kit
 from nudemos.movies.data import FILMS, slug
 from nuspace import Space
+from nuspace.shapes import CELL
+from nuspace.shapes import PLANE as PLANE_KIND
 from nuspace.web.env import session_env
 from nustd.ui.core import Frame, WsSession
 from nustd.ui.core.protocol import OP_NOTIFY
 from nustd.ui.core.session import Session
+from nuverse.system import core
 
 
 if TYPE_CHECKING:
@@ -77,22 +79,41 @@ async def _until(check: Callable[[], object], timeout: float = 20.0) -> None:
         await asyncio.sleep(0.05)
 
 
+def _planes(p):
+    """A plane's live child planes, in order: a read."""
+    return (
+        nuspace.plane.children(p)
+        .iter()
+        .filter(lambda n: Space.nodes[nu.Str(n)].kind == PLANE_KIND)
+        .to_list()
+    )
+
+
+def _cell_ids(p):
+    """A plane's live cells, in order: a read."""
+    return (
+        nuspace.plane.children(p)
+        .iter()
+        .filter(lambda n: Space.nodes[nu.Str(n)].kind == CELL)
+        .to_list()
+    )
+
+
 async def _cells(store, plane: str) -> dict:
-    """``{cell name: cell id}`` of a plane made from a spec: the ids it keeps in its state."""
-    ids = nuspace.at.plane(id=plane).state(nuspace.specs.SpecCells).ids
-    return await store.read(ids.extract())
+    """``{cell name: cell id}`` of a plane made from a spec: its live entries by name."""
+    return await store.read(Space.indexes.by_name[plane].ids.extract())
 
 
 async def _names(store, plane: str) -> list[str]:
     """A plane's cells' names, in order."""
-    ids = await store.read(nu.list(Space.planes[plane].cells.keys()))
-    return [await store.read(Space.cells[c].name) for c in ids]
+    ids = await store.read(_cell_ids(plane))
+    return [await store.read(nuspace.cell.title(c)) for c in ids]
 
 
 async def _run(store, plane: str, cell: str, browser: _Browser) -> asyncio.Task:
     """The cell's program run as the kernel runs it, inside its ``Here`` frame."""
     env = session_env(lambda: "127.0.0.1:9")("s1")
-    load = Space.cells[cell].prog.load(scope={"plane": plane, "cell": cell}, rewrite=env.rewrite)
+    load = Space.nodes[cell].prog.load(scope={"plane": plane, "cell": cell}, rewrite=env.rewrite)
     term = nuspace.places.inside(await store.run(nuspace.atomic(load)), plane=plane, cell=cell)
     return asyncio.create_task(nu.arun(term, store.ctx.bind(Session, browser)))
 
@@ -116,13 +137,13 @@ async def _pages(store, base: str) -> dict:
 async def _made(store, base: str, kind: str, key: str, n: int) -> bool:
     """The catalog holds the page and the page has ``n`` cells."""
     page = ((await _pages(store, base)) or {}).get(kind, {}).get(key)
-    return bool(page) and len(await store.read(nu.list(Space.planes[page].cells.keys()))) == n
+    return bool(page) and len(await store.read(_cell_ids(page))) == n
 
 
 @pytest.fixture
 async def seeded(store):
     """A cinematheque at ``m``, its ``add`` cell run once: the films, their pages, the people."""
-    await store.run(nuspace.specs.add_plane(PLANE, "m"))
+    await store.run(nuspace.plane.add("root", spec=PLANE, id="m"))
     tab = _Browser()
     task = await _run(store, "m", (await _cells(store, "m"))["add"], tab)
     try:
@@ -138,8 +159,8 @@ async def seeded(store):
 
 
 def test_the_root_holds_the_cinematheque_cells():
-    assert [name for name, _ in PLANE.cells] == ["welcome", "stats", "add", "films", "wall"]
-    assert PLANE.children == ()
+    assert [c.name for c in PLANE.cells] == ["welcome", "stats", "add", "films", "wall"]
+    assert PLANE.planes == ()
 
 
 def test_the_opening_films_connect():
@@ -164,15 +185,15 @@ def test_the_opening_films_connect():
             cells.TIMELINE,
             cells.ATLAS,
         )
-        for _, s in group
+        for s in (c.source for c in group)
     ],
     ids=lambda s: s.split("class ", 1)[-1][:12],
 )
 async def test_every_page_cell_loads_and_draws(store, source):
-    await store.do(nuspace.plane.add("p", backend="async"))
+    await store.do(nuspace.plane.add("root", core.INPROC_ASYNC, id="p"))
     await store.do(nuspace.cell.add("p", source, id="c"))
-    assert await store.read(Space.cells["c"].fabrics) == ["ui"]
-    load = Space.cells["c"].prog.load(scope={"plane": "p", "cell": "c"})
+    assert await store.read(Space.nodes["c"].fabrics) == ["ui"]
+    load = Space.nodes["c"].prog.load(scope={"plane": "p", "cell": "c"})
     nu.validate(nu.compile(await store.run(nuspace.atomic(load))))
 
 
@@ -199,37 +220,37 @@ async def test_the_first_run_builds_the_tree(seeded):
     assert len(films) == 20
     assert films["dune"]["director"] == "Denis Villeneuve"
     pages = await _pages(store, "m")
-    kids = await store.read(nu.list(Space.planes["m"].children.keys()))
+    kids = await store.read(_planes("m"))
     folders = pages["folder"]
     assert kids[:3] == [folders["people"], folders["timeline"], folders["atlas"]]
     assert set(pages["film"]) == {slug(f["title"]) for f in FILMS}
     assert set(pages["film"].values()) <= set(kids)
-    people = await store.read(nu.list(Space.planes[folders["people"]].children.keys()))
+    people = await store.read(_planes(folders["people"]))
     assert pages["person"]["christopher-nolan"] in people
     assert "amy-adams" not in pages["person"]
     dune, caine = pages["film"]["dune"], pages["person"]["michael-caine"]
-    assert await store.read(Space.planes[dune].meta.extract()) == {"film": "dune"}
+    assert await store.read(Space.nodes[dune].meta.extract()) == {"film": "dune"}
     # Each page records its cinematheque in its own plane state, read back checked.
     assert await store.read(kit.base_of(dune)) == "m"
     assert await store.read(kit.base_of(folders["people"])) == "m"
     assert await store.read(kit.base_of("m")) == "m"
-    assert await store.read(Space.planes[caine].meta["person"]) == "Michael Caine"
-    assert await store.read(Space.planes[dune].icon) == "emoji:🚀"
+    assert await store.read(Space.nodes[caine].meta["person"]) == "Michael Caine"
+    assert await store.read(Space.nodes[dune].icon) == "emoji:🚀"
     assert await store.read(nuspace.web.Web.planes[dune].width) == "page"
     for page, spec in ((dune, cells.FILM), (caine, cells.PERSON)):
-        assert await _names(store, page) == [name for name, _ in spec]
+        assert await _names(store, page) == [c.name for c in spec]
         for c in (await _cells(store, page)).values():
-            assert await store.read(Space.cells[c].fabrics) == ["ui"]
+            assert await store.read(Space.nodes[c].fabrics) == ["ui"]
 
 
 async def test_a_page_of_a_removed_cinematheque_raises_never_reads_another(seeded):
     store = seeded
     dune = (await _pages(store, "m"))["film"]["dune"]
     # A plane the cinematheque never made recorded no base.
-    await store.do(nuspace.plane.add("stray", backend="async"))
+    await store.do(nuspace.plane.add("root", core.INPROC_ASYNC, id="stray"))
     with pytest.raises(nuspace.errors.Missing):
         await store.read(kit.base_of("stray"))
-    await store.do(nuspace.plane.remove("m"))
+    await store.do(nuspace.cell.remove("m"))
     with pytest.raises(nuspace.errors.Removed):
         await store.read(kit.base_of(dune))
 
@@ -243,9 +264,9 @@ async def test_the_first_run_happens_once(seeded):
         await asyncio.sleep(0.3)
     finally:
         await _stop(task)
-    assert len(await store.read(nu.list(Space.planes["m"].children.keys()))) == 23
+    assert len(await store.read(_planes("m"))) == 23
     dune = (await _pages(store, "m"))["film"]["dune"]
-    assert len(await store.read(nu.list(Space.planes[dune].cells.keys()))) == len(cells.FILM)
+    assert len(await store.read(_cell_ids(dune))) == len(cells.FILM)
 
 
 # --- reactions -------------------------------------------------------------------------------
@@ -337,7 +358,7 @@ async def test_adding_a_film_makes_its_page(seeded):
     film = (await _films(store, "m"))["oppenheimer"]
     assert (film["title"], film["year"]) == ("Oppenheimer", 2023)
     page = (await _pages(store, "m"))["film"]["oppenheimer"]
-    assert await _names(store, page) == [n for n, _ in cells.FILM]
+    assert await _names(store, page) == [c.name for c in cells.FILM]
 
 
 async def test_facts_saved_credit_a_new_person(seeded):
@@ -370,6 +391,6 @@ async def test_facts_saved_credit_a_new_person(seeded):
     # Song Kang-ho is in one film only: no page. Bong Joon-ho directs: a page, already there.
     people = (await _pages(store, "m"))["person"]
     assert "song-kang-ho" not in people
-    assert await store.read(nuspace.plane.exists(people["bong-joon-ho"]))
+    assert await store.read(nuspace.cell.exists(people["bong-joon-ho"]))
     # The genre picked the page's icon.
-    assert await store.read(Space.planes[parasite].icon) == "emoji:🗝️"
+    assert await store.read(Space.nodes[parasite].icon) == "emoji:🗝️"

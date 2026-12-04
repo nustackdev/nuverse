@@ -11,7 +11,8 @@
   process, so a page loads the tables once and follows only what moves.
 - :func:`on_shop`: a cell's body over :data:`SHOP`, wherever the cell's
   page is, once the opening history is in. One Owlbridge per space: its
-  root is keyed :data:`KEY`, so every cell finds it in one index read.
+  root is the newest plane made from :data:`SPEC`, so every cell finds it
+  in one index read.
 - :func:`seed`: the first open: two years of history, the catalog, the jobs.
 - :func:`start`, :func:`stop`: the stream and the importer, headless jobs.
 
@@ -31,11 +32,14 @@ import nuspace
 import nustd.kv
 import nustd.ui
 from nuspace import Space, web
+from nuspace.ops import node
+from nuspace.shapes import PLANE
 from nuspace.specs import PlaneSpec, WebOptions
 from nuspace.utils import MintId
+from nuverse.system import core
 
-from .. import headless
-from . import KEY, calc, gen
+from .. import bases, headless
+from . import SPEC, calc, gen
 from .shop import PRODUCTS
 
 
@@ -45,10 +49,10 @@ if TYPE_CHECKING:
 
 __all__ = [
     "IMPORTS",
-    "KEY",
     "LIVE",
     "ROOT_ID",
     "SHOP",
+    "SPEC",
     "Product",
     "Shop",
     "on_shop",
@@ -64,8 +68,9 @@ __all__ = [
 #: ``spec`` of the jobs and of the customer pages.
 JOB, CUSTOMER = "data_job", "data_customer"
 
-#: The root's id, one index read. NULL while the space has no Owlbridge.
-ROOT_ID = Space.indexes.plane_keys[KEY]
+#: The root's id: the newest plane made from the spec, one index read. NULL
+#: while the space has no Owlbridge.
+ROOT_ID = bases.newest(SPEC)
 
 #: Where shard ids start: history below, then the stream's, then the imports'.
 LIVE, IMPORTS = 1000, 900_000
@@ -119,20 +124,22 @@ class Shop(nu.Shape):
 
 
 #: Owlbridge's store, in the root's state: what every cell and job reads and writes.
-SHOP = nuspace.at.plane(KEY).state(Shop)
+SHOP = nuspace.at.plane(id=ROOT_ID).state(Shop)
 
 
 # --- where things are -----------------------------------------------------------------------
 
 
 def _spec(plane: nu.StrArg) -> nu.Str:
-    return Space.planes[plane].spec.fallback("")
+    return Space.nodes[plane].spec.fallback("")
 
 
 def _children(root: nu.StrArg) -> nu.List:
     """``[[spec, id], ...]`` of the root's pages, in order. A read of its own children, a dozen."""
-    kids = Space.planes[root].children.keys()
-    return nu.List(kids).iter().map(lambda p: nu.List.of(_spec(nu.Str(p)), p)).to_list()
+    kids = (
+        nuspace.plane.children(root).iter().filter(lambda n: Space.nodes[nu.Str(n)].kind == PLANE)
+    )
+    return kids.map(lambda p: nu.List.of(_spec(nu.Str(p)), p)).to_list()
 
 
 @nu.host
@@ -158,7 +165,7 @@ def pages(root: nu.StrArg) -> nu.Dict:
 def on_shop(plane: str, build: Callable[[nu.Str], nu.Nu]) -> nu.Nu:
     """``build(root)``, bracketed step by step over :data:`SHOP`, once the opening history is in.
 
-    ``plane`` is the plane the cell runs on; every plane finds the one root by its key.
+    ``plane`` is the plane the cell runs on; every plane finds the one root by its spec.
     """
     del plane
 
@@ -413,7 +420,7 @@ def _job(root: nu.StrArg, name: str, source: str) -> nu.Nu:
     def made(job: nu.ObjectRef) -> nu.Nu:
         jid = nu.Str(job)
         make = headless.make(
-            jid, parent=root, name=name, backend="mp", spec=JOB, cells=[(name, source)]
+            jid, parent=root, name=name, prog=core.MP, spec=JOB, cells=[(name, source)]
         )
         return headless.once(jid, make) >> headless.supervise(jid)
 
@@ -466,22 +473,24 @@ def open_customer(
 
     Its id is minted and kept in the store first, so a second open finds it.
     """
+    from .cells import specs
     from .pages import CUSTOMER_CELLS
 
     spec = PlaneSpec(
         CUSTOMER,
         "Customer",
         icon="user",
-        cells=CUSTOMER_CELLS,
+        cells=specs(CUSTOMER_CELLS),
         web=WebOptions(editable=True, width="board"),
-        backend="async",
+        prog=core.INPROC_ASYNC,
     )
     held = SHOP.customers[cid]
 
     def opened(page: nu.ObjectRef) -> nu.Nu:
         pid = nu.Str(page)
-        about = nuspace.atomic(nuspace.plane.set_meta(pid, nu.Dict.of(customer=cid)))
-        make = nuspace.specs.add_plane(spec, pid, parent=under, name=name) >> about
+        about = nuspace.atomic(nuspace.cell.set_meta(pid, nu.Dict.of(customer=cid)))
+        named = node.free_name(under, name)
+        make = nuspace.plane.add(under, spec=spec, id=pid, name=named) >> about
         return headless.once(pid, make) >> history.push(web.href(pid))
 
     claimed = nuspace.atomic(held.init(MintId("p")))
@@ -490,4 +499,4 @@ def open_customer(
 
 def subject(plane: nu.StrArg) -> nu.Str:
     """What a page is about, from its meta: a customer page's customer id."""
-    return nu.str(Space.planes[plane].meta["customer"].fallback("0"))
+    return nu.str(Space.nodes[plane].meta["customer"].fallback("0"))

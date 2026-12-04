@@ -14,6 +14,8 @@ page's meta.
 
 from __future__ import annotations
 
+from nuspace.specs import CellSpec
+
 
 __all__ = ["ATLAS", "FILM", "PEOPLE", "PERSON", "ROOT", "TIMELINE"]
 
@@ -233,7 +235,13 @@ def out(plane):
 """
 
 
-ROOT = (("welcome", WELCOME), ("stats", STATS), ("add", ADD), ("films", FILMS), ("wall", WALL))
+ROOT = (
+    CellSpec("welcome", "Welcome", WELCOME),
+    CellSpec("stats", "Stats", STATS),
+    CellSpec("add", "Add", ADD),
+    CellSpec("films", "Films", FILMS),
+    CellSpec("wall", "Wall", WALL),
+)
 
 
 # --- a film page -----------------------------------------------------------------------------
@@ -463,7 +471,7 @@ def out(plane):
             >> film.director.set(nu.Str(e.director).strip()) >> film.cast.set(nu.List(e.cast)) >> film.genres.set(nu.List(e.genres))
         )
         # Saved facts can credit someone new, who gets a page under People, and the genre picks the icon.
-        icon = nuspace.plane.set_icon(plane, kit.icon_of(nu.List(e.genres)))
+        icon = nuspace.cell.set_icon(plane, kit.icon_of(nu.List(e.genres)))
         return show >> e.save.init() >> nu.ReactEvery(e.save.on_click(), save >> icon >> kit.ensure_people(base))
 
     return kit.on_page(plane, "film", build)
@@ -471,11 +479,11 @@ def out(plane):
 
 
 FILM = (
-    ("poster", POSTER),
-    ("ours", OURS),
-    ("notes", NOTES),
-    ("connected", CONNECTED),
-    ("facts", FACTS),
+    CellSpec("poster", "Poster", POSTER),
+    CellSpec("ours", "Ours", OURS),
+    CellSpec("notes", "Notes", NOTES),
+    CellSpec("connected", "Connected", CONNECTED),
+    CellSpec("facts", "Facts", FACTS),
 )
 
 
@@ -575,7 +583,7 @@ def out(plane):
 """
 
 
-PERSON = (("profile", PROFILE), ("circle", CIRCLE))
+PERSON = (CellSpec("profile", "Profile", PROFILE), CellSpec("circle", "Circle", CIRCLE))
 
 
 # --- the ways to browse ----------------------------------------------------------------------
@@ -638,7 +646,7 @@ def out(plane):
 """
 
 
-PEOPLE = (("people", PEOPLE_GRID),)
+PEOPLE = (CellSpec("people", "People", PEOPLE_GRID),)
 
 
 CHART = """\
@@ -722,7 +730,7 @@ def out(plane):
 """
 
 
-TIMELINE = (("chart", CHART), ("decades", DECADES))
+TIMELINE = (CellSpec("chart", "Chart", CHART), CellSpec("decades", "Decades", DECADES))
 
 
 FLOWS = """\
@@ -773,4 +781,4 @@ def out(plane):
 """
 
 
-ATLAS = (("flows", FLOWS), ("store", LENS))
+ATLAS = (CellSpec("flows", "Flows", FLOWS), CellSpec("store", "Store", LENS))

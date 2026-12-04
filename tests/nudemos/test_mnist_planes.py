@@ -8,16 +8,38 @@ import pytest
 
 import nu
 import nuspace
-import nuspace.specs
 from nudemos.mnist import PLANE, compare, launch, read, run, views
 from nudemos.mnist.job import job_source
 from nuspace import Space
+from nuspace.shapes import CELL
+from nuspace.shapes import PLANE as PLANE_KIND
 from nuspace.web.env import session_env
+from nuverse.system import core
 
 
 SPECS = [PLANE, launch.PLANE, compare.PLANE, read.PLANE, run.PAGE]
-SOURCES = {f"{spec.name}.{name}": source for spec in SPECS for name, source in spec.cells}
+SOURCES = {f"{spec.name}.{c.name}": c.source for spec in SPECS for c in spec.cells}
 SOURCES["job.train"] = job_source({})
+
+
+def _planes(p):
+    """A plane's live child planes, in order: a read."""
+    return (
+        nuspace.plane.children(p)
+        .iter()
+        .filter(lambda n: Space.nodes[nu.Str(n)].kind == PLANE_KIND)
+        .to_list()
+    )
+
+
+def _cells(p):
+    """A plane's live cells, in order: a read."""
+    return (
+        nuspace.plane.children(p)
+        .iter()
+        .filter(lambda n: Space.nodes[nu.Str(n)].kind == CELL)
+        .to_list()
+    )
 
 
 def test_discovery_finds_the_mnist_plane():
@@ -28,37 +50,35 @@ def test_discovery_finds_the_mnist_plane():
 
 
 def test_the_mnist_plane_nests_launch_compare_and_read():
-    from nuspace.kernel.backends import BACKENDS
-
     assert PLANE.group == "Demos"
-    assert PLANE.children == (launch.PLANE, compare.PLANE, read.PLANE)
-    assert all(spec.backend in BACKENDS and spec.icon and spec.description for spec in SPECS)
+    assert PLANE.planes == (launch.PLANE, compare.PLANE, read.PLANE)
+    assert all(spec.prog == core.INPROC_ASYNC and spec.icon and spec.description for spec in SPECS)
 
 
 async def test_the_mnist_plane_is_created_with_its_children(store):
-    await store.run(nuspace.specs.add_plane(PLANE, "m"))
-    kids = await store.read(nu.list(Space.planes["m"].children.keys()))
-    assert [await store.read(Space.planes[k].spec) for k in kids] == [
+    await store.run(nuspace.plane.add("root", spec=PLANE, id="m"))
+    kids = await store.read(_planes("m"))
+    assert [await store.read(Space.nodes[k].spec) for k in kids] == [
         "mnist_launch",
         "mnist_compare",
         "mnist_read",
     ]
-    for kid, spec in zip(kids, PLANE.children, strict=True):
-        ids = await store.read(nu.list(Space.planes[kid].cells.keys()))
+    for kid, spec in zip(kids, PLANE.planes, strict=True):
+        ids = await store.read(_cells(kid))
         cells = [
-            (await store.read(Space.cells[c].name), await store.read(Space.cells[c].prog))
+            (await store.read(nuspace.cell.title(c)), await store.read(Space.nodes[c].prog))
             for c in ids
         ]
-        assert cells == list(spec.cells)
+        assert cells == [(c.name, c.source) for c in spec.cells]
 
 
 @pytest.mark.parametrize("name", list(SOURCES))
 async def test_each_cell_loads_through_the_kernel_rewrites(store, name):
     source = SOURCES[name]
-    await store.do(nuspace.plane.add("p", backend="async"))
+    await store.do(nuspace.plane.add("root", core.INPROC_ASYNC, id="p"))
     await store.do(nuspace.cell.add("p", source, id="c"))
     env = session_env(lambda: "127.0.0.1:9")("s1")
-    load = Space.cells["c"].prog.load(scope={"plane": "p", "cell": "c"}, rewrite=env.rewrite)
+    load = Space.nodes["c"].prog.load(scope={"plane": "p", "cell": "c"}, rewrite=env.rewrite)
     term = await store.run(nuspace.atomic(load))
     assert isinstance(term, nu.Nu)
     nu.validate(nu.compile(term))
@@ -78,9 +98,9 @@ def test_lr_text_reads_like_people_write_it():
 async def test_compare_ticks_are_made_once_and_kept(store):
     from nudemos.mnist.state import Pick, picks_made
 
-    await store.run(nuspace.specs.add_plane(PLANE, "m"))
-    kids = await store.read(nu.list(Space.planes["m"].children.keys()))
-    specs = [await store.read(Space.planes[k].spec) for k in kids]
+    await store.run(nuspace.plane.add("root", spec=PLANE, id="m"))
+    kids = await store.read(_planes("m"))
+    specs = [await store.read(Space.nodes[k].spec) for k in kids]
     c = kids[specs.index("mnist_compare")]
     ticks = nuspace.at.plane(id=c).state(Pick).planes
     read = nuspace.atomic(nu.list(ticks.fallback([])))
@@ -96,14 +116,14 @@ async def test_compare_ticks_are_made_once_and_kept(store):
 
 @pytest.mark.parametrize("cell", ["table", "overlay"])
 def test_compare_makes_its_ticks_before_reading_them(cell):
-    source = dict(compare.PLANE.cells)[cell]
+    source = {c.name: c.source for c in compare.PLANE.cells}[cell]
     assert "return TICKS >> " in source
 
 
 async def test_a_series_never_written_samples_as_empty(store):
     from nudemos.mnist.state import Run, sampled
 
-    await store.do(nuspace.plane.add("j", backend="async"))
+    await store.do(nuspace.plane.add("root", core.INPROC_ASYNC, id="j"))
     await store.do(nuspace.cell.add("j", "def out(cell):\n    return None\n", id="c"))
     run = nuspace.at.cell(id="c").state(Run)
     # A fresh run has no test scores before its first eval: the curves read nothing, not fail.

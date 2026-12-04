@@ -29,9 +29,10 @@ import nuspace
 import nustd.itertools
 import nustd.time
 from nuspace import Space
-from nuspace.specs import PlaneSpec, WebOptions
+from nuspace.specs import CellSpec, PlaneSpec, WebOptions
 from nuspace.system.supervisor import ALWAYS, ON_FAILURE
 from nuspace.utils import MintId
+from nuverse.system import core
 
 from .. import headless
 from . import model
@@ -551,13 +552,13 @@ def _page(
     page = PlaneSpec(
         spec,
         kind.title(),
-        cells=tuple(cells),
+        cells=tuple(CellSpec(n, n.title(), source) for n, source in cells),
         web=WebOptions(editable=True, width="board" if wide else "page"),
-        backend="async",
+        prog=core.INPROC_ASYNC,
     )
     about = nu.Dict.of(**{kind: subject})
-    marked = nuspace.plane.set_icon(pid_, icon) >> nuspace.plane.set_meta(pid_, about)
-    make = nuspace.specs.add_plane(page, pid_, parent=parent, name=name) >> nuspace.atomic(marked)
+    marked = nuspace.cell.set_icon(pid_, icon) >> nuspace.cell.set_meta(pid_, about)
+    make = nuspace.plane.add(parent, spec=page, id=pid_, name=name) >> nuspace.atomic(marked)
     return headless.once(pid_, make)
 
 
@@ -681,7 +682,7 @@ def seed(root: nu.Str) -> nu.Nu:
                 jid,
                 parent=root,
                 name=name,
-                backend=spec["backend"],
+                prog=spec["prog"],
                 spec=WORKER,
                 cells=list(SOURCES[name]),
                 meta=nu.Dict.of(job=name),
@@ -715,7 +716,7 @@ def on_ops(plane: str, build: Callable[[nu.Str], nu.Nu]) -> nu.Nu:
 
 def on_subject(plane: str, kind: str, build: Callable[[nu.Str, nu.Str], nu.Nu]) -> nu.Nu:
     """``build(root, subject)`` on a job or incident page, the subject read from the page's meta ``kind``."""
-    about = nu.str(Space.planes[plane].meta[kind].fallback(""))
+    about = nu.str(Space.nodes[plane].meta[kind].fallback(""))
     return nu.let(lambda s: on_ops(plane, lambda r: build(r, nu.Str(s))), s=nuspace.atomic(about))
 
 

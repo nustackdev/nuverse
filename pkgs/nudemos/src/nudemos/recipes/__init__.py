@@ -37,7 +37,8 @@ from typing import TYPE_CHECKING
 
 import nu
 import nuspace
-from nuspace.specs import PlaneSpec, WebOptions
+from nuspace.specs import CellSpec, PlaneSpec, WebOptions
+from nuverse.system import core
 
 from .. import headless
 
@@ -127,16 +128,16 @@ PAGES = {
         label,
         icon=icon,
         description=_summary(recipe),
-        cells=((recipe, _source(recipe)),),
+        cells=(CellSpec(recipe, label, _source(recipe)),),
         web=_WEB,
-        backend="async",
+        prog=core.INPROC_ASYNC,
     )
     for recipe, label, icon in _PAGES
 }
 
 
 def make_pages(base: nu.StrArg) -> nu.Nu:
-    """Every page under the index ``base``, each made only when no row has its id.
+    """Every page under the index ``base``, each made only when no node has its id.
 
     Made on every run of the index, so a first run cut short is finished by
     the next. A page someone removed stays removed: ids are never reused.
@@ -144,7 +145,7 @@ def make_pages(base: nu.StrArg) -> nu.Nu:
     made = []
     for recipe, spec in PAGES.items():
         pid = nu.Str(base) + "-" + recipe
-        made.append(headless.once(pid, nuspace.specs.add_plane(spec, pid, parent=base)))
+        made.append(headless.once(pid, nuspace.plane.add(base, spec=spec, id=pid)))
     return nu.Sequential(*made)
 
 
@@ -184,8 +185,8 @@ PLANE = PlaneSpec(
     "Recipes",
     icon="compass",
     description="Whole pages from the kit in plain Python: a dashboard, a detail page, a catalog, settings, a landing.",
-    cells=(("index", INDEX),),
+    cells=(CellSpec("index", "Index", INDEX),),
     web=_WEB,
     group="Recipes",
-    backend="async",
+    prog=core.INPROC_ASYNC,
 )

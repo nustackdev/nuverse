@@ -9,6 +9,10 @@ a plane made from the demo's own spec is a base.
 :func:`base_of` reads it and refuses what is not there, never falling back
 to another plane: a plane with no record raises ``Missing``, a base removed
 since raises ``Removed``.
+
+A demo a space holds once (data, research, ops) finds its root as the
+newest plane made from its spec (:func:`newest`), wherever the asking cell
+sits.
 """
 
 from __future__ import annotations
@@ -22,13 +26,23 @@ from nuspace.specs import PlaneSpec, registered_name
 from nuspace.utils import Require
 
 
-__all__ = ["Belongs", "base_of", "belongs", "recorded"]
+__all__ = ["Belongs", "base_of", "belongs", "newest", "recorded"]
 
 
 class Belongs(nu.Shape):
     """A plane's, in its plane state: the base plane it was made under."""
 
     base = nustd.kv.StrRef.slot()
+
+
+def newest(spec: str) -> nu.Str:
+    """The newest plane made from the spec registered as ``spec`` (``nudemos.data``), NULL for none.
+
+    What a demo a space holds once finds its root by, wherever the asking
+    cell sits: one seek in ``Space.indexes.by_spec``, renames and moves
+    included. A bare Space read.
+    """
+    return nu.Str(Space.indexes.by_spec[spec].ids.last(default=nu.NullForm()))
 
 
 def belongs(plane: nu.StrArg, base: nu.StrArg) -> nu.Nu:
@@ -50,7 +64,7 @@ def recorded(plane: nu.StrArg) -> nu.Str:
     )
     return nu.Str(
         Require(
-            nuspace.plane.exists(known),
+            nuspace.cell.exists(known),
             known,
             "the base of plane " + p + " is removed",
             exc_cls=Removed,
@@ -68,5 +82,5 @@ def base_of(plane: nu.StrArg, spec: PlaneSpec) -> nu.Str:
         Removed: The base it recorded is removed.
     """
     p = nu.Str(plane)
-    itself = Space.planes[p].spec.fallback("") == registered_name(spec)
+    itself = Space.nodes[p].spec.fallback("") == registered_name(spec)
     return nu.Str(nu.If(itself, p, recorded(p)))

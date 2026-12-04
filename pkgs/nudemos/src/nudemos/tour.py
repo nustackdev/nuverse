@@ -1,12 +1,13 @@
 """The ``demos`` Plane: a short intro, and the demos nested under it.
 
 One plane for all of them at once. Its children are the same Planes ``+``
-creates one by one, each on its own backend, with its own cells and state.
+creates one by one, each running its own prog, with its own cells and state.
 """
 
 from __future__ import annotations
 
-from nuspace.specs import PlaneSpec, WebOptions
+from nuspace.specs import CellSpec, PlaneSpec, WebOptions
+from nuverse.system import core
 
 from . import counter, sampled
 
@@ -39,8 +40,8 @@ PLANE = PlaneSpec(
     icon="compass",
     description="A counter and a sampled series, nested under one plane.",
     web=WebOptions(editable=True),
-    cells=(("intro", INTRO),),
-    children=(counter.PLANE, sampled.PLANE),
+    cells=(CellSpec("intro", "Intro", INTRO),),
+    planes=(counter.PLANE, sampled.PLANE),
     group="Demos",
-    backend="async",
+    prog=core.INPROC_ASYNC,
 )

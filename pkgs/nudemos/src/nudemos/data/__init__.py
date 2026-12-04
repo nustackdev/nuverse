@@ -18,16 +18,19 @@ what-ifs, a cell per metric, a million web events queried as you type.
 from __future__ import annotations
 
 from nuspace.specs import PlaneSpec, WebOptions
+from nuverse.system import core
 
 from . import cells, pages
 
 
-__all__ = ["KEY", "PLANE"]
+__all__ = ["PLANE", "SPEC"]
 
 
-#: The root's key: one Owlbridge per space. Kept here, not in :mod:`.kit`,
-#: so loading the extension does not import numpy (the ``data`` extra).
-KEY = "nudemos_data"
+#: The name the root's spec registers under: one Owlbridge per space, found
+#: as the newest plane made from it. Spelled out so no module reads the
+#: registry while it loads, and kept here, not in :mod:`.kit`, so loading the
+#: extension does not import numpy (the ``data`` extra).
+SPEC = "nudemos.data"
 
 
 PLANE = PlaneSpec(
@@ -35,10 +38,9 @@ PLANE = PlaneSpec(
     "Owlbridge",
     icon="chart-line",
     description="Owlbridge Coffee Roasters: a shop's numbers, live, every chart a cell.",
-    cells=cells.ROOT,
-    children=pages.PAGES,
+    cells=cells.specs(cells.ROOT),
+    planes=pages.PAGES,
     group="Demos",
-    key=KEY,
     web=WebOptions(editable=True, width="board"),
-    backend="async",
+    prog=core.INPROC_ASYNC,
 )

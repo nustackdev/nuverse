@@ -1,7 +1,7 @@
 """The desk's two jobs: an eval run, and the probe. Each a headless plane, its one cell a Nu loop over Claude.
 
 Nu owns the loop, Claude Code owns the answer. Both jobs run in their own
-process (the ``mp`` backend), under the supervisor, and write straight into
+process (``core.mp``), under the supervisor, and write straight into
 the desk's state, so every page that reads the desk follows them.
 
 - :data:`RUN`: one arm of the eval. Every question of the suite not yet
@@ -204,7 +204,7 @@ def one(qid):
 
 def icon(name):
     # The run's page wears a timer while it runs.
-    return nuspace.atomic(nuspace.plane.set_icon(DESK.planes.runs[RUN["key"]], name))
+    return nuspace.atomic(nuspace.cell.set_icon(DESK.planes.runs[RUN["key"]], name))
 
 
 def out(cell):

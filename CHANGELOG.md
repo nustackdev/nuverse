@@ -2,6 +2,7 @@
 
 The full commit stream, every package. Newest first.
 
+- Demos find their roots by spec and their cells by name; trainer notes follow pools
 - Log planes found by spec and path, each on the in-process async core prog
 - Planes and cells live as named nodes; specs name the core prog they run on
 - Release nuverse 0.3.14, nulog 0.2.9, nudemos 0.1.12 on nu 0.9.1 and nuspace 0.8.2

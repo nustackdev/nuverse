@@ -13,13 +13,12 @@ import nuspace
 from nudemos import headless
 from nuspace import Space
 from nuspace.system import supervisor
+from nuverse.system import core
 
 
 async def _job(store, pid: str = "j") -> None:
     cells = [("run", "def out(cell):\n    return None\n")]
-    await store.run(
-        headless.make(pid, parent="root", name="job", backend="mp", spec="demo_job", cells=cells)
-    )
+    await store.run(headless.make(pid, parent="root", name="job", spec="demo_job", cells=cells))
 
 
 async def _policy(store, pid: str) -> object:
@@ -28,18 +27,20 @@ async def _policy(store, pid: str) -> object:
 
 async def test_a_job_is_a_plane_with_its_cells_and_no_web_row(store):
     await _job(store)
-    row = await store.read(Space.planes["j"].extract())
-    assert (row["name"], row["backend"], row["spec"], row["parent"]) == (
-        "job",
-        "mp",
+    row = await store.read(Space.nodes["j"].extract())
+    assert (row["kind"], row["prog"], row["spec"], row["fabrics"]) == (
+        "plane",
+        core.MP,
         "demo_job",
-        "root",
+        [],
     )
-    # The cell's id is minted, and kept under its name in the plane's state.
+    assert await store.read(Space.entries["root"].children["j"].name) == "job"
+    # The cell's id is minted, and found by its name in the plane.
     run = await store.read(headless.cell_of("j", "run"))
-    assert await store.read(Space.planes["j"].cells.keys(limit=5)) == [run]
-    cell = await store.read(Space.cells[run].extract())
-    assert (cell["name"], cell["fabrics"]) == ("run", [])
+    assert await store.read(nuspace.plane.children("j")) == [run]
+    cell = await store.read(Space.nodes[run].extract())
+    assert (cell["kind"], cell["fabrics"]) == ("cell", [])
+    assert await store.read(nuspace.cell.title(run)) == "run"
     from nu.lang import is_null
 
     assert is_null(await store.read(headless.cell_of("j", "nope")))
@@ -51,23 +52,33 @@ async def test_a_job_is_a_plane_with_its_cells_and_no_web_row(store):
 def test_a_job_refuses_two_cells_under_one_name():
     cells = [("run", "a"), ("run", "b")]
     with pytest.raises(ValueError, match="repeat"):
-        headless.make("j", parent="root", name="job", backend="mp", spec="demo_job", cells=cells)
+        headless.make("j", parent="root", name="job", spec="demo_job", cells=cells)
 
 
-async def test_once_makes_a_plane_only_when_no_row_has_its_id(store):
+async def test_a_job_takes_a_free_name_and_the_prog_it_is_given(store):
+    await _job(store)
+    await store.run(
+        headless.make(
+            "k", parent="root", name="job", spec="demo_job", cells=[], prog=core.INPROC_ASYNC
+        )
+    )
+    # "job" is taken in root: the second gets a generated name.
+    assert await store.read(nuspace.cell.title("k")) != "job"
+    assert await store.read(Space.nodes["k"].prog) == core.INPROC_ASYNC
+
+
+async def test_once_makes_a_plane_only_when_no_node_has_its_id(store):
     made = headless.once(
-        "j", headless.make("j", parent="root", name="job", backend="mp", spec="demo_job", cells=[])
+        "j", headless.make("j", parent="root", name="job", spec="demo_job", cells=[])
     )
     await store.run(made)
     await store.run(made)
-    await store.do(nuspace.plane.remove("j"))
+    await store.do(nuspace.cell.remove("j"))
     # Removed stays removed: its id is never reused.
     await store.run(made)
-    assert await store.read(nuspace.plane.exists("j")) is False
+    assert await store.read(nuspace.cell.exists("j")) is False
     with pytest.raises(nuspace.errors.Exists):
-        await store.run(
-            headless.make("j", parent="root", name="job", backend="mp", spec="x", cells=[])
-        )
+        await store.run(headless.make("j", parent="root", name="job", spec="x", cells=[]))
 
 
 async def test_supervise_is_make_sure_and_takes_the_new_policy(store):

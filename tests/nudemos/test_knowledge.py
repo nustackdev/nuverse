@@ -191,10 +191,11 @@ async def test_every_cell_loads(store, name) -> None:
     import nu
     import nuspace
     from nuspace import Space
+    from nuverse.system import core
 
-    await store.do(nuspace.plane.add("p", backend="async"))
+    await store.do(nuspace.plane.add("root", core.INPROC_ASYNC, id="p", name="p"))
     await store.do(nuspace.cell.add("p", SOURCES[name], id="c"))
-    load = Space.cells["c"].prog.load(scope={"plane": "p", "cell": "c"})
+    load = Space.nodes["c"].prog.load(scope={"plane": "p", "cell": "c"})
     nu.validate(nu.compile(await store.run(nuspace.atomic(load))))
 
 
@@ -203,9 +204,11 @@ async def test_the_first_open_makes_every_page_once_and_the_checker(store) -> No
     import nuspace.specs
     from nudemos.knowledge import PLANE, kit
     from nuspace import Space
+    from nuspace.shapes import PLANE as A_PLANE
     from nuspace.system.supervisor import ON_FAILURE
+    from nuspace.utils.tree import parent_of
 
-    await store.run(nuspace.specs.add_plane(PLANE, "k"))
+    await store.run(nuspace.plane.add("root", spec=PLANE, id="k"))
     await store.run(kit.seed(nu.Str("k")))
     await store.run(kit.seed(nu.Str("k")))
     b = kit.base_at("k")
@@ -213,19 +216,22 @@ async def test_the_first_open_makes_every_page_once_and_the_checker(store) -> No
     assert set(pages["view"]) == {name for name, _, _ in kit.VIEWS}
     docs = await store.read(b.docs.extract())
     assert set(pages["doc"]) == set(docs)
-    assert await store.read(Space.planes["k"].name) == "Larkspur"
+    assert await store.read(nuspace.cell.title("k")) == "Larkspur"
     pricing = pages["doc"]["pricing"]
-    assert (
-        await store.read(Space.planes[pricing].parent) == pages["view"][docs["pricing"]["folder"]]
-    )
-    assert await store.read(Space.planes[pricing].meta.extract()) == {"subject": "pricing"}
+    assert await store.read(parent_of(pricing)) == pages["view"][docs["pricing"]["folder"]]
+    assert await store.read(Space.nodes[pricing].meta.extract()) == {"subject": "pricing"}
     assert await store.read(kit.base_of(pricing)) == "k"
-    assert await store.read(Space.planes[pricing].icon) == kit.ICONS[docs["pricing"]["kind"]]
+    assert await store.read(Space.nodes[pricing].icon) == kit.ICONS[docs["pricing"]["kind"]]
     # Seeded twice, made once: the root holds its folders and tools, then the checker.
-    kids = await store.read(nu.list(Space.planes["k"].children.keys()))
+    kids = await store.read(
+        nuspace.plane.children("k")
+        .iter()
+        .filter(lambda n: Space.nodes[nu.Str(n)].kind == A_PLANE)
+        .to_list()
+    )
     checker = await store.read(kit.job_of("k", "checker"))
     assert kids == [pages["view"][name] for name, _, _ in kit.VIEWS] + [checker]
-    assert await store.read(Space.planes[checker].spec) == "knowledge_checker"
+    assert await store.read(Space.nodes[checker].spec) == "knowledge_checker"
     assert await store.read(kit.base_of(checker)) == "k"
     policy = nuspace.system.supervisor.supervised()[checker].policy
     assert await store.read(policy) == ON_FAILURE
@@ -244,7 +250,6 @@ async def test_a_doc_page_links_the_pages_the_base_made(store) -> None:
     import nuspace.specs
     from nudemos.knowledge import PLANE, kit
     from nuspace import Space
-    from nuspace.specs import SpecCells
     from nuspace.web.env import session_env
     from nustd.ui.core import WsSession
     from nustd.ui.core.session import Session
@@ -258,13 +263,13 @@ async def test_a_doc_page_links_the_pages_the_base_made(store) -> None:
             if frame.ref and frame.ref[-1] == "page":
                 self.drawn.append(frame.payload)
 
-    await store.run(nuspace.specs.add_plane(PLANE, "k"))
+    await store.run(nuspace.plane.add("root", spec=PLANE, id="k"))
     await store.run(kit.seed(nu.Str("k")))
     pages = await store.read(kit.base_at("k").planes.extract())
     pricing = pages["doc"]["pricing"]
-    cell = await store.read(nuspace.at.plane(id=pricing).state(SpecCells).ids["page"])
+    cell = await store.read(Space.indexes.by_name[pricing].ids["page"])
     env = session_env(lambda: "127.0.0.1:9")("s1")
-    load = Space.cells[cell].prog.load(scope={"plane": pricing, "cell": cell}, rewrite=env.rewrite)
+    load = Space.nodes[cell].prog.load(scope={"plane": pricing, "cell": cell}, rewrite=env.rewrite)
     term = nuspace.places.inside(await store.run(nuspace.atomic(load)), plane=pricing, cell=cell)
     browser = Browser()
     task = asyncio.create_task(nu.arun(term, store.ctx.bind(Session, browser)))

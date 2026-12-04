@@ -354,7 +354,7 @@ def out(plane):
             >> kit.touched(B, doc, slug, "edited")
         )
         # Two commits: the page in the base, then the plane's name.
-        save = nuspace.atomic(kept) >> nuspace.atomic(nuspace.plane.rename(plane, title))
+        save = nuspace.atomic(kept) >> nuspace.atomic(nuspace.cell.rename(plane, title))
         return show >> e.save.init() >> e.hint.set(HINT) >> nu.ParallelAsync(
             nu.ReactEvery(e.save.on_click(), nu.IfDo(title != "", save)),
             nu.ReactEvery(doc.body.on_change(), e.source.set(doc.body.fallback(""))),

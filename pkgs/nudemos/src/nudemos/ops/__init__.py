@@ -26,16 +26,12 @@ an incident, the status page turns, the runbook rolls it back.
 from __future__ import annotations
 
 from nuspace.specs import PlaneSpec, WebOptions
+from nuverse.system import core
 
 from . import cells
 
 
-__all__ = ["KEY", "PLANE"]
-
-
-#: The root's key: one Ops per space. Kept here, not in :mod:`.state`, so
-#: loading the extension does not import nulog (the ``ops`` extra).
-KEY = "nudemos_ops"
+__all__ = ["PLANE"]
 
 
 PLANE = PlaneSpec(
@@ -45,7 +41,6 @@ PLANE = PlaneSpec(
     description="A small team's ops space: jobs, logs, deploys and incidents, all running live.",
     cells=cells.ROOT,
     group="Demos",
-    key=KEY,
     web=WebOptions(editable=True, width="board"),
-    backend="async",
+    prog=core.INPROC_ASYNC,
 )

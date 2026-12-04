@@ -16,7 +16,8 @@ time holds them to one batch per half second between them.
 
 from __future__ import annotations
 
-from nuspace.specs import PlaneSpec, WebOptions
+from nuspace.specs import CellSpec, PlaneSpec, WebOptions
+from nuverse.system import core
 
 
 __all__ = ["ABOUT", "CHART", "FEED", "PLANE"]
@@ -137,7 +138,11 @@ PLANE = PlaneSpec(
     icon="chart-line",
     description="A series that grows forever, charted from a reservoir sample.",
     web=WebOptions(editable=True, width="board"),
-    cells=(("feed", FEED), ("chart", CHART), ("about", ABOUT)),
+    cells=(
+        CellSpec("feed", "Feed", FEED),
+        CellSpec("chart", "Chart", CHART),
+        CellSpec("about", "About", ABOUT),
+    ),
     group="Demos",
-    backend="async",
+    prog=core.INPROC_ASYNC,
 )

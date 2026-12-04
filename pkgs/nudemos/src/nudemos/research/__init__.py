@@ -29,9 +29,10 @@ week's digest and the notebook at once.
 from __future__ import annotations
 
 from nuspace.specs import PlaneSpec, WebOptions
+from nuverse.system import core
 
 from . import cells
-from .kit import KEY
+from .kit import specs
 
 
 __all__ = ["PLANE"]
@@ -42,9 +43,8 @@ PLANE = PlaneSpec(
     "Research",
     icon="atom",
     description="A research desk on LLMs: papers, claims and our own evals, all live.",
-    cells=cells.ROOT,
+    cells=specs(cells.ROOT),
     group="Demos",
-    key=KEY,
     web=WebOptions(editable=True, width="board"),
-    backend="async",
+    prog=core.INPROC_ASYNC,
 )

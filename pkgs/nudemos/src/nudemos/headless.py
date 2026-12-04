@@ -1,15 +1,14 @@
 """Headless jobs as the demos make and steer them: a plane the web never shows, its cells, the supervisor.
 
-A demo's background work is a job: a plane with a backend and no web row,
+A demo's background work is a job: a plane on a core prog and no web row,
 its cells a few lines of Nu each, kept up or scheduled by the supervisor.
 Cells make and steer them, so every helper here brackets itself: run it on
 its own, in a flow, or under ``nuspace.bracketed`` (a bracket already in a
 term is kept, never doubled).
 
-- :func:`make`: the plane and its cells, then each cell's id under its name
-  in the plane's state, the way ``nuspace.specs.add_plane`` leaves a spec
-  plane's; :func:`cell_of` reads one back. :func:`once` makes a plane only
-  when no row has its id.
+- :func:`make`: the plane and its cells, each named, in one commit;
+  :func:`cell_of` finds one back by its name. :func:`once` makes a plane
+  only when no node has its id.
 - :func:`supervise`: under the supervisor, or its policy changed; brought up
   when it is down. :func:`unsupervise`: off it, its run stopped.
   :func:`restart`: its run stopped, waited out, and a fresh one.
@@ -22,9 +21,12 @@ from typing import TYPE_CHECKING, Any
 
 import nu
 import nuspace
-from nuspace.specs import SpecCells
+from nuspace import Space
+from nuspace.ops import node
+from nuspace.shapes import PLANE
 from nuspace.system import supervisor
 from nuspace.utils import MintId
+from nuverse.system import core
 
 
 if TYPE_CHECKING:
@@ -45,29 +47,29 @@ def make(
     *,
     parent: nu.StrArg,
     name: nu.StrArg,
-    backend: str,
     spec: str,
     cells: Sequence[tuple[str, nu.StrArg]],
+    prog: str = core.MP,
     meta: dict[str, Any] | nu.Nu | None = None,
 ) -> nu.Nu:
-    """A headless plane under ``parent`` with its cells: two commits, Space then State.
+    """A headless plane under ``parent`` with its cells, each named: one commit on Space.
 
     The cell ids are minted first, then the plane and its cells go in one
-    commit on Space, then each cell's id under its name in the plane's
-    state (:class:`~nuspace.specs.SpecCells`), so a cell or a page finds a
-    job's cell by name with one read (:func:`cell_of`). A failure in the
-    second leaves the job without its names.
+    commit, so a cell or a page finds a job's cell by its name with one read
+    (:func:`cell_of`). The plane takes ``name`` when it is free in
+    ``parent``, else a generated one.
 
-    A job draws nothing, so its cells' fabrics are none, given rather than
-    worked out: nothing is built inside the commit.
+    A job draws nothing, so its fabrics are none, given rather than worked
+    out: nothing is built inside the commit.
 
     Args:
         plane: Its id.
         parent: The plane it hangs under.
-        name: Display text.
-        backend: What its runs execute on: ``mp`` for a job in its own process.
+        name: Its name in ``parent``, when free.
         spec: What it records as ``spec``, what the demo calls this kind of job.
         cells: ``(name, source)`` per cell, in order. Names are unique per job.
+        prog: Its program over its cells: ``core.mp`` for a job in its own
+            process (:mod:`nuverse.system.core`).
         meta: Its free dict.
 
     Raises:
@@ -80,30 +82,35 @@ def make(
         raise ValueError(msg)
     ids = [nu.Str(_Minted.ids[cname]) for cname in names]
     mints = [_Minted.ids[cname].set(MintId("c")) for cname in names]
-    made = nuspace.plane.add(plane, parent=parent, name=name, backend=backend, spec=spec, meta=meta)
+    made = node.add(
+        PLANE,
+        parent,
+        prog,
+        id=plane,
+        name=node.free_name(parent, name),
+        spec=spec,
+        meta=meta,
+        fabrics=[],
+    )
     added = [
         nuspace.cell.add(plane, src, id=cid, name=cname, fabrics=[])
         for cid, (cname, src) in zip(ids, cells, strict=True)
     ]
-    named = nuspace.at.plane(id=plane).state(SpecCells).ids
-    kept = [named.set_item(cname, cid) for cid, cname in zip(ids, names, strict=True)]
     steps = [*mints, nuspace.atomic(nu.Sequential(made, *added))]
-    if kept:
-        steps.append(nuspace.atomic(nu.Sequential(*kept)))
     return nu.let(_Minted, nu.Sequential(*steps), ids={})
 
 
 def cell_of(plane: nu.StrArg, name: nu.StrArg) -> nu.Str:
-    """The id of job ``plane``'s cell named ``name`` (:func:`make`), NULL for none. A State read, bare."""
-    return nu.Str(nuspace.at.plane(id=plane).state(SpecCells).ids[name])
+    """The id of job ``plane``'s cell named ``name`` (:func:`make`), NULL for none. A Space read, bare."""
+    return nu.Str(Space.indexes.by_name[plane].ids[name])
 
 
 def once(plane: nu.StrArg, term: nu.Nu) -> nu.Nu:
-    """``term``, the making of ``plane``, only when no row has its id.
+    """``term``, the making of ``plane``, only when no node has its id.
 
     A removed plane counts: ids are never reused, so one removed stays removed.
     """
-    there = nuspace.atomic(nuspace.plane.exists(plane, removed=True))
+    there = nuspace.atomic(nuspace.cell.exists(plane, removed=True))
     return nu.IfDo(nu.Bool(there).not_(), term)
 
 
@@ -164,5 +171,5 @@ def restart(
 
 def live(plane: nu.StrArg) -> nu.Bool:
     """Whether ``plane`` has a live plane run, False when there is no such plane. A Space read, bare."""
-    known = nuspace.plane.exists(plane, removed=True)
+    known = nuspace.cell.exists(plane, removed=True)
     return nu.Bool(nu.If(known, nuspace.plane_run.any_live(plane), False))

@@ -15,8 +15,10 @@ redraws on every wake.
 
 from __future__ import annotations
 
+from nuspace.specs import CellSpec
 
-__all__ = ["BAR", "FILTERS", "IMPORTS", "ROOT", "cell"]
+
+__all__ = ["BAR", "FILTERS", "IMPORTS", "ROOT", "cell", "specs"]
 
 
 #: What every cell imports.
@@ -33,6 +35,11 @@ from nudemos.data.kit import SHOP
 def cell(body: str) -> str:
     """A cell's source: the shared imports, then ``body``."""
     return IMPORTS + "\n\n" + body
+
+
+def specs(cells: tuple[tuple[str, str], ...]) -> tuple[CellSpec, ...]:
+    """``(name, source)`` per cell as the CellSpecs a PlaneSpec nests, each named ``name``."""
+    return tuple(CellSpec(name, name.replace("_", " ").capitalize(), src) for name, src in cells)
 
 
 BAR = cell("""\

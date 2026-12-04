@@ -15,14 +15,14 @@ what is read, never of how long the stream is.
 
 The planes hang as the root makes them::
 
-    Ops                     the root, made from :data:`nudemos.ops.PLANE`, keyed :data:`KEY`
+    Ops                     the root, made from :data:`nudemos.ops.PLANE`, spec :data:`SPEC`
       Jobs                  every job, and a page per job (spec ``ops_job``)
       Traffic, Logs, Machine, Deploys, Incidents, Runbooks, Rules, Status
       <job>                 the jobs themselves, headless, spec ``ops_worker``
 
-One Ops per space: its gateway listens on a fixed port. The root is keyed
-:data:`KEY`, so every cell and job finds it, and :data:`OPS`, its state, in
-one index read. Every plane under it has a minted id, kept in :class:`Made`
+One Ops per space: its gateway listens on a fixed port. The root is the
+newest plane made from :data:`SPEC`, so every cell and job finds it, and
+:data:`OPS`, its state, in one index read (:func:`nudemos.bases.newest`). Every plane under it has a minted id, kept in :class:`Made`
 when it is minted: a cell finds a folder, a job or an incident's page with
 one read of :data:`OPS`, never by building an id.
 """
@@ -33,19 +33,18 @@ import nu
 import nuspace
 import nustd.kv
 from nulog.messages.shapes import MessageStream
-from nuspace import Space
 
-from . import KEY
+from .. import bases
 
 
 __all__ = [
     "INCIDENT",
     "JOB_PAGE",
-    "KEY",
     "OPS",
     "ROOT",
     "ROOT_ID",
     "SERIES",
+    "SPEC",
     "WORKER",
     "Made",
     "Ops",
@@ -59,8 +58,11 @@ __all__ = [
 #: ``spec`` of a job's page, a job's headless plane, an incident's page; ``ROOT`` names the demo.
 ROOT, JOB_PAGE, WORKER, INCIDENT = "ops", "ops_job", "ops_worker", "ops_incident"
 
-#: The root's id, one index read. NULL while the space has no Ops.
-ROOT_ID = Space.indexes.plane_keys[KEY]
+#: The name the root's spec registers under, spelled out so loading this imports no registry.
+SPEC = "nudemos.ops"
+
+#: The root's id, the newest plane made from :data:`SPEC`: one index read. NULL while the space has no Ops.
+ROOT_ID = bases.newest(SPEC)
 
 #: The metric series, by slot: what each one is, for charts and the rules.
 SERIES = {
@@ -140,7 +142,7 @@ class Ops(nu.Shape):
 
 
 #: The whole ops space, in the root's state: what every cell and job reads and writes.
-OPS = nuspace.at.plane(KEY).state(Ops)
+OPS = nuspace.at.plane(id=ROOT_ID).state(Ops)
 
 
 def worker_of(name: nu.StrArg) -> nu.Str:

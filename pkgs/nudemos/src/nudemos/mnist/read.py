@@ -21,7 +21,8 @@ The pad is ``nustd.ui.SketchRef``.
 
 from __future__ import annotations
 
-from nuspace.specs import PlaneSpec, WebOptions
+from nuspace.specs import CellSpec, PlaneSpec, WebOptions
+from nuverse.system import core
 
 
 __all__ = ["PLANE", "READ"]
@@ -195,7 +196,7 @@ def out(plane):
         shown = nu.let(Shown, body(root), job="", chosen=False, kind="latest", image=[], label=-1, n=0, seen="")
         return nu.Provide(Reader, kwargs={}, body=shown)
 
-    return nu.let(run, root=nuspace.atomic(nuspace.Space.planes[plane].parent))
+    return nu.let(run, root=nuspace.atomic(nuspace.utils.tree.parent_of(plane)))
 '''
 
 
@@ -205,6 +206,6 @@ PLANE = PlaneSpec(
     icon="pencil",
     description="Pick a trained MNIST model, draw a digit, and watch it read.",
     web=WebOptions(editable=True, width="board"),
-    cells=(("read", READ),),
-    backend="async",
+    cells=(CellSpec("read", "Read", READ),),
+    prog=core.INPROC_ASYNC,
 )

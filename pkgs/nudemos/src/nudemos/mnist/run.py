@@ -13,7 +13,8 @@ the job's state from there: the page holds nothing else.
 
 from __future__ import annotations
 
-from nuspace.specs import PlaneSpec, WebOptions
+from nuspace.specs import CellSpec, PlaneSpec, WebOptions
+from nuverse.system import core
 
 
 __all__ = ["CURVES", "DIGITS", "DISTS", "PAGE", "STATUS", "STEER"]
@@ -274,11 +275,11 @@ PAGE = PlaneSpec(
     description="One MNIST training run: live curves, digits and distributions, steered from here.",
     web=WebOptions(editable=True, width="board"),
     cells=(
-        ("status", STATUS),
-        ("steer", STEER),
-        ("curves", CURVES),
-        ("digits", DIGITS),
-        ("dists", DISTS),
+        CellSpec("status", "Status", STATUS),
+        CellSpec("steer", "Steer", STEER),
+        CellSpec("curves", "Curves", CURVES),
+        CellSpec("digits", "Digits", DIGITS),
+        CellSpec("dists", "Dists", DISTS),
     ),
-    backend="async",
+    prog=core.INPROC_ASYNC,
 )

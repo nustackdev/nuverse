@@ -120,6 +120,9 @@ import nuspace.system.supervisor
 import nustd.time
 from nudemos import bases
 from nudemos.design import job, studio
+from nuspace.ops import node
+from nuspace.shapes import PLANE as PLANE_KIND
+from nuverse.system import core
 
 TEXT = """\\
 The nustack design system as one live spec: every color, size, radius, duration and the mark itself.
@@ -162,7 +165,7 @@ def tiles(rows):
 def studio_job(base, S):
     # The studio: a headless job under the Design plane, its one cell drawing nothing. Its id kept, then supervised.
     def made(job):
-        add = nuspace.plane.add(parent=base, name="studio", backend="async", spec="design_studio", into=job)
+        add = node.add(PLANE_KIND, base, core.INPROC_ASYNC, name=node.free_name(base, "studio"), spec="design_studio", fabrics=[], into=job)
         one = nuspace.cell.add(nu.Str(job), studio.STUDIO, name="studio", fabrics=[])
         up = nuspace.system.supervisor.supervise(nu.Str(job), policy=nuspace.system.supervisor.ON_FAILURE, exists_ok=True)
         kept = S.studio.set(nu.Str(job)) >> bases.belongs(nu.Str(job), base) >> up
@@ -186,8 +189,8 @@ def seed(base, S):
 
 def out(plane):
     def build(base, S):
-        kids = nu.List(nuspace.Space.planes[base].children.keys(limit=len(ORDER) + 4))
-        names = kids.iter().map(lambda p: nuspace.plane.title(nu.Str(p))).to_list()
+        kids = nu.List(nuspace.plane.children(base).iter().filter(lambda p: nuspace.Space.nodes[nu.Str(p)].kind == PLANE_KIND).to_list()[:len(ORDER) + 4])
+        names = kids.iter().map(lambda p: nuspace.cell.title(nu.Str(p))).to_list()
         return View.about.set(TEXT) >> nu.let(tiles, rows=nuspace.atomic(ordered(kids, names))) >> seed(base, S) >> nu.Park()
 
     return kit.on_system(plane, build)

@@ -21,6 +21,9 @@ import nuspace
 import nuspace.specs
 import nuspace.system.supervisor
 import nuspace.web
+from nuspace.ops import node
+from nuspace.shapes import PLANE
+from nuverse.system import core
 
 from .. import bases
 from .job import SYNC
@@ -49,7 +52,9 @@ def _job(root: nu.StrArg) -> nu.Nu:
     made = made_at(root)
 
     def make(job: nu.ObjectRef) -> nu.Nu:
-        plane = nuspace.plane.add(parent=root, name="sync", backend="mp", spec=JOB, into=job)
+        plane = node.add(
+            PLANE, root, core.MP, name=node.free_name(root, "sync"), spec=JOB, fabrics=[], into=job
+        )
         one = nuspace.cell.add(nu.Str(job), SYNC, name="sync", fabrics=[])
         kept = made.job.set(nu.Str(job)) >> bases.belongs(nu.Str(job), root)
         return nuspace.atomic(plane >> one) >> nuspace.atomic(kept)
@@ -102,7 +107,7 @@ def make_token(root: nu.StrArg, mint: nu.StrArg, name: nu.StrArg | None = None) 
         icon="coins",
         cells=CELLS,
         web=nuspace.specs.WebOptions(editable=True, width="board"),
-        backend="async",
+        prog=core.INPROC_ASYNC,
     )
     held = made_at(root).token_planes[mint]
 
@@ -110,10 +115,13 @@ def make_token(root: nu.StrArg, mint: nu.StrArg, name: nu.StrArg | None = None) 
         pid = nu.Str(page)
         meta = nu.Dict.of(mint=mint)
         return (
-            nuspace.specs.add_plane(
-                spec, parent=nu.Str(under), name=mint if name is None else name, into=page
+            nuspace.plane.add(
+                nu.Str(under),
+                spec=spec,
+                name=node.free_name(nu.Str(under), mint if name is None else name),
+                into=page,
             )
-            >> nuspace.atomic(nuspace.plane.set_meta(pid, meta))
+            >> nuspace.atomic(nuspace.cell.set_meta(pid, meta))
             >> nuspace.atomic(held.set(pid) >> bases.belongs(pid, root))
         )
 

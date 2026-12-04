@@ -19,7 +19,8 @@ first step. It comes with the ``mnist`` extra: ``pip install "nudemos[mnist]"``.
 
 from __future__ import annotations
 
-from nuspace.specs import PlaneSpec, WebOptions
+from nuspace.specs import CellSpec, PlaneSpec, WebOptions
+from nuverse.system import core
 
 from . import compare, launch, read
 
@@ -68,7 +69,8 @@ def links(kids):
 
 def out(plane):
     # Launch, Compare and Read, the first three planes under this one.
-    first = nuspace.Space.planes[plane].children.keys(limit=3)
+    kids = nuspace.plane.children(plane).iter()
+    first = kids.filter(lambda p: nuspace.Space.nodes[nu.Str(p)].kind == "plane").to_list()[:3]
     return text.set(TEXT) >> nuspace.atomic(nu.let(links, kids=first)) >> nu.ForeverDo(nu.Delay(3600.0))
 '''
 
@@ -79,8 +81,8 @@ PLANE = PlaneSpec(
     icon="network",
     description="Train a CNN on MNIST, steer it live, track the runs, and read digits you draw.",
     web=WebOptions(editable=True, width="board"),
-    cells=(("intro", INTRO), ("leader", compare.LEADER)),
-    children=(launch.PLANE, compare.PLANE, read.PLANE),
+    cells=(CellSpec("intro", "Intro", INTRO), CellSpec("leader", "Leader", compare.LEADER)),
+    planes=(launch.PLANE, compare.PLANE, read.PLANE),
     group="Demos",
-    backend="async",
+    prog=core.INPROC_ASYNC,
 )

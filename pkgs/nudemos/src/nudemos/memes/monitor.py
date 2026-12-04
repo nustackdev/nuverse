@@ -10,7 +10,8 @@
 
 from __future__ import annotations
 
-from nuspace.specs import PlaneSpec, WebOptions
+from nuspace.specs import CellSpec, PlaneSpec, WebOptions
+from nuverse.system import core
 
 from .cells import BAR, cell
 
@@ -167,6 +168,11 @@ PLANE = PlaneSpec(
     icon="activity",
     description="The memes sync, watched: throughput, lag, latency, errors.",
     web=WebOptions(editable=True, width="board"),
-    cells=(("sync", BAR), ("health", HEALTH), ("charts", CHARTS), ("errors", ERRORS)),
-    backend="async",
+    cells=(
+        CellSpec("sync", "Sync", BAR),
+        CellSpec("health", "Health", HEALTH),
+        CellSpec("charts", "Charts", CHARTS),
+        CellSpec("errors", "Errors", ERRORS),
+    ),
+    prog=core.INPROC_ASYNC,
 )

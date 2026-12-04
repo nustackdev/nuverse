@@ -32,7 +32,8 @@ themselves from the base.
 
 from __future__ import annotations
 
-from nuspace.specs import PlaneSpec, WebOptions
+from nuspace.specs import CellSpec, PlaneSpec, WebOptions
+from nuverse.system import core
 
 from . import cells
 
@@ -46,7 +47,7 @@ PLANE = PlaneSpec(
     icon="sprout",
     description="Larkspur's wiki, handbook and notes: every page live, every fact cited once.",
     web=WebOptions(editable=True, width="board"),
-    cells=cells.ROOT,
+    cells=tuple(CellSpec(n, n.replace("_", " ").capitalize(), src) for n, src in cells.ROOT),
     group="Demos",
-    backend="async",
+    prog=core.INPROC_ASYNC,
 )
