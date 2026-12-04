@@ -2,6 +2,7 @@
 
 The full commit stream, every package. Newest first.
 
+- The nuverse extension registers specs only; env factories gave way to rules
 - Demos read their state per node, through paths and ids
 - Cells, lenses and log planes read state and items per node, by path or id
 - Demos find their roots by spec and their cells by name; trainer notes follow pools

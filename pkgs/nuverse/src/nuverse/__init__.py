@@ -98,5 +98,4 @@ def extension() -> Extension:
         planes=tuple(m.PLANE for m in (quickstart, jobs, runs, workers, planes)),
         cells=tuple(m.CELL for m in cells),
         contents=tuple(m.CONTENT for m in (text, number, flag, date, row, file_kind)),
-        envs={},
     )
