@@ -214,7 +214,7 @@ async def _running(store, tab: _Tab, blobs: nu.Nu, cell: str = "c", plane: str =
     env = session_env(lambda: "127.0.0.1:9")("s1")
     prog = Space.nodes[cell].prog
     load = prog.load(scope={"plane": plane, "cell": cell}, rewrite=Rewrites(env.rewrite))
-    term = inside(await store.run(nuspace.atomic(load)), plane=plane, cell=cell)
+    term = inside(await store.run(nuspace.atomic(load)), cell=("root", plane, cell))
     ctx = store.ctx.bind(Session, tab).bind(UploadView, UploadView(tab.root, SID))
     return asyncio.create_task(nu.arun(nu.With(blobs, body=term), ctx))
 

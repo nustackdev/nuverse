@@ -328,7 +328,7 @@ async def _hits(store, request: dict) -> list[tuple[str, list, str]]:
     source = await store.read(Space.nodes[cell].prog)
     namespace: dict = {}
     exec(compile(source, "search", "exec"), namespace)  # noqa: S102
-    await store.run(inside(namespace["out"](), plane=pid, cell=cell))
+    await store.run(inside(namespace["out"](), cell=("root", pid, cell)))
     hits = nuspace.at.id(pid).state(search.Search).hits
     found = await store.read(nu.If(hits.exists(), hits.extract(), nu.Literal([])))
     return [(h["kind"], h["node"], h["key"]) for h in found]

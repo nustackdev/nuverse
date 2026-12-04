@@ -9,6 +9,10 @@ import pytest
 from nudemos.research import PLANE, baked, cells, data, evals, job, views
 
 
+#: Jobs go under the supervisor: each store has ``/.init`` and the supervisor installed.
+SYSTEM = True
+
+
 def desk() -> dict:
     """The opening desk, keyed as the store keeps it."""
     return views.opening(time.time())

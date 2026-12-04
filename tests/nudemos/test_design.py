@@ -11,6 +11,10 @@ from nudemos.design import checks, color, job, kit, logo, studio
 from nudemos.design import spec as specs
 
 
+#: Jobs go under the supervisor: each store has ``/.init`` and the supervisor installed.
+SYSTEM = True
+
+
 def test_defaults_round_trip_through_oklch():
     for key, value in specs.DEFAULTS.items():
         if value.startswith("#"):
@@ -237,7 +241,9 @@ async def test_the_first_open_seeds_once(store):
     s = kit.system("d")
 
     async def opened() -> None:
-        term = nuspace.places.inside(await store.run(nuspace.atomic(load)), plane="d", cell=cell)
+        term = nuspace.places.inside(
+            await store.run(nuspace.atomic(load)), cell=("root", "d", cell)
+        )
         task = asyncio.create_task(nu.arun(term, store.ctx.bind(Session, Browser())))
         try:
             for _ in range(400):

@@ -10,6 +10,10 @@ import pytest
 from nudemos.data import calc, gen, jobs, kit
 
 
+#: Jobs go under the supervisor: each store has ``/.init`` and the supervisor installed.
+SYSTEM = True
+
+
 NOW = 1_792_500_000.0  # a fixed moment, so the history is the same every run
 
 

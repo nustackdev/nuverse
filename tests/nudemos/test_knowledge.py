@@ -9,6 +9,10 @@ import pytest
 from nudemos.knowledge import ask, cells, data, jobs, seed, text
 
 
+#: Jobs go under the supervisor: each store has ``/.init`` and the supervisor installed.
+SYSTEM = True
+
+
 NOW = time.mktime((2026, 10, 20, 12, 0, 0, 0, 0, -1))
 
 
@@ -271,7 +275,9 @@ async def test_a_doc_page_links_the_pages_the_base_made(store) -> None:
     cell = await store.read(Space.indexes.by_name[pricing].ids["page"])
     env = session_env(lambda: "127.0.0.1:9")("s1")
     load = Space.nodes[cell].prog.load(scope={"plane": pricing, "cell": cell}, rewrite=env.rewrite)
-    term = nuspace.places.inside(await store.run(nuspace.atomic(load)), plane=pricing, cell=cell)
+    term = nuspace.places.inside(
+        await store.run(nuspace.atomic(load)), cell=("root", pricing, cell)
+    )
     browser = Browser()
     task = asyncio.create_task(nu.arun(term, store.ctx.bind(Session, browser)))
     try:

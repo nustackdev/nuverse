@@ -165,7 +165,7 @@ def _run(store, plane: str, cell: str, browser: _Browser) -> asyncio.Task:
         load = Space.nodes[cell].prog.load(
             scope={"plane": plane, "cell": cell}, rewrite=env.rewrite
         )
-        term = inside(await store.read(load), plane=plane, cell=cell)
+        term = inside(await store.read(load), cell=("root", plane, cell))
         await nu.arun(term, store.ctx.bind(Session, browser))
 
     return asyncio.create_task(go())

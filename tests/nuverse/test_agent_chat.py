@@ -82,7 +82,7 @@ async def _running(store, browser: _Browser) -> asyncio.Task:
     await store.do(nuspace.plane.add("root", core.INPROC_ASYNC, id="p"))
     await store.do(nuspace.cell.add("p", spec=chat.CELL, id="c"))
     await store.do(nuspace.Space.info.path.set("/srv/space"))
-    term = inside(chat.out(), plane="p", cell="c")
+    term = inside(chat.out(), cell=("root", "p", "c"))
     return asyncio.create_task(nu.arun(term, store.ctx.bind(Session, browser)))
 
 

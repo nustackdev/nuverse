@@ -108,7 +108,7 @@ async def _trained(store, parent: str = "root") -> None:
     )
     load = Space.nodes["job_main"].prog.load(scope={"plane": "job", "cell": "job_main"})
     term = nuspace.places.inside(
-        await store.run(nuspace.atomic(load)), plane="job", cell="job_main"
+        await store.run(nuspace.atomic(load)), cell=("root", "job", "job_main")
     )
     await asyncio.wait_for(nu.arun(term, store.ctx), 60)
 

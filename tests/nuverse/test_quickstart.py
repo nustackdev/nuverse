@@ -16,7 +16,7 @@ import nuspace
 import nustd.kv
 import nustd.ui
 import nuverse
-from nuspace.places import Here, inside
+from nuspace.places import here_id, inside
 from nuspace.shapes import Space
 from nuspace.specs import registered_name
 from nuspace.web import Web
@@ -53,7 +53,7 @@ def _level(plane: str) -> nu.Nu:
 
 async def _load(store, plane: str, cell: str) -> nu.Nu:
     """The cell's prog loaded as the kernel loads it for a tab: its ui under the cell's node."""
-    rewrite = CellRoot(Shell.viewer, Here.cell)
+    rewrite = CellRoot(Shell.viewer, "pane", here_id())
     load = Space.nodes[cell].prog.load(scope={"plane": plane, "cell": cell}, rewrite=rewrite)
     return await store.read(load)
 
@@ -71,7 +71,7 @@ async def _plane(store) -> dict:
 async def _run(store, plane: str, cell: str, settle: float = 0.5, then=None) -> _Browser:
     """Run the cell as the kernel does, let it draw (and ``then`` run), then stop it."""
     browser = _Browser()
-    term = inside(await _load(store, plane, cell), plane=plane, cell=cell)
+    term = inside(await _load(store, plane, cell), cell=("root", plane, cell))
     task = asyncio.create_task(nu.arun(term, store.ctx.bind(Session, browser)))
     await asyncio.sleep(settle)
     if then is not None:
@@ -128,8 +128,8 @@ def _texts(frames: list[dict]) -> str:
 # --- the spec --------------------------------------------------------------------------------
 
 
-def test_quickstart_registers_first_with_its_five_cells():
-    spec = nuverse.extension().planes[0]
+def test_quickstart_registers_after_the_empty_plane_with_its_five_cells():
+    spec = nuverse.extension().planes[1]
     assert spec is quickstart.PLANE
     assert (spec.name, spec.label, spec.icon, spec.group, spec.prog) == (
         "quickstart",
@@ -166,7 +166,7 @@ async def test_each_cell_loads_through_the_kernel_rewrites(store, name):
     await store.do(nuspace.cell.add("p", SOURCES[name], id="c", fabrics=["ui"]))
     term = await _load(store, "p", "c")
     assert isinstance(term, nu.Nu)
-    nu.validate(nu.compile(inside(term, plane="p", cell="c")))
+    nu.validate(nu.compile(inside(term, cell=("root", "p", "c"))))
 
 
 async def test_every_cell_draws(store):
@@ -273,7 +273,7 @@ async def test_clicking_put_back_restores_meter(store):
     meter = cells["meter"]
     await store.do(nuspace.cell.set_prog(meter, "broken", fabrics=[]))
     browser = _Browser()
-    term = inside(quickstart.put_back("s", _Panel.go), plane="s", cell="c")
+    term = inside(quickstart.put_back("s", _Panel.go), cell=("root", "s", "c"))
     task = asyncio.create_task(nu.arun(term, store.ctx.bind(Session, browser)))
     try:
         await asyncio.sleep(0.3)
@@ -376,7 +376,7 @@ def _next() -> dict:
 
 async def _handle(store, term: nu.Nu) -> _Browser:
     browser = _Browser()
-    await nu.arun(inside(term, plane="s", cell="c"), store.ctx.bind(Session, browser))
+    await nu.arun(inside(term, cell=("root", "s", "c")), store.ctx.bind(Session, browser))
     return browser
 
 

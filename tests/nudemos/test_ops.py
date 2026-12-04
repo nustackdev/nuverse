@@ -17,6 +17,10 @@ from nudemos.ops.work import Shoppers, Worker
 from nuverse.system import core
 
 
+#: Jobs go under the supervisor: each store has ``/.init`` and the supervisor installed.
+SYSTEM = True
+
+
 def _planes(p: str) -> nu.Nu:
     """A plane's live child planes, in order: a read."""
     kids = nuspace.plane.children(p).iter()
@@ -339,7 +343,7 @@ async def test_the_first_open_makes_the_pages_and_the_jobs_once(store, tmp_path)
     folders = made["folders"]
     assert {folders[k] for k in ("jobs", "deploys", "incidents", "status")} <= set(kids)
     assert await store.read(Space.nodes[folders["jobs"]].meta.extract()) == {"view": "jobs"}
-    assert await store.read(Web.planes[folders["jobs"]].width) == "board"
+    assert await store.read(Web.views[folders["jobs"]].width) == "board"
     gateway = made["views"]["gateway"]
     assert await store.read(nuspace.utils.tree.parent_of(gateway)) == folders["jobs"]
     assert await store.read(Space.nodes[gateway].meta["job"]) == "gateway"
@@ -348,7 +352,7 @@ async def test_the_first_open_makes_the_pages_and_the_jobs_once(store, tmp_path)
         jid = made["workers"][name]
         assert jid in kids
         assert await store.read(Space.nodes[jid].spec) == state.WORKER
-        assert not await store.read(Web.planes.contains(jid))
+        assert not await store.read(Web.views.contains(jid))
         for cell, _ in jobs.SOURCES[name]:
             assert await store.read(headless.cell_of(jid, cell)) in await store.read(_cell_ids(jid))
         policy = await store.read(supervisor.supervised()[jid].policy)

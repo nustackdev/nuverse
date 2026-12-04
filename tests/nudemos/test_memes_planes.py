@@ -119,7 +119,7 @@ async def _drive(store, plane: str, cell: str, quiet: float = 0.25, most: float 
     browser = _Browser()
     env = session_env(lambda: "127.0.0.1:9")("s1")
     load = Space.nodes[cell].prog.load(scope={"plane": plane, "cell": cell}, rewrite=env.rewrite)
-    term = nuspace.places.inside(await store.run(nuspace.atomic(load)), plane=plane, cell=cell)
+    term = nuspace.places.inside(await store.run(nuspace.atomic(load)), cell=("root", plane, cell))
     task = asyncio.create_task(nu.arun(term, store.ctx.bind(Session, browser)))
     loop = asyncio.get_running_loop()
     deadline, seen, still = loop.time() + most, -1, loop.time()

@@ -80,7 +80,7 @@ async def _run_until_drawn(
     Given ``until``, an async check, it runs until the check holds, then ``settle`` more.
     """
     browser = _Browser()
-    term = inside(await _load(store, plane, cell), plane=plane, cell=cell)
+    term = inside(await _load(store, plane, cell), cell=("root", plane, cell))
     task = asyncio.create_task(nu.arun(term, store.ctx.bind(Session, browser)))
     if until is not None:
         deadline = asyncio.get_running_loop().time() + most

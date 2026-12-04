@@ -2,6 +2,9 @@
 
 ``store`` is in memory. A test module that sets ``STORES`` to backend names
 (``"memory"``, ``"sqlite"``) runs each of its ``store`` tests once per name.
+A module that sets ``SYSTEM = True`` gets ``/.init`` and the supervisor
+installed in each store, as a space's init makes them: its demos put jobs
+under the supervisor.
 """
 
 from __future__ import annotations
@@ -110,6 +113,15 @@ def init_stores() -> nu.Nu:
     return nu.Sequential(*stores, nustd.kv.atomic(init_live()))
 
 
+def _system() -> nu.Nu:
+    """``/.init`` seeded, then the supervisor's install tree: what a space's init makes of them."""
+    from nuspace.specs import install
+    from nuspace.system import ensure
+    from nuverse.system.planes import supervisor
+
+    return ensure() >> install(supervisor.PLANE)
+
+
 @pytest_asyncio.fixture
 async def store(request, tmp_path):
     loop = asyncio.get_running_loop()
@@ -119,6 +131,8 @@ async def store(request, tmp_path):
     ctx = await opened
     held_store = Store(ctx)
     await held_store.run(init_stores())
+    if getattr(request.module, "SYSTEM", False):
+        await held_store.run(_system())
     yield held_store
     done.set()
     await held

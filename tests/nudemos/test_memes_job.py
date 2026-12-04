@@ -31,6 +31,10 @@ from nuverse.system.planes import supervisor
 from nuverse.system.planes.supervisor import ON_FAILURE
 
 
+#: Jobs go under the supervisor: each store has ``/.init`` and the supervisor installed.
+SYSTEM = True
+
+
 FIXTURES = Path(__file__).parent / "fixtures" / "memes"
 TRADES = json.loads((FIXTURES / "block_456413524.json").read_text())
 LAUNCH = json.loads((FIXTURES / "block_456413622_create.json").read_text())
@@ -117,7 +121,7 @@ async def _run_job(store) -> asyncio.Task:
     job = await store.read(made_at("m").job)
     cell = await store.read(nu.List(_cells(job))[0])
     load = Space.nodes[cell].prog.load(scope={"plane": job, "cell": cell})
-    term = nuspace.places.inside(await store.run(nuspace.atomic(load)), plane=job, cell=cell)
+    term = nuspace.places.inside(await store.run(nuspace.atomic(load)), cell=("root", job, cell))
     return asyncio.create_task(nu.arun(term, store.ctx))
 
 
@@ -133,7 +137,7 @@ async def test_starting_makes_the_job_once_under_the_root(store):
     row = Space.nodes[job]
     assert (await store.read(row.prog), await store.read(row.spec)) == (core.MP, JOB)
     assert await store.read(root_of(job)) == "m"
-    assert await store.read(nuspace.web.Web.planes.contains(job)) is False
+    assert await store.read(nuspace.web.Web.views.contains(job)) is False
     (cell,) = await store.read(_cells(job))
     assert await store.read(nuspace.cell.title(cell)) == "sync"
     assert await store.read(Space.nodes[cell].fabrics) == []

@@ -153,7 +153,7 @@ async def _load(store, plane: str, cell: str) -> nu.Nu:
 
 async def _running(store, plane: str, cell: str, browser: _Browser) -> asyncio.Task:
     """The cell's program run as the kernel runs it: inside its ``Here`` frame."""
-    term = inside(await _load(store, plane, cell), plane=plane, cell=cell)
+    term = inside(await _load(store, plane, cell), cell=("root", plane, cell))
     return asyncio.create_task(nu.arun(term, store.ctx.bind(Session, browser)))
 
 
