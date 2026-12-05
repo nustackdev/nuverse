@@ -18,7 +18,7 @@ from nustd.ui.core.session import Session
 from nuverse import agents
 from nuverse.agents import terms
 from nuverse.cells.agents import chat
-from nuverse.progs.parallel import async_
+from nuverse.progs import parallel
 
 
 pytestmark = pytest.mark.timeout(30)
@@ -80,7 +80,7 @@ def _installs(monkeypatch, *names: str, sdk: bool = True) -> None:
 
 
 async def _running(store, browser: _Browser) -> asyncio.Task:
-    await store.do(fixed.plane("root", async_.SOURCE, id="p"))
+    await store.do(fixed.plane("root", parallel.serve.async_.SOURCE, id="p"))
     await store.do(fixed.spec_cell("p", chat.CELL, id="c"))
     await store.do(nuspace.Space.info.path.set("/srv/space"))
     term = inside(chat.out(), cell=("root", "p", "c"))

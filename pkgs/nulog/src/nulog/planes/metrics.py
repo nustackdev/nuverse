@@ -20,7 +20,7 @@ import nustd.time
 import nustd.ui as ui
 from nuspace.specs import PlaneSpec
 from nuverse import installs
-from nuverse.progs.parallel import async_
+from nuverse.progs import parallel
 
 from . import consts, fmt, reads
 from .cells import BAR, METRICS
@@ -189,6 +189,9 @@ PLANE = PlaneSpec(
     icon="chart-line",
     description="One metric series over a window, charted from a sample, live.",
     install=installs.plane(
-        async_.SOURCE, cells=(("bar", BAR), ("metrics", METRICS)), width="board", name="Metrics"
+        parallel.serve.async_.SOURCE,
+        cells=(("bar", BAR), ("metrics", METRICS)),
+        width="board",
+        name="Metrics",
     ),
 )

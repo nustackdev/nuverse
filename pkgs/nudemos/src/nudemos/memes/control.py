@@ -23,7 +23,7 @@ import nuspace.web
 import nuverse.system_planes.supervisor
 from nuspace.ops import node
 from nuverse import installs
-from nuverse.progs.parallel import async_, multiproc
+from nuverse.progs import parallel
 
 from .. import bases
 from ..names import Slug
@@ -54,7 +54,11 @@ def _job(root: nu.StrArg) -> nu.Nu:
 
     def make(job: nu.ObjectRef) -> nu.Nu:
         plane = nuspace.plane.add(
-            root, multiproc.SOURCE, spec=JOB, name=node.free_name(root, "sync"), id_into=job
+            root,
+            parallel.once.multiproc.SOURCE,
+            spec=JOB,
+            name=node.free_name(root, "sync"),
+            id_into=job,
         )
         one = nuspace.cell.add(nu.Str(job), SYNC, name="sync", fabrics=[])
         kept = made.job.set(nu.Str(job)) >> bases.belongs(nu.Str(job), root)
@@ -106,7 +110,7 @@ def make_token(root: nu.StrArg, mint: nu.StrArg, name: nu.StrArg | None = None) 
         TOKEN,
         "Token",
         icon="coins",
-        install=installs.plane(async_.SOURCE, cells=CELLS, width="board"),
+        install=installs.plane(parallel.serve.async_.SOURCE, cells=CELLS, width="board"),
     )
     held = made_at(root).token_planes[mint]
 

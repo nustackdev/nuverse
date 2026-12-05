@@ -27,7 +27,7 @@ from nustd.ui.core.session import Session
 from nustd.ui.uploads import UploadView
 from nuverse.cells.media import audio, camera, file, gallery, image, mic, video
 from nuverse.contents.file import FileContent, Hit, MimeIs, kind
-from nuverse.progs.parallel import async_
+from nuverse.progs import parallel
 
 
 if TYPE_CHECKING:
@@ -206,7 +206,7 @@ async def _settles(store, term: nu.Nu, check: Callable[[object], bool]) -> objec
 
 async def _spec_cell(store, spec: object, cell: str = "c", plane: str = "p") -> None:
     if not await store.read(nuspace.cell.exists(plane)):
-        await store.do(fixed.plane("root", async_.SOURCE, id=plane))
+        await store.do(fixed.plane("root", parallel.serve.async_.SOURCE, id=plane))
     await store.do(fixed.spec_cell(plane, spec, id=cell))
 
 

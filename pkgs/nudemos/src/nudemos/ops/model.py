@@ -17,7 +17,7 @@ from __future__ import annotations
 import time
 from typing import Any
 
-from nuverse.progs.parallel import async_, multiproc
+from nuverse.progs import parallel
 
 
 __all__ = [
@@ -45,56 +45,56 @@ JOBS: dict[str, dict[str, Any]] = {
         "title": "Storefront API",
         "kind": "service",
         "every": 0,
-        "prog": multiproc.SOURCE,
+        "prog": parallel.once.multiproc.SOURCE,
         "desc": "Halcyon's HTTP API: catalog, search, cart, orders, the help center. Restarted on failure.",
     },
     "traffic": {
         "title": "Shoppers",
         "kind": "service",
         "every": 0,
-        "prog": multiproc.SOURCE,
+        "prog": parallel.once.multiproc.SOURCE,
         "desc": "Synthetic shoppers browsing, searching and ordering over real HTTP.",
     },
     "telemetry": {
         "title": "Machine telemetry",
         "kind": "service",
         "every": 0,
-        "prog": multiproc.SOURCE,
+        "prog": parallel.once.multiproc.SOURCE,
         "desc": "Reads cpu, memory, disk, load and every job's process from the kernel, every 2 seconds.",
     },
     "watchdog": {
         "title": "Alert rules",
         "kind": "service",
         "every": 0,
-        "prog": async_.SOURCE,
+        "prog": parallel.once.async_.SOURCE,
         "desc": "The alert rules, each a cell, checked every 2 seconds against the live numbers.",
     },
     "backup": {
         "title": "Orders backup",
         "kind": "scheduled",
         "every": 120,
-        "prog": multiproc.SOURCE,
+        "prog": parallel.once.multiproc.SOURCE,
         "desc": "Archives the orders store as a tar.gz and keeps the newest 8.",
     },
     "offsite": {
         "title": "Offsite copy",
         "kind": "scheduled",
         "every": 180,
-        "prog": multiproc.SOURCE,
+        "prog": parallel.once.multiproc.SOURCE,
         "desc": "Copies the newest archive offsite and checks its sha256.",
     },
     "linkcheck": {
         "title": "Help center links",
         "kind": "scheduled",
         "every": 90,
-        "prog": multiproc.SOURCE,
+        "prog": parallel.once.multiproc.SOURCE,
         "desc": "Crawls the help center over HTTP and fails on any link that answers 404.",
     },
     "digest": {
         "title": "Ops digest",
         "kind": "scheduled",
         "every": 300,
-        "prog": multiproc.SOURCE,
+        "prog": parallel.once.multiproc.SOURCE,
         "desc": "Writes a short markdown digest of the space for the team channel.",
     },
 }

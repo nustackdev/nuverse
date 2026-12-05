@@ -2,7 +2,7 @@
 
 A role plane has a minted id, its name when free under root (else its
 id: the role finds it, never the name), is system (remove
-refuses it), runs ``parallel.async`` and is made with fixed cells that
+refuses it), runs ``parallel.serve.async`` and is made with fixed cells that
 draw. The sidebar draws it in its nav section, out of the tree. The tree
 makes it where missing and leaves one that is there exactly as it is:
 after the space's init its cells are the owner's to edit. Missing is the
@@ -22,7 +22,7 @@ from nuspace.shapes.node import ROOT
 from nuspace.shapes.space import Space
 from nuspace.web import ops as web
 from nuspace.web.shapes import Web
-from nuverse.progs.parallel import async_
+from nuverse.progs import parallel
 
 
 if TYPE_CHECKING:
@@ -74,7 +74,7 @@ def install(
     plane = nu.Str(_Made.id)
     adds = nuspace.plane.add(
         ROOT,
-        async_.SOURCE,
+        parallel.serve.async_.SOURCE,
         name=node.free_name(ROOT, name),
         icon=icon,
         system=True,

@@ -31,7 +31,7 @@ import nuverse.system_planes.supervisor
 from nuspace import Space
 from nuspace.ops import node
 from nuverse import installs
-from nuverse.progs.parallel import async_, multiproc
+from nuverse.progs import parallel
 
 from .. import bases
 from ..names import Slug
@@ -342,7 +342,7 @@ def _page(
     spec = nuspace.specs.PlaneSpec(
         f"{ROOT}_{kind}",
         kind.title(),
-        install=installs.plane(async_.SOURCE, cells=cells, width="board"),
+        install=installs.plane(parallel.serve.async_.SOURCE, cells=cells, width="board"),
     )
     meta = nu.Dict.of(subject=subject)
 
@@ -538,7 +538,7 @@ def _job(base: nu.Str, name: str, source: nu.StrArg) -> nu.Nu:
     def make(job: nu.ObjectRef) -> nu.Nu:
         plane = nuspace.plane.add(
             base,
-            multiproc.SOURCE,
+            parallel.once.multiproc.SOURCE,
             spec=f"{ROOT}_{name}",
             name=node.free_name(base, name),
             id_into=job,

@@ -1,6 +1,6 @@
 """``/.supervisor``: the plane that restarts the planes it supervises when their runs end.
 
-Its prog is ``parallel.async`` (its cells in its one process); its one cell,
+Its prog is ``parallel.serve.async`` (its cells in its one process, followed as they change); its one cell,
 ``main``, runs :func:`driver`: one arm per supervised plane
 (:class:`~.shapes.Policy`), births and deaths included. An arm keeps one
 run of its plane ``by`` supervisor, remembers its id (``Supervised.run``),
@@ -49,7 +49,7 @@ from nuspace.specs import PlaneSpec, registered_name
 from nuspace.utils import keys_of
 from nuspace.utils.policies import restarting
 from nuspace.utils.tree import alive
-from nuverse.progs.parallel import async_
+from nuverse.progs import parallel
 
 from .shapes import ALWAYS, NAME, supervised
 
@@ -212,7 +212,7 @@ def install(spec: PlaneSpec | None = None, **placement: object) -> nu.Nu:
     """
     del placement
     name = registered_name(PLANE if spec is None else spec)
-    made = installed(NAME, (("main", CELL),), prog=async_.SOURCE, spec=name)
+    made = installed(NAME, (("main", CELL),), prog=parallel.serve.async_.SOURCE, spec=name)
     return made >> atomic(supervised().init({}))
 
 

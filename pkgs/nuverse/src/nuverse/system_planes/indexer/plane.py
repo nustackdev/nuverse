@@ -3,7 +3,7 @@
 A service plane under root named :data:`NAME` (its id minted), made by
 its install tree where missing (:func:`install`). It is system
 (remove refuses it), dot-named so the sidebar hides it, and runs its one
-cell in one process (``parallel.async``). One reaction wakes it, on
+cell in one process (``parallel.once.async``). One reaction wakes it, on
 any node added. Runs never do.
 
 Its install tree also boots it through ``/.init``, so it runs once at
@@ -52,7 +52,7 @@ from nuspace.shapes import Space
 from nuspace.specs import PlaneSpec, registered_name
 from nuspace.utils.tree import parent_of
 from nustd.datetime import date
-from nuverse.progs.parallel import async_
+from nuverse.progs import parallel
 from nuverse.system_planes import reactions
 
 
@@ -338,7 +338,7 @@ def install(spec: PlaneSpec | None = None, **placement: object) -> nu.Nu:
     """
     del placement
     name = registered_name(PLANE if spec is None else spec)
-    return installed(NAME, CELLS, prog=async_.SOURCE, spec=name) >> ensure_reactions()
+    return installed(NAME, CELLS, prog=parallel.once.async_.SOURCE, spec=name) >> ensure_reactions()
 
 
 #: The indexer as a spec: dot-named (hidden from ``+``), installed at every space's init.

@@ -16,7 +16,7 @@ from __future__ import annotations
 
 from nuspace.specs import PlaneSpec
 from nuverse import installs
-from nuverse.progs.parallel import async_
+from nuverse.progs import parallel
 
 from .cells import BAR, cell
 
@@ -152,7 +152,7 @@ PLANE = PlaneSpec(
     icon="cog",
     description="Where the memes sync reads from, how fast, and from which slot.",
     install=installs.plane(
-        async_.SOURCE,
+        parallel.serve.async_.SOURCE,
         cells=(("sync", BAR), ("settings", SETTINGS), ("state", STATE), ("about", ABOUT)),
         width="board",
         name="Sync",

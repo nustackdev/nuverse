@@ -33,7 +33,7 @@ from nuspace import Space
 from nuspace.ops import node
 from nuspace.specs import PlaneSpec
 from nuverse import installs
-from nuverse.progs.parallel import async_, multiproc
+from nuverse.progs import parallel
 
 from .. import bases, headless
 from ..names import Slug
@@ -228,7 +228,7 @@ def _page(
     spec = PlaneSpec(
         f"{ROOT}_{kind}",
         kind.title(),
-        install=installs.plane(async_.SOURCE, cells=cells, width="board"),
+        install=installs.plane(parallel.serve.async_.SOURCE, cells=cells, width="board"),
     )
 
     def placed(into: nu.Ref, under: nu.ObjectRef) -> nu.Nu:
@@ -456,7 +456,7 @@ def launch_run(base: nu.Str, run: nu.Nu) -> nu.Nu:
                 return headless.make(
                     parent=nu.Str(page),
                     name="job",
-                    prog=multiproc.SOURCE,
+                    prog=parallel.once.multiproc.SOURCE,
                     spec=RUN_JOB,
                     cells=cells,
                     id_into=into,
@@ -486,7 +486,7 @@ def start_probe(base: nu.Str) -> nu.Nu:
             return headless.make(
                 parent=nu.Str(watch),
                 name="probe",
-                prog=multiproc.SOURCE,
+                prog=parallel.once.multiproc.SOURCE,
                 spec=PROBE_JOB,
                 cells=[("probe", probe_source())],
                 id_into=into,

@@ -21,7 +21,7 @@ from nudemos.mnist.reader import KEEP, Reader, image_png
 from nudemos.mnist.state import Made, Runs, run_at
 from nudemos.mnist.trainer import Trainer
 from nuspace import Space
-from nuverse.progs.parallel import multiproc
+from nuverse.progs import parallel
 
 
 SYNTHETIC = {"data": "synthetic", "device": "cpu", "batch_size": 16}
@@ -102,7 +102,7 @@ async def _trained(store, parent: str = "root") -> None:
     pace = {"chunk": 4, "look": 3, "eval": 2, "save": 2}
     source = job_source({**SYNTHETIC, "epochs": 1}, **pace)
     await store.do(
-        fixed.plane(parent, multiproc.SOURCE, id="job", spec="mnist_job")
+        fixed.plane(parent, parallel.once.multiproc.SOURCE, id="job", spec="mnist_job")
         >> fixed.cell("job", source, id="job_main", fabrics=[])
     )
     load = Space.nodes["job_main"].prog.load(scope={"plane": "job", "cell": "job_main"})

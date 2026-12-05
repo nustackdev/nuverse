@@ -1,10 +1,10 @@
 """The reactions plane: runs a plane when something changes. No engine of its own.
 
 ``/.reactions`` runs its cells in one process, each supervised
-(``parallel.async``), and its install tree boots it through ``/.init``.
-Its first cell, ``park``, runs ``nu.Park()``: it never ends, so the plane's
-run stays live with no reactions at all, and its reconcile gives each new
-reaction cell its first run in it. Every other cell is a
+(``parallel.serve.async``), and its install tree boots it through ``/.init``.
+Its first cell, ``park``, runs ``nu.Park()`` and never ends. The serve
+prog keeps the run live with no reactions at all, and its reconcile gives
+each new reaction cell its first run in it. Every other cell is a
 reaction (see :mod:`.ops`), whose program is :func:`react`::
 
     nu.ReactEvery(change, up_plane(plane, reaction))
@@ -33,7 +33,7 @@ from nuspace.shapes import Space
 from nuspace.specs import PlaneSpec, registered_name
 from nuspace.utils.policies import restarting
 from nuspace.utils.tree import alive
-from nuverse.progs.parallel import async_
+from nuverse.progs import parallel
 
 from .shapes import NAME, Reaction, registry
 
@@ -112,7 +112,7 @@ def install(spec: PlaneSpec | None = None, **placement: object) -> nu.Nu:
     """
     del placement
     name = registered_name(PLANE if spec is None else spec)
-    made = installed(NAME, (("park", PARK_PROG),), prog=async_.SOURCE, spec=name)
+    made = installed(NAME, (("park", PARK_PROG),), prog=parallel.serve.async_.SOURCE, spec=name)
     return made >> atomic(registry().by_plane.init({}))
 
 

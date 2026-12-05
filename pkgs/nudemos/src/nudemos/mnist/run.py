@@ -15,7 +15,7 @@ from __future__ import annotations
 
 from nuspace.specs import PlaneSpec
 from nuverse import installs
-from nuverse.progs.parallel import async_
+from nuverse.progs import parallel
 
 
 __all__ = ["CURVES", "DIGITS", "DISTS", "PAGE", "STATUS", "STEER"]
@@ -275,7 +275,7 @@ PAGE = PlaneSpec(
     icon="activity",
     description="One MNIST training run: live curves, digits and distributions, steered from here.",
     install=installs.plane(
-        async_.SOURCE,
+        parallel.serve.async_.SOURCE,
         cells=(
             ("status", STATUS),
             ("steer", STEER),

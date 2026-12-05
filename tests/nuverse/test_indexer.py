@@ -32,9 +32,13 @@ from nuspace.space.blocks.meta import DATA_DIR
 from nuspace.space.local.layout import STORES as PLACES
 from nuspace.utils.tree import parent_of
 from nuspace.web import CONN_STORE, WEB_STORE
-from nuverse.progs.parallel.async_ import SOURCE as ASYNC
+from nuverse.progs.parallel import once
 from nuverse.system_planes import reactions
 from nuverse.system_planes.indexer import plane as indexer
+
+
+#: The prog the system pass planes run on.
+ASYNC = once.async_.SOURCE
 
 
 STORES = ("memory", "sqlite")

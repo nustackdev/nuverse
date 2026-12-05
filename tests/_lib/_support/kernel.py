@@ -14,9 +14,11 @@ and no close, so a test closing it leaves what was live as a crash would.
 ``driver=True`` runs ``nuspace.kernel.driver`` instead, the whole life an
 assembly runs.
 
-Planes take nuverse's two parallel progs (:data:`ASYNC`, ``parallel.async``,
-every cell a task in the run's one process; :data:`MP`, ``parallel.multiproc``, every
-cell in a process of its own).
+Planes take one of nuverse's parallel progs. By default a once prog, the
+run over when every cell is (:data:`ASYNC`, ``parallel.once.async``, every
+cell a task in the run's one process; :data:`MP`, ``parallel.once.multiproc``,
+every cell in a process of its own); ``kind="serve"`` or ``"serve_mp"`` for
+the serve progs, which follow the cells until the run is cancelled.
 
 The stores are opened here, not through an assembly: the kernel needs only
 them, the pool and :func:`nuspace.kernel.bound` around it.
@@ -45,7 +47,7 @@ from nuspace.shapes.stores import CORE as STORES_CORE
 from nuspace.space.blocks.workers import worker_context, worker_pool
 from nuspace.space.local import binding
 from nuspace.space.local.layout import DATA
-from nuverse.progs.parallel import async_, multiproc
+from nuverse.progs import parallel
 
 
 if TYPE_CHECKING:
@@ -54,14 +56,20 @@ if TYPE_CHECKING:
 
 # --- Programs ------------------------------------------------------------------
 
-#: ``parallel.async``: every cell a task in the run's one process.
-ASYNC = async_.SOURCE
+#: ``parallel.once.async``: every cell once, a task in the run's one process.
+ASYNC = parallel.once.async_.SOURCE
 
-#: ``parallel.multiproc``: every cell on a carrier of its own, below the run's.
-MP = multiproc.SOURCE
+#: ``parallel.once.multiproc``: every cell once, on a carrier of its own, below the run's.
+MP = parallel.once.multiproc.SOURCE
+
+#: ``parallel.serve.async``: the cells supervised in the run's one process, until cancelled.
+SERVE = parallel.serve.async_.SOURCE
+
+#: ``parallel.serve.multiproc``: the cells supervised, each on a carrier of its own.
+SERVE_MP = parallel.serve.multiproc.SOURCE
 
 #: The parallel progs by their short names.
-PROGS = {"async": ASYNC, "mp": MP}
+PROGS = {"async": ASYNC, "mp": MP, "serve": SERVE, "serve_mp": SERVE_MP}
 
 _HEAD = """
 import nu
@@ -260,7 +268,7 @@ class Kernel:
     async def plane(
         self, *progs: str, kind: str = "async", prog: str | None = None, parent: str = ROOT
     ) -> tuple[str, list[str]]:
-        """A plane with a parallel prog (``kind`` names it: ``async`` or ``mp``) and a cell per prog: its id and its cells' ids."""
+        """A plane with a parallel prog (``kind`` names it, a :data:`PROGS` key) and a cell per prog: its id and its cells' ids."""
         src = PROGS[kind] if prog is None else prog
         p = await self.made(nuspace.plane.add(parent, src, id_into=MADE))
         return p, [await self.made(nuspace.cell.add(p, c, id_into=MADE)) for c in progs]

@@ -21,7 +21,7 @@ from __future__ import annotations
 
 from nuspace.specs import PlaneSpec
 from nuverse import installs
-from nuverse.progs.parallel import async_
+from nuverse.progs import parallel
 
 from . import compare, launch, read
 
@@ -83,7 +83,7 @@ PLANE = PlaneSpec(
     icon="network",
     description="Train a CNN on MNIST, steer it live, track the runs, and read digits you draw.",
     install=installs.plane(
-        async_.SOURCE,
+        parallel.serve.async_.SOURCE,
         cells=(("intro", INTRO), ("leader", compare.LEADER)),
         planes=(launch.PLANE, compare.PLANE, read.PLANE),
         width="board",

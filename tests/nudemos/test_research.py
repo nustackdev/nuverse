@@ -242,9 +242,9 @@ async def test_every_research_cell_loads(store, source):
     import nu
     import nuspace
     from nuspace import Space
-    from nuverse.progs.parallel import async_
+    from nuverse.progs import parallel
 
-    await store.do(fixed.plane("root", async_.SOURCE, id="p", name="p"))
+    await store.do(fixed.plane("root", parallel.serve.async_.SOURCE, id="p", name="p"))
     await store.do(fixed.cell("p", source, id="c"))
     assert await store.read(Space.nodes["c"].fabrics) == ["ui"]
     load = Space.nodes["c"].prog.load(scope={"plane": "p", "cell": "c"})

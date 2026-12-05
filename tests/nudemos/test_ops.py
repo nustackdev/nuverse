@@ -15,7 +15,7 @@ from nudemos.ops import cells, model, shape
 from nudemos.ops.gateway import RELEASES, Gateway
 from nudemos.ops.jobs import SOURCES
 from nudemos.ops.work import Shoppers, Worker
-from nuverse.progs.parallel import async_
+from nuverse.progs import parallel
 
 
 #: Jobs go under the supervisor: each store has ``/.init`` and the supervisor installed.
@@ -267,7 +267,7 @@ CELLS = {
 async def test_every_ops_cell_loads(store, source) -> None:
     from nuspace import Space
 
-    await store.do(fixed.plane("root", async_.SOURCE, id="p"))
+    await store.do(fixed.plane("root", parallel.serve.async_.SOURCE, id="p"))
     await store.do(fixed.cell("p", source, id="c"))
     assert await store.read(Space.nodes["c"].fabrics) == ["ui"]
     load = Space.nodes["c"].prog.load(scope={"plane": "p", "cell": "c"})

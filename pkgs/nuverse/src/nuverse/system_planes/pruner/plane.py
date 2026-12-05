@@ -3,7 +3,7 @@
 A service plane under root named :data:`NAME` (its id minted, dot-named so
 the sidebar hides it), made by its install tree where missing
 (:func:`install`). It is system (remove refuses it) and runs its
-one cell in one process (``parallel.async``). One reaction wakes it: on
+one cell in one process (``parallel.once.async``). One reaction wakes it: on
 ``Space.removed``, the log every remove appends to. Its install tree also
 boots it through ``/.init``, so it runs once at every open, for what was
 removed while the space was closed. The web device is the only writer
@@ -49,7 +49,7 @@ from nuspace.utils.tree import alive
 from nuspace.web.desks.model import DeskPlanes, pruned_entries
 from nuspace.web.desks.ops import write_items
 from nuspace.web.shapes import Web
-from nuverse.progs.parallel import async_
+from nuverse.progs import parallel
 from nuverse.system_planes import reactions
 
 
@@ -221,7 +221,7 @@ def install(spec: PlaneSpec | None = None, **placement: object) -> nu.Nu:
     """
     del placement
     name = registered_name(PLANE if spec is None else spec)
-    return installed(NAME, CELLS, prog=async_.SOURCE, spec=name) >> ensure_reaction()
+    return installed(NAME, CELLS, prog=parallel.once.async_.SOURCE, spec=name) >> ensure_reaction()
 
 
 #: The pruner as a spec: dot-named (hidden from ``+``), installed at every space's init.

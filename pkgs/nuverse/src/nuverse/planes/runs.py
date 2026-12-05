@@ -20,7 +20,7 @@ import nustd.ui
 from nuspace.specs import PlaneSpec
 from nuverse import installs
 from nuverse.planes import shim
-from nuverse.progs.parallel import async_
+from nuverse.progs import parallel
 
 
 __all__ = [
@@ -307,6 +307,6 @@ PLANE = PlaneSpec(
     icon="activity",
     description="Live runs and the cells executing in them, kept live.",
     install=installs.plane(
-        async_.SOURCE, cells=(("counts", COUNTS), ("live", LIVE), ("cells", CELLS))
+        parallel.serve.async_.SOURCE, cells=(("counts", COUNTS), ("live", LIVE), ("cells", CELLS))
     ),
 )

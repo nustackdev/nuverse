@@ -24,7 +24,7 @@ from __future__ import annotations
 
 from nuspace.specs import PlaneSpec
 from nuverse import installs
-from nuverse.progs.parallel import async_
+from nuverse.progs import parallel
 
 from . import config, messages, metrics
 from .cells import BAR, INTRO, OVERVIEW
@@ -44,7 +44,7 @@ PLANE = PlaneSpec(
     icon="database",
     description="A nulog store read live: log streams, metric series, and its config.",
     install=installs.plane(
-        async_.SOURCE,
+        parallel.serve.async_.SOURCE,
         cells=(("intro", INTRO), ("bar", BAR), ("overview", OVERVIEW)),
         planes=CHILDREN,
         width="board",

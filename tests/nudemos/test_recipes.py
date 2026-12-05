@@ -27,7 +27,7 @@ from nuspace.web.utils import CellRoot
 from nustd.ui.core import Frame, WsSession
 from nustd.ui.core.protocol import OP_INIT
 from nustd.ui.core.session import Session
-from nuverse.progs.parallel import async_
+from nuverse.progs import parallel
 
 
 class _Browser(WsSession):
@@ -230,7 +230,11 @@ def test_an_unknown_recipe_says_which_there_are():
 
 def test_the_group_is_registered_with_an_index_cell():
     spec = recipes.PLANE
-    assert (spec.name, spec.group, spec.install.prog) == ("recipes", "Recipes", async_.SOURCE)
+    assert (spec.name, spec.group, spec.install.prog) == (
+        "recipes",
+        "Recipes",
+        parallel.serve.async_.SOURCE,
+    )
     assert spec.install.web
     assert spec.install.editable is True
     assert [c.name for c in spec.install.cells] == ["index"]
@@ -258,7 +262,9 @@ def test_a_page_per_recipe_whose_cell_is_the_recipe_source():
     ids=["index", *recipes.PAGES],
 )
 async def test_each_cell_loads_through_the_kernel_rewrites(store, source):
-    await store.do(fixed.plane("root", async_.SOURCE, id="p") >> fixed.cell("p", source, id="c"))
+    await store.do(
+        fixed.plane("root", parallel.serve.async_.SOURCE, id="p") >> fixed.cell("p", source, id="c")
+    )
     term = await _load(store, "p", "c")
     assert isinstance(term, nu.Nu)
     nu.validate(nu.compile(term))

@@ -45,7 +45,7 @@ from nuverse.contents.flag import FlagContent
 from nuverse.contents.number import NumberContent
 from nuverse.contents.row import RowContent
 from nuverse.contents.text import TextContent
-from nuverse.progs.parallel import async_
+from nuverse.progs import parallel
 
 
 CELLS = nuverse.extension().cells
@@ -112,9 +112,9 @@ async def _until(check: Callable[[], bool], timeout: float = 3.0) -> None:
 
 
 async def _plane(store, plane: str = "p", **fields: object) -> None:
-    """A plane on ``parallel.async``, under root unless ``parent=`` says otherwise, one commit."""
+    """A plane on ``parallel.serve.async``, under root unless ``parent=`` says otherwise, one commit."""
     parent = fields.pop("parent", "root")
-    await store.do(fixed.plane(parent, async_.SOURCE, id=plane, **fields))
+    await store.do(fixed.plane(parent, parallel.serve.async_.SOURCE, id=plane, **fields))
 
 
 async def _cell(store, plane: str, prog: str, cell: str, **fields: object) -> None:

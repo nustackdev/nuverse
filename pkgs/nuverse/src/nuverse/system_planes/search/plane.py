@@ -54,7 +54,7 @@ from nuspace.shapes import content
 from nuspace.shapes.content import address
 from nuspace.shapes.node import NOOP
 from nuspace.specs import PlaneSpec, content_spec, content_specs, registered_name, short_name
-from nuverse.progs.parallel import multiproc
+from nuverse.progs import parallel
 
 from .. import roles
 
@@ -302,7 +302,7 @@ def search(
     row, the plane with its cell (Space), then its state (State), then its
     run (Space). The run does the searching. The new search is the newest
     child of :data:`SEARCHES`, where the viewer finds it. Its prog is
-    ``parallel.multiproc`` (its walk is sync work); its name is ``name`` when free
+    ``parallel.once.multiproc`` (its walk is sync work); its name is ``name`` when free
     among the searches, else its id.
 
     Args:
@@ -328,7 +328,7 @@ def search(
         pid = nu.Str(_Made.id)
         holder = folder()
         plane = nuspace.plane.add(
-            holder, multiproc.SOURCE, name=free_name(holder, called), id_into=_Made.id
+            holder, parallel.once.multiproc.SOURCE, name=free_name(holder, called), id_into=_Made.id
         )
         made_cell = nuspace.cell.add(pid, nu.Str(text), name=CELL, fabrics=[])
         state = nuspace.at.id(pid).state(Search)

@@ -1,4 +1,7 @@
-"""The reconcile over a plane's children: :func:`supervise`, one isolated arm per live child."""
+"""The reconcile over a plane's children: :func:`supervise`, one isolated arm per live child.
+
+:func:`arm` and :func:`items` are shared with :func:`~.dispatch.dispatch`, the one-shot fan-out.
+"""
 
 from __future__ import annotations
 
@@ -20,10 +23,10 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
 
 
-__all__ = ["supervise"]
+__all__ = ["arm", "handed_env", "items", "supervise"]
 
 
-def _items(below: nu.Nu) -> nu.List:
+def items(below: nu.Nu) -> nu.List:
     """The live set's reconcile keys: ``(id, prog_version, restart token)`` per live child but the stopped."""
 
     def item(child: nu.ObjectRef) -> nu.Tuple:
@@ -46,6 +49,40 @@ def _child_body(
     return cell_body(cell, run=run, env=env, key=key, version=version, ran=ran)
 
 
+def arm(place: Callable[..., nu.Nu], env: nu.Nu, below: nu.Nu) -> Callable[[nu.ObjectRef], nu.Nu]:
+    """One child's isolated arm, over its ``(id, prog_version, restart token)`` item.
+
+    Runs the child's ``cell_body`` where ``place`` puts it, with ``env``. A
+    raise, or a process lost under it, ends that exec ``failed`` and nothing
+    else. ``below`` is the running run's chain length (:func:`~.children.depth`).
+    """
+
+    def one(item: nu.ObjectRef) -> nu.Nu:
+        entry = nu.Tuple(item)
+        child, version, ran = entry[0], entry[1], entry[2]
+        at = key(child, below)
+        chain = Here.cell + nu.List.of(child)
+
+        def lost(err: nu.Nu) -> nu.Nu:
+            why = lost_text(err)
+            settled = ops.execs.settle(
+                Here.run, at, chain, version=version, ran=ran, exit=EXIT_FAILED, error=why
+            )
+            return report("supervise", child, why) >> atomic(settled)
+
+        placed = place(
+            _child_body, cell=chain, run=Here.run, env=env, key=at, version=version, ran=ran
+        )
+        return nu.TryCatch(placed, catch=lost)
+
+    return one
+
+
+def handed_env(env: Mapping[str, object] | nu.Nu | None) -> nu.Nu:
+    """The env the children get: the plane's own (``Here.env``), ``env`` merged over it when given."""
+    return Here.env if env is None else Here.env.merge(env)
+
+
 def supervise(
     place: Callable[..., nu.Nu] | None = None,
     *,
@@ -56,12 +93,11 @@ def supervise(
     A new child starts, an edited prog restarts just that child, a restart
     request (``execs.restart``) restarts one child, a removed or moved
     child is cancelled, a stopped one ends and stays down. Each arm runs
-    the child's ``cell_body`` where ``place`` puts it, isolated: a raise,
-    or a process lost under it, ends that exec ``failed`` and nothing else.
+    the child's ``cell_body`` where ``place`` puts it, isolated (:func:`arm`).
 
-    Never returns: race it with :func:`~.done.until_no_live_runs`. Level,
-    with the standard re-checks: a missed notification is a late start,
-    never a lost one. Cost per pass: O(children), a few point reads each.
+    Never returns: it ends only when the run is cancelled. Level, with the
+    standard re-checks: a missed notification is a late start, never a
+    lost one. Cost per pass: O(children), a few point reads each.
 
     Args:
         place: Where a child runs (:mod:`.placements`). None runs each
@@ -71,27 +107,9 @@ def supervise(
             plane's own, as it is.
     """
     placing = place or in_process
-    handed = Here.env if env is None else Here.env.merge(env)
 
     def held(below: nu.ObjectRef) -> nu.Nu:
-        def arm(item: nu.ObjectRef) -> nu.Nu:
-            entry = nu.Tuple(item)
-            child, version, ran = entry[0], entry[1], entry[2]
-            at = key(child, below)
-            chain = Here.cell + nu.List.of(child)
-
-            def lost(err: nu.Nu) -> nu.Nu:
-                why = lost_text(err)
-                settled = ops.execs.settle(
-                    Here.run, at, chain, version=version, ran=ran, exit=EXIT_FAILED, error=why
-                )
-                return report("supervise", child, why) >> atomic(settled)
-
-            placed = placing(
-                _child_body, cell=chain, run=Here.run, env=handed, key=at, version=version, ran=ran
-            )
-            return nu.TryCatch(placed, catch=lost)
-
-        return nu.ReconcileLatestEach(atomic(_items(below)), changes(), arm, **RECHECK)
+        each = arm(placing, handed_env(env), below)
+        return nu.ReconcileLatestEach(atomic(items(below)), changes(), each, **RECHECK)
 
     return nu.let(held, below=atomic(depth()))

@@ -196,9 +196,9 @@ async def test_every_cell_loads(store, name) -> None:
     import nu
     import nuspace
     from nuspace import Space
-    from nuverse.progs.parallel import async_
+    from nuverse.progs import parallel
 
-    await store.do(fixed.plane("root", async_.SOURCE, id="p", name="p"))
+    await store.do(fixed.plane("root", parallel.serve.async_.SOURCE, id="p", name="p"))
     await store.do(fixed.cell("p", SOURCES[name], id="c"))
     load = Space.nodes["c"].prog.load(scope={"plane": "p", "cell": "c"})
     nu.validate(nu.compile(await store.run(nuspace.atomic(load))))

@@ -19,7 +19,7 @@ from __future__ import annotations
 
 from nuspace.specs import PlaneSpec
 from nuverse import installs
-from nuverse.progs.parallel import async_
+from nuverse.progs import parallel
 
 from .. import bases
 from . import cells, pages
@@ -44,7 +44,11 @@ PLANE = PlaneSpec(
     install=bases.once(
         SPEC,
         installs.plane(
-            async_.SOURCE, cells=cells.ROOT, planes=pages.PAGES, width="board", name="Owlbridge"
+            parallel.serve.async_.SOURCE,
+            cells=cells.ROOT,
+            planes=pages.PAGES,
+            width="board",
+            name="Owlbridge",
         ),
     ),
 )

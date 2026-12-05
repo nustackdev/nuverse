@@ -1,7 +1,7 @@
 """The desk's two jobs: an eval run, and the probe. Each a headless plane, its one cell a Nu loop over Claude.
 
 Nu owns the loop, Claude Code owns the answer. Both jobs run in their own
-process (``parallel.multiproc``), under the supervisor, and write straight into
+process (``parallel.once.multiproc``), under the supervisor, and write straight into
 the desk's state, so every page that reads the desk follows them.
 
 - :data:`RUN`: one arm of the eval. Every question of the suite not yet

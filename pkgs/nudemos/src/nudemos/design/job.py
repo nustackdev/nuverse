@@ -25,7 +25,7 @@ import nuverse.system_planes.supervisor
 from nuspace import Space
 from nuspace.ops import node
 from nuverse import installs
-from nuverse.progs.parallel import async_, multiproc
+from nuverse.progs import parallel
 
 from .. import bases
 from ..names import Slug
@@ -135,7 +135,7 @@ def cut(base: nu.StrArg, export: nu.StrArg, version: nu.StrArg, spec: nu.Nu) -> 
         PAGE,
         "Release",
         icon="tag",
-        install=installs.plane(async_.SOURCE, cells=RELEASE, width="board"),
+        install=installs.plane(parallel.serve.async_.SOURCE, cells=RELEASE, width="board"),
     )
     held = system(base).release_planes[_slug(version)]
     source = build_source(version, spec)
@@ -144,7 +144,7 @@ def cut(base: nu.StrArg, export: nu.StrArg, version: nu.StrArg, spec: nu.Nu) -> 
         p, j = nu.Str(page), nu.Str(job)
         meta = nu.Dict.of(version=version)
         add = nuspace.plane.add(
-            p, multiproc.SOURCE, spec=JOB, name="build", id_into=job
+            p, parallel.once.multiproc.SOURCE, spec=JOB, name="build", id_into=job
         ) >> nuspace.cell.add(j, source, name="build", fabrics=[])
         ids = nuspace.at.id(p).state(Made)
         policy = nuverse.system_planes.supervisor.ON_FAILURE

@@ -18,7 +18,7 @@ Example::
         "counter",
         "Counter",
         icon="hash",
-        install=plane(async_.SOURCE, cells=(("count", COUNT), ("about", ABOUT))),
+        install=plane(parallel.serve.async_.SOURCE, cells=(("count", COUNT), ("about", ABOUT))),
     )
     CELL = CellSpec("slider", "Slider", group="Inputs", install=cell(source(__name__)))
 """
@@ -283,7 +283,7 @@ def plane(
     in one Web commit; then each child plane's own install, in order.
 
     Args:
-        prog: The plane's program over its children (eg ``async_.SOURCE``).
+        prog: The plane's program over its children (eg ``parallel.serve.async_.SOURCE``).
         cells: Its cells, in order: :class:`Cell` or ``(name, source)``.
         planes: Child planes, each installed under it, named by its own install.
         classes: The plane's classes.

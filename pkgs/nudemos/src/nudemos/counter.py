@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from nuspace.specs import PlaneSpec
 from nuverse import installs
-from nuverse.progs.parallel import async_
+from nuverse.progs import parallel
 
 
 __all__ = ["ABOUT", "COUNT", "PLANE"]
@@ -81,5 +81,7 @@ PLANE = PlaneSpec(
     group="Demos",
     icon="hash",
     description="A count ticking once a second, kept in its cell's state.",
-    install=installs.plane(async_.SOURCE, cells=(("count", COUNT), ("about", ABOUT))),
+    install=installs.plane(
+        parallel.serve.async_.SOURCE, cells=(("count", COUNT), ("about", ABOUT))
+    ),
 )

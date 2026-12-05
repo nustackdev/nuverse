@@ -23,7 +23,7 @@ import nu
 import nuspace
 from nuspace import Space
 from nuspace.ops import node
-from nuverse.progs.parallel import multiproc
+from nuverse.progs import parallel
 from nuverse.system_planes import supervisor
 
 
@@ -52,7 +52,7 @@ def make(
     name: nu.StrArg,
     spec: str,
     cells: Sequence[tuple[str, nu.StrArg]],
-    prog: str = multiproc.SOURCE,
+    prog: str = parallel.once.multiproc.SOURCE,
     meta: dict[str, Any] | nu.Nu | None = None,
     id_into: nu.Ref | None = None,
 ) -> nu.Nu:
@@ -70,7 +70,7 @@ def make(
         name: Its name in ``parent``, when free.
         spec: What it records as ``spec``, what the demo calls this kind of job.
         cells: ``(name, source)`` per cell, in order. Names are unique per job.
-        prog: Its program over its cells: ``parallel.multiproc`` for a job in its own
+        prog: Its program over its cells: ``parallel.once.multiproc`` for a job in its own
             process (:mod:`nuverse.progs`).
         meta: Its free dict.
         id_into: A ref set to the plane's id once made.

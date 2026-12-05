@@ -1,9 +1,10 @@
-"""The parallel progs with real carriers, headless: S3's e2e scenarios on ``parallel.async`` and ``parallel.multiproc``.
+"""The parallel progs with real carriers, headless: ``parallel.once.*`` and ``parallel.serve.*``.
 
 One kernel for the module, on a throwaway space, with two spares: every
 test makes its own plane on one of nuverse's parallel progs, writes what it
 wants through ops, and polls the store until the dispatcher and the prog
-have made it true. The composition lives here (nuspace keeps only the
+have made it true. ``once`` runs each cell once and is over when all are;
+``serve`` follows the cells and never ends on its own. The composition lives here (nuspace keeps only the
 kernel contract), so the scenarios that need it are tested here: cells
 run, one failing cell does not stop its siblings, a prog edit reloads one
 cell, a cell added, restarted, stopped, removed or moved mid run, the env
@@ -61,7 +62,7 @@ from nuspace.shapes import (
 )
 from nuverse import progs
 from nuverse.progs import blocks
-from nuverse.progs.parallel import async_, multiproc
+from nuverse.progs.parallel import once, serve
 
 
 module_loop = pytest.mark.asyncio(loop_scope="module")
@@ -123,8 +124,10 @@ async def _all_gone(pids: list[int]) -> None:
 
 def test_each_named_prog_names_itself_and_shims_its_module():
     assert progs.PROGS == {
-        "parallel.async": async_.SOURCE,
-        "parallel.multiproc": multiproc.SOURCE,
+        "parallel.once.async": once.async_.SOURCE,
+        "parallel.once.multiproc": once.multiproc.SOURCE,
+        "parallel.serve.async": serve.async_.SOURCE,
+        "parallel.serve.multiproc": serve.multiproc.SOURCE,
     }
     for name, src in progs.PROGS.items():
         assert src.splitlines()[0] == f"# {name}"
@@ -135,8 +138,9 @@ def test_each_named_prog_names_itself_and_shims_its_module():
 
 
 def test_composition_terms_go_over_the_wire_to_a_carrier():
-    terms = (blocks.supervise(), blocks.supervise(blocks.own_process), blocks.until_no_live_runs())
-    for term in (*terms, async_.prog(), multiproc.prog()):
+    terms = (blocks.supervise(), blocks.supervise(blocks.own_process), blocks.dispatch())
+    named = (once.async_, once.multiproc, serve.async_, serve.multiproc)
+    for term in (*terms, *(p.prog() for p in named)):
         assert isinstance(wire.loads(wire.dumps(term)), nu.Nu)
 
 
@@ -172,7 +176,7 @@ async def test_one_failing_cell_does_not_stop_its_siblings(space, kind):
     assert row["exit"] == EXIT_FAILED
 
 
-@pytest.mark.parametrize("kind", ["async", "mp"])
+@pytest.mark.parametrize("kind", ["serve", "serve_mp"])
 @module_loop
 async def test_a_prog_edit_reloads_only_that_cell(space, kind):
     p, (c, other) = await space.plane(FOREVER, FOREVER, kind=kind)
@@ -198,10 +202,10 @@ async def test_a_kill_tears_the_run_and_its_processes_down(space, kind):
     row = await all_live(space, r, a, b)
     pids = [row["carrier"]["pid"], await pid_of(space, a), await pid_of(space, b)]
     if kind == "mp":
-        # parallel.multiproc: each cell in a process of its own, below the run's carrier.
+        # parallel.once.multiproc: each cell in a process of its own, below the run's carrier.
         assert len(set(pids)) == 3
     else:
-        # parallel.async: every cell in the run's one process.
+        # parallel.once.async: every cell in the run's one process.
         assert len(set(pids)) == 1
     await space.do(nuspace.run.kill(r))
     row = await space.run_row(r, ended, SLOW)
@@ -274,16 +278,50 @@ async def test_a_restart_sweeps_started_runs_lost(tmp_path):
 
 @pytest.mark.parametrize("kind", ["async", "mp"])
 @module_loop
-async def test_a_plane_with_no_cells_ends_at_once(space, kind):
+async def test_once_a_plane_with_no_cells_ends_at_once(space, kind):
     p, _ = await space.plane(kind=kind)
     r = await space.start(p)
     row = await space.run_row(r, ended, SLOW)
     assert (row["exit"], row["cells"]) == (EXIT_OK, [])
 
 
+@pytest.mark.parametrize("kind", ["async", "mp"])
+@module_loop
+async def test_once_runs_the_cells_there_at_start_only(space, kind):
+    """A cell added mid run is not followed: it waits for the next run."""
+    p, (keep,) = await space.plane(FOREVER, kind=kind)
+    r = await space.start(p)
+    await live_cell(space, r, keep)
+    added = await space.made(nuspace.cell.add(p, SET_42, id_into=MADE))
+    await asyncio.sleep(0.5)
+    assert added not in [c["key"] for c in (await space.row(r))["cells"]]
+    await space.do(nuspace.run.kill(r))
+    await space.run_row(r, ended, SLOW)
+
+
+@pytest.mark.parametrize("kind", ["serve", "serve_mp"])
+@module_loop
+async def test_serve_stays_live_with_no_cells_and_runs_one_added_later(space, kind):
+    """An empty plane's run waits for its first cell; the cell's end is not the run's."""
+    p, _ = await space.plane(kind=kind)
+    r = await space.start(p)
+    await space.run_row(r, lambda x: x.get("started_at") is not None, SLOW)
+    await asyncio.sleep(0.5)
+    assert not ended(await space.row(r))
+    c = await space.made(nuspace.cell.add(p, SET_42, id_into=MADE))
+    row = await space.run_row(r, lambda x: ended(cell_of(x, c)), SLOW)
+    assert cell_of(row, c)["exit"] == EXIT_OK
+    assert await space.read(tick(c).n) == 42
+    await asyncio.sleep(0.5)
+    assert not ended(await space.row(r))
+    await space.do(nuspace.run.interrupt(r))
+    row = await space.run_row(r, ended, SLOW)
+    assert row["exit"] == EXIT_INTERRUPTED
+
+
 @module_loop
 async def test_a_cell_added_to_a_live_run_starts_in_it(space):
-    p, (keep,) = await space.plane(FOREVER)
+    p, (keep,) = await space.plane(FOREVER, kind="serve")
     r = await space.start(p)
     await live_cell(space, r, keep)
     c = await space.made(nuspace.cell.add(p, SET_42, id_into=MADE))
@@ -296,8 +334,8 @@ async def test_a_cell_added_to_a_live_run_starts_in_it(space):
 
 @module_loop
 async def test_a_restart_runs_one_cell_again(space):
-    """A failed cell restarted and ok: the run ends ok, the failure replaced."""
-    p, (keep, c) = await space.plane(FOREVER, RAISES)
+    """A failed cell restarted and ok: the failure replaced, the run interrupted ends so."""
+    p, (keep, c) = await space.plane(FOREVER, RAISES, kind="serve")
     r = await space.start(p)
     await space.run_row(r, lambda x: cell_of(x, c).get("exit") == EXIT_FAILED, SLOW)
     assert await space.read(Space.execs[r].failed.extract()) == {c: True}
@@ -313,14 +351,14 @@ async def test_a_restart_runs_one_cell_again(space):
     )
     assert cell_of(row, c)["exit"] == EXIT_OK
     assert cell_of(row, keep)["attempt"] == kept
-    await space.do(nuspace.execs.interrupt(r, keep))
+    await space.do(nuspace.run.interrupt(r))
     row = await space.run_row(r, ended, SLOW)
-    assert row["exit"] == EXIT_OK
+    assert row["exit"] == EXIT_INTERRUPTED
 
 
 @module_loop
 async def test_a_stopped_cell_ends_and_stays_down_until_restarted(space):
-    p, (a, b) = await space.plane(FOREVER, FOREVER)
+    p, (a, b) = await space.plane(FOREVER, FOREVER, kind="serve")
     r = await space.start(p)
     await all_live(space, r, a, b)
     await space.do(nuspace.execs.stop(r, a))
@@ -331,15 +369,18 @@ async def test_a_stopped_cell_ends_and_stays_down_until_restarted(space):
     assert ended(cell_of(await space.row(r), a))
     await space.do(nuspace.execs.restart(r, a))
     await live_cell(space, r, a)
-    # Stopped and over, every cell: the run is over too.
+    # Stopped and over, every cell: the run serves on, waiting.
     await space.do(nuspace.execs.stop(r, a) >> nuspace.execs.stop(r, b))
-    row = await space.run_row(r, ended, SLOW)
-    assert row["exit"] == EXIT_OK
+    await space.run_row(r, lambda x: ended(cell_of(x, a)) and ended(cell_of(x, b)), SLOW)
+    await asyncio.sleep(0.5)
+    assert not ended(await space.row(r))
+    await space.do(nuspace.run.kill(r))
+    await space.run_row(r, ended, SLOW)
 
 
 @module_loop
 async def test_a_removed_cell_gets_its_exec_interrupted(space):
-    p, (a, b) = await space.plane(FOREVER, FOREVER)
+    p, (a, b) = await space.plane(FOREVER, FOREVER, kind="serve")
     r = await space.start(p)
     await all_live(space, r, a, b)
     await space.do(nuspace.cell.remove(a))
@@ -353,7 +394,7 @@ async def test_a_removed_cell_gets_its_exec_interrupted(space):
 
 @module_loop
 async def test_a_transferred_cell_gets_its_exec_on_the_old_plane_interrupted(space):
-    p, (a, b) = await space.plane(FOREVER, FOREVER)
+    p, (a, b) = await space.plane(FOREVER, FOREVER, kind="serve")
     q, _ = await space.plane()
     r = await space.start(p)
     await all_live(space, r, a, b)
@@ -389,8 +430,8 @@ async def test_a_parent_overrides_part_of_the_env_for_its_children(space):
     prog = "\n".join(
         [
             "import nu",
-            "from nuverse.progs.blocks import supervise, until_no_live_runs",
-            "out = nu.Race(supervise(env={'tag': 'over'}), until_no_live_runs())",
+            "from nuverse.progs.blocks import dispatch",
+            "out = dispatch(env={'tag': 'over'})",
         ]
     )
     p, _ = await space.plane(prog=prog)
@@ -423,7 +464,7 @@ def version(v: str) -> str:
 @module_loop
 async def test_an_edit_reruns_a_rewritten_cell_and_a_new_cell_runs(space):
     """What the reload plane did, now the plane prog's reconcile: same exec, a new attempt."""
-    p, (c,) = await space.plane(version("v1"))
+    p, (c,) = await space.plane(version("v1"), kind="serve")
     r = await space.start(p, by="test")
     old = only_cell(await space.run_row(r, lambda x: live(cell_of(x, c)), SLOW))
     await space.do(nuspace.cell.set_prog(c, version("v2"), fabrics=[]))
@@ -444,19 +485,19 @@ async def test_an_edit_reruns_a_rewritten_cell_and_a_new_cell_runs(space):
 @module_loop
 async def test_an_edit_runs_again_a_cell_whose_attempt_ended(space):
     """A cell that drew and returned, in a run kept live by another, runs again on an edit."""
-    p, (keeps, once) = await space.plane(version("v1"), SET_42)
+    p, (keeps, single) = await space.plane(version("v1"), SET_42, kind="serve")
     r = await space.start(p, by="test")
     row = await space.run_row(
-        r, lambda x: ended(cell_of(x, once)) and live(cell_of(x, keeps)), SLOW
+        r, lambda x: ended(cell_of(x, single)) and live(cell_of(x, keeps)), SLOW
     )
     kept = cell_of(row, keeps)["attempt"]
     seven = prog("return nuspace.atomic(nuspace.at('.').state(Tick).n.set(7))")
-    await space.do(nuspace.cell.set_prog(once, seven, fabrics=[]))
+    await space.do(nuspace.cell.set_prog(single, seven, fabrics=[]))
     row = await space.run_row(
-        r, lambda x: cell_of(x, once).get("version") == 2 and ended(cell_of(x, once)), SLOW
+        r, lambda x: cell_of(x, single).get("version") == 2 and ended(cell_of(x, single)), SLOW
     )
-    assert cell_of(row, once)["exit"] == EXIT_OK
+    assert cell_of(row, single)["exit"] == EXIT_OK
     assert cell_of(row, keeps)["attempt"] == kept
-    assert (await space.read(State.nodes[once].extract()))["n"] == 7
+    assert (await space.read(State.nodes[single].extract()))["n"] == 7
     await space.do(nuspace.run.kill(r))
     await space.run_row(r, ended, SLOW)

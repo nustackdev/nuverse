@@ -18,7 +18,7 @@ from nuverse import agents
 from nuverse.agents import terms
 from nuverse.agents.owner import owner_live
 from nuverse.planes import agent as agent_plane
-from nuverse.progs.parallel import async_
+from nuverse.progs import parallel
 
 
 async def _plane(store, **kw) -> str:
@@ -33,7 +33,7 @@ async def _live(store, plane: str) -> list[str]:
 async def test_add_makes_a_headless_asleep_plane_with_its_spec(store):
     p = await _plane(store, system_prompt="be brief")
     row = await store.read(Space.nodes[p].extract())
-    assert (row["spec"], row["prog"]) == ("nuverse.agent", async_.SOURCE)
+    assert (row["spec"], row["prog"]) == ("nuverse.agent", parallel.once.async_.SOURCE)
     # Named by its install: the agent plane has no own name, so its id.
     assert await store.read(nuspace.cell.title(p)) == p
     assert not await store.read(Web.views.contains(p))

@@ -20,7 +20,7 @@ from nudemos.mnist.job import job_source
 from nudemos.mnist.state import Run
 from nudemos.mnist.trainer import LAYERS, Trainer, load
 from nuspace import Space
-from nuverse.progs.parallel import multiproc
+from nuverse.progs import parallel
 
 
 SYNTHETIC = {"data": "synthetic", "device": "cpu", "batch_size": 16}
@@ -114,9 +114,9 @@ async def _job(store, hp: dict, **every: int) -> str:
     """A headless job plane with its one cell, as Launch makes it. The cell id."""
     pace = {"chunk": 4, "look": 1, "eval": 2, "save": 2, **every}
     source = job_source({**SYNTHETIC, **hp}, **pace)
-    add = fixed.plane("root", multiproc.SOURCE, id="job", spec="mnist_job") >> fixed.cell(
-        "job", source, id="job_main", name="train", fabrics=[]
-    )
+    add = fixed.plane(
+        "root", parallel.once.multiproc.SOURCE, id="job", spec="mnist_job"
+    ) >> fixed.cell("job", source, id="job_main", name="train", fabrics=[])
     await store.do(add)
     return "job_main"
 

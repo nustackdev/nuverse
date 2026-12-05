@@ -27,7 +27,7 @@ from __future__ import annotations
 
 from nuspace.specs import PlaneSpec
 from nuverse import installs
-from nuverse.progs.parallel import async_
+from nuverse.progs import parallel
 
 from .. import bases
 from . import cells
@@ -43,6 +43,7 @@ PLANE = PlaneSpec(
     icon="server",
     description="A small team's ops space: jobs, logs, deploys and incidents, all running live.",
     install=bases.once(
-        "nudemos.ops", installs.plane(async_.SOURCE, cells=cells.ROOT, width="board", name="Ops")
+        "nudemos.ops",
+        installs.plane(parallel.serve.async_.SOURCE, cells=cells.ROOT, width="board", name="Ops"),
     ),
 )

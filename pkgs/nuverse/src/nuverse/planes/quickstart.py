@@ -30,7 +30,7 @@ from nuspace.ops.interactions import Fabrics
 from nuspace.shapes import Space
 from nuspace.specs import PlaneSpec
 from nuverse import installs
-from nuverse.progs.parallel import async_
+from nuverse.progs import parallel
 
 
 __all__ = [
@@ -356,7 +356,7 @@ PLANE = PlaneSpec(
     icon="emoji:👋",
     description="Your first page: what a space is, one live cell to change, where to go next.",
     install=installs.plane(
-        async_.SOURCE,
+        parallel.serve.async_.SOURCE,
         cells=(
             ("welcome", WELCOME),
             ("dial", DIAL),

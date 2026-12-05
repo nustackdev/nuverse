@@ -24,7 +24,7 @@ import nuverse
 from nuspace.errors import Exists, Missing, Refused, Removed
 from nuspace.kernel import init
 from nuspace.shapes import EXIT_FAILED, EXIT_INTERRUPTED, EXIT_KILLED, EXIT_OK, ROOT, Space
-from nuverse.progs.parallel import async_
+from nuverse.progs import parallel
 from nuverse.system_planes import supervisor
 
 
@@ -76,7 +76,7 @@ async def test_its_install_tree_adds_it_once_under_root_and_boots_it(store):
     node = await store.read(Space.nodes[pid].extract())
     assert (node["system"], node["prog"], node["spec"]) == (
         True,
-        async_.SOURCE,
+        parallel.serve.async_.SOURCE,
         "nuverse..supervisor",
     )
     (main,) = await store.read(nuspace.plane.children(pid))

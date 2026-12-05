@@ -32,7 +32,7 @@ from nuspace.ops.node import free_name
 from nuspace.specs import PlaneSpec
 from nuverse import installs
 from nuverse.planes import shim
-from nuverse.progs.parallel import async_, multiproc
+from nuverse.progs import parallel
 from nuverse.system_planes import supervisor
 
 
@@ -105,7 +105,9 @@ JOB = PlaneSpec(
     "nuverse.job",
     "New job",
     description="A headless plane that runs code.",
-    install=installs.plane(multiproc.SOURCE, cells=(installs.Cell("main", MAIN, ()),), web=False),
+    install=installs.plane(
+        parallel.once.multiproc.SOURCE, cells=(installs.Cell("main", MAIN, ()),), web=False
+    ),
 )
 
 
@@ -451,5 +453,7 @@ PLANE = PlaneSpec(
     group="System",
     icon="briefcase",
     description="Headless planes that run code: make them, boot them, restart them.",
-    install=installs.plane(async_.SOURCE, cells=(("jobs", TABLE), ("new", NEW), ("job", DETAIL))),
+    install=installs.plane(
+        parallel.serve.async_.SOURCE, cells=(("jobs", TABLE), ("new", NEW), ("job", DETAIL))
+    ),
 )

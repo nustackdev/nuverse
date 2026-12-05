@@ -27,9 +27,13 @@ from nuspace.shapes import ROOT, Space
 from nuspace.space import local
 from nuspace.utils.tree import parent_of
 from nuspace.web.desks.model import item_problem, items_of
-from nuverse.progs.parallel.async_ import SOURCE as ASYNC
+from nuverse.progs.parallel import once
 from nuverse.system_planes import reactions
 from nuverse.system_planes.pruner import plane as pruner
+
+
+#: The prog the system pass planes run on.
+ASYNC = once.async_.SOURCE
 
 
 if TYPE_CHECKING:

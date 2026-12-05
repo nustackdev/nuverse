@@ -31,7 +31,7 @@ from nuspace.web.shell import Shell
 from nuspace.web.utils import CellRoot
 from nustd.ui.core import Frame, WsSession
 from nustd.ui.core.session import Session
-from nuverse.progs.parallel import async_
+from nuverse.progs import parallel
 
 
 if TYPE_CHECKING:
@@ -237,5 +237,5 @@ def test_the_planes_hang_as_the_docs_say():
         {c.name: c.source for c in p.install.cells}["sync"] == cells.BAR
         for p in PLANE.install.planes
     )
-    assert PLANE.group == "Demos" and PLANE.install.prog == async_.SOURCE
+    assert PLANE.group == "Demos" and PLANE.install.prog == parallel.serve.async_.SOURCE
     assert "\nN = 2\n" in {c.name: c.source for c in SMALL.install.cells}["launches"]

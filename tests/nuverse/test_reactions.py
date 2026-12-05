@@ -28,7 +28,7 @@ from nuspace.errors import Missing, Refused, Removed
 from nuspace.kernel import init
 from nuspace.shapes import EXIT_OK, ROOT, Space, State
 from nuspace.utils.tree import parent_of, stamped
-from nuverse.progs.parallel import async_
+from nuverse.progs import parallel
 from nuverse.system_planes import reactions
 
 
@@ -93,7 +93,7 @@ async def test_the_install_tree_adds_the_plane_once_boots_it_and_records_its_spe
     node = await store.read(Space.nodes[pid].extract())
     assert (node["system"], node["prog"], node["spec"]) == (
         True,
-        async_.SOURCE,
+        parallel.serve.async_.SOURCE,
         "nuverse..reactions",
     )
     assert await store.read(Space.nodes[await park(store)].prog) == reactions.PARK_PROG

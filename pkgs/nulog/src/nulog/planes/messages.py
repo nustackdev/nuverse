@@ -22,7 +22,7 @@ import nustd.time
 import nustd.ui as ui
 from nuspace.specs import PlaneSpec
 from nuverse import installs
-from nuverse.progs.parallel import async_
+from nuverse.progs import parallel
 
 from . import consts, fmt, reads
 from .cells import BAR, MESSAGES
@@ -261,6 +261,9 @@ PLANE = PlaneSpec(
     icon="list",
     description="One log stream, read off either end, filtered, live.",
     install=installs.plane(
-        async_.SOURCE, cells=(("bar", BAR), ("messages", MESSAGES)), width="board", name="Messages"
+        parallel.serve.async_.SOURCE,
+        cells=(("bar", BAR), ("messages", MESSAGES)),
+        width="board",
+        name="Messages",
     ),
 )

@@ -3,7 +3,7 @@
 - :mod:`.planes`: what ``+`` creates: the empty plane first, then
   ``quickstart``, ``jobs``, ``runs``, ``workers``, ``planes``.
 - :mod:`.progs`: what a plane runs over its children, named progs
-  (``parallel.async``, ``parallel.multiproc``) and the blocks they are
+  (``parallel.once.*``, ``parallel.serve.*``) and the blocks they are
   built from.
 - :mod:`.system_planes`: dot-named autoseed specs (``.reactions``,
   ``.home``, ``.search``, ``.settings``, ``.home-indexer``,

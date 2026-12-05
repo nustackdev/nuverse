@@ -14,7 +14,7 @@ from __future__ import annotations
 
 from nuspace.specs import PlaneSpec
 from nuverse import installs
-from nuverse.progs.parallel import async_
+from nuverse.progs import parallel
 
 
 __all__ = ["LEADER", "OVERLAY", "PLANE", "TABLE"]
@@ -144,7 +144,7 @@ PLANE = PlaneSpec(
     icon="trophy",
     description="Every MNIST run side by side: a table, overlaid curves, the best one.",
     install=installs.plane(
-        async_.SOURCE,
+        parallel.serve.async_.SOURCE,
         cells=(("leader", LEADER), ("table", TABLE), ("overlay", OVERLAY)),
         width="board",
         name="Compare",

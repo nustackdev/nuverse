@@ -28,7 +28,7 @@ from nuspace.web.utils import CellRoot
 from nustd.ui.core import Frame, WsSession
 from nustd.ui.core.protocol import OP_NOTIFY
 from nustd.ui.core.session import Session
-from nuverse.progs.parallel import async_
+from nuverse.progs import parallel
 
 
 if TYPE_CHECKING:
@@ -203,8 +203,8 @@ def test_the_extension_registers_the_log_plane():
         "nulog_metrics",
         "nulog_config",
     ]
-    assert spec.install.prog == async_.SOURCE
-    assert all(c.install.prog == async_.SOURCE for c in spec.install.planes)
+    assert spec.install.prog == parallel.serve.async_.SOURCE
+    assert all(c.install.prog == parallel.serve.async_.SOURCE for c in spec.install.planes)
 
 
 def test_the_entry_point_finds_it():

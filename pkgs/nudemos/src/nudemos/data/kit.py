@@ -36,7 +36,7 @@ from nuspace.ops import node
 from nuspace.shapes import PLANE
 from nuspace.specs import PlaneSpec
 from nuverse import installs
-from nuverse.progs.parallel import async_, multiproc
+from nuverse.progs import parallel
 
 from .. import bases, headless
 from ..names import Slug
@@ -422,7 +422,7 @@ def _job(root: nu.StrArg, name: str, source: str) -> nu.Nu:
         return headless.make(
             parent=root,
             name=name,
-            prog=multiproc.SOURCE,
+            prog=parallel.once.multiproc.SOURCE,
             spec=JOB,
             cells=[(name, source)],
             id_into=into,
@@ -483,7 +483,7 @@ def open_customer(
         CUSTOMER,
         "Customer",
         icon="user",
-        install=installs.plane(async_.SOURCE, cells=CUSTOMER_CELLS, width="board"),
+        install=installs.plane(parallel.serve.async_.SOURCE, cells=CUSTOMER_CELLS, width="board"),
     )
     held = SHOP.customers[cid]
 
