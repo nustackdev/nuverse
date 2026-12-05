@@ -122,7 +122,7 @@ async def _drive(store, plane: str, cell: str, quiet: float = 0.25, most: float 
     """Run the cell as the kernel would till it draws and goes quiet, then cancel it. Raises what it raised."""
     browser = _Browser()
     rewrite = CellRoot(Shell.viewer, "pane", cell)
-    load = Space.nodes[cell].prog.load(scope={"plane": plane, "cell": cell}, rewrite=rewrite)
+    load = Space.nodes[cell].prog.construct(scope={"plane": plane, "cell": cell}).transform(rewrite)
     term = nuspace.places.inside(await store.run(nuspace.atomic(load)), cell=("root", plane, cell))
     task = asyncio.create_task(nu.arun(term, store.ctx.bind(Session, browser)))
     loop = asyncio.get_running_loop()

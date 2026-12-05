@@ -115,7 +115,7 @@ async def _names(store, plane: str) -> list[str]:
 async def _run(store, plane: str, cell: str, browser: _Browser) -> asyncio.Task:
     """The cell's program run as the kernel runs it, inside its ``Here`` frame."""
     rewrite = CellRoot(Shell.viewer, "pane", cell)
-    load = Space.nodes[cell].prog.load(scope={"plane": plane, "cell": cell}, rewrite=rewrite)
+    load = Space.nodes[cell].prog.construct(scope={"plane": plane, "cell": cell}).transform(rewrite)
     term = nuspace.places.inside(await store.run(nuspace.atomic(load)), cell=("root", plane, cell))
     return asyncio.create_task(nu.arun(term, store.ctx.bind(Session, browser)))
 
@@ -195,7 +195,7 @@ async def test_every_page_cell_loads_and_draws(store, source):
     await store.do(fixed.plane("root", parallel.serve.async_.SOURCE, id="p"))
     await store.do(fixed.cell("p", source, id="c"))
     assert await store.read(Space.nodes["c"].fabrics) == ["ui"]
-    load = Space.nodes["c"].prog.load(scope={"plane": "p", "cell": "c"})
+    load = Space.nodes["c"].prog.construct(scope={"plane": "p", "cell": "c"})
     nu.validate(nu.compile(await store.run(nuspace.atomic(load))))
 
 

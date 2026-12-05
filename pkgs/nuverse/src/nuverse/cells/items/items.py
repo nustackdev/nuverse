@@ -199,7 +199,7 @@ def _shown(held: nu.Nu) -> nu.Nu:
 
     def listed(level: str, node: nu.Str, _: nu.Str) -> nu.Nu:
         del level
-        built = nu.Eval(ForKind(kind, BODY.listing, node, build=_listing))
+        built = nu.MEval(ForKind(kind, BODY.listing, node, build=_listing))
 
         def failed(err: nu.Nu) -> nu.Nu:
             return BODY.note.set(nu.Str("Cannot list these items: ") + nu.str(err))

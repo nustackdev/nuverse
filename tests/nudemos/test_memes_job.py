@@ -120,7 +120,7 @@ async def _run_job(store, m: str) -> asyncio.Task:
     """The job's one cell, run as the kernel runs it: loaded from the store, in its ``Here`` frame."""
     job = await store.read(made_at(m).job)
     cell = await store.read(nu.List(_cells(job))[0])
-    load = Space.nodes[cell].prog.load(scope={"plane": job, "cell": cell})
+    load = Space.nodes[cell].prog.construct(scope={"plane": job, "cell": cell})
     term = nuspace.places.inside(await store.run(nuspace.atomic(load)), cell=("root", job, cell))
     return asyncio.create_task(nu.arun(term, store.ctx))
 

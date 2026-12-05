@@ -83,7 +83,7 @@ async def test_each_cell_loads_through_the_kernel_rewrites(store, name):
     await store.do(fixed.plane("root", parallel.serve.async_.SOURCE, id="p"))
     await store.do(fixed.cell("p", source, id="c"))
     rewrite = CellRoot(Shell.viewer, "pane", "c")
-    load = Space.nodes["c"].prog.load(scope={"plane": "p", "cell": "c"}, rewrite=rewrite)
+    load = Space.nodes["c"].prog.construct(scope={"plane": "p", "cell": "c"}).transform(rewrite)
     term = await store.run(nuspace.atomic(load))
     assert isinstance(term, nu.Nu)
     nu.validate(nu.compile(term))

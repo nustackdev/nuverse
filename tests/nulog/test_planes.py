@@ -163,7 +163,11 @@ def _run(store, plane: str, cell: str, browser: _Browser) -> asyncio.Task:
 
     async def go() -> None:
         rewrite = CellRoot(Shell.viewer, "pane", cell)
-        load = Space.nodes[cell].prog.load(scope={"plane": plane, "cell": cell}, rewrite=rewrite)
+        load = (
+            Space.nodes[cell]
+            .prog.construct(scope={"plane": plane, "cell": cell})
+            .transform(rewrite)
+        )
         term = inside(await store.read(load), cell=("root", plane, cell))
         await nu.arun(term, store.ctx.bind(Session, browser))
 

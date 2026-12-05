@@ -23,7 +23,7 @@ from _support.made import MADE
 import nu
 import nuspace
 import nuverse
-from nu.prog import ConstructionError
+from nu.meta import ConstructionError
 from nuspace.errors import Missing, Refused, Removed
 from nuspace.kernel import init
 from nuspace.shapes import EXIT_OK, ROOT, Space, State

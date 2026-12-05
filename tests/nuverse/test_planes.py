@@ -116,7 +116,7 @@ async def test_each_cell_loads_through_the_kernel_rewrites(store, source):
     await store.do(fixed.plane(ROOT, parallel.serve.async_.SOURCE, id="p"))
     await store.do(fixed.cell("p", source, id="c", fabrics=["ui"]))
     rewrite = CellRoot(Shell.viewer, "pane", here_id())
-    load = Space.nodes["c"].prog.load(scope={"plane": "p", "cell": "c"}, rewrite=rewrite)
+    load = Space.nodes["c"].prog.construct(scope={"plane": "p", "cell": "c"}).transform(rewrite)
     term = await store.read(load)
     assert isinstance(term, nu.Nu)
     nu.validate(nu.compile(inside(term, cell=(ROOT, "p", "c"))))

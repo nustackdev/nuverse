@@ -200,7 +200,7 @@ async def test_every_cell_loads(store, name) -> None:
 
     await store.do(fixed.plane("root", parallel.serve.async_.SOURCE, id="p", name="p"))
     await store.do(fixed.cell("p", SOURCES[name], id="c"))
-    load = Space.nodes["c"].prog.load(scope={"plane": "p", "cell": "c"})
+    load = Space.nodes["c"].prog.construct(scope={"plane": "p", "cell": "c"})
     nu.validate(nu.compile(await store.run(nuspace.atomic(load))))
 
 
@@ -276,7 +276,9 @@ async def test_a_doc_page_links_the_pages_the_base_made(store) -> None:
     pricing = pages["doc"]["pricing"]
     cell = await store.read(Space.indexes.by_name[pricing].ids["page"])
     rewrite = CellRoot(Shell.viewer, "pane", cell)
-    load = Space.nodes[cell].prog.load(scope={"plane": pricing, "cell": cell}, rewrite=rewrite)
+    load = (
+        Space.nodes[cell].prog.construct(scope={"plane": pricing, "cell": cell}).transform(rewrite)
+    )
     term = nuspace.places.inside(
         await store.run(nuspace.atomic(load)), cell=("root", pricing, cell)
     )

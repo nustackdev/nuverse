@@ -214,7 +214,7 @@ async def _running(store, tab: _Tab, blobs: nu.Nu, cell: str = "c", plane: str =
     """The cell's program, loaded as the kernel loads it, run with the tab, its uploads and the store."""
     rewrite = CellRoot(Shell.viewer, "pane", cell)
     prog = Space.nodes[cell].prog
-    load = prog.load(scope={"plane": plane, "cell": cell}, rewrite=rewrite)
+    load = prog.construct(scope={"plane": plane, "cell": cell}).transform(rewrite)
     term = inside(await store.run(nuspace.atomic(load)), cell=("root", plane, cell))
     ctx = store.ctx.bind(Session, tab).bind(UploadView, UploadView(tab.root, SID))
     return asyncio.create_task(nu.arun(nu.With(blobs, body=term), ctx))

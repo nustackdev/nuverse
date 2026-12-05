@@ -122,7 +122,7 @@ async def _job(store, hp: dict, **every: int) -> str:
 
 
 async def _load(store, cell: str) -> nu.Nu:
-    load = Space.nodes[cell].prog.load(scope={"plane": "job", "cell": cell})
+    load = Space.nodes[cell].prog.construct(scope={"plane": "job", "cell": cell})
     return await store.run(nuspace.atomic(load))
 
 

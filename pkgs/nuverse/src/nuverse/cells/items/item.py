@@ -105,7 +105,7 @@ def _shown(held: nu.Nu) -> nu.Nu:
 
     def draw(level: str, node: nu.Str, key: nu.Str) -> nu.Nu:
         del level
-        built = nu.Eval(ForKind(kind, BODY.item, node, key, build=_drawn))
+        built = nu.MEval(ForKind(kind, BODY.item, node, key, build=_drawn))
 
         def failed(err: nu.Nu) -> nu.Nu:
             return BODY.note.set(nu.Str("Cannot draw this item: ") + nu.str(err))

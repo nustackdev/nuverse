@@ -17,7 +17,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 import nu
-import nu.prog
+import nu.meta
 from nuspace import ops
 from nuspace.errors import Missing
 from nuspace.ops.brackets import atomic
@@ -123,7 +123,7 @@ def add(
     Raises:
         Missing: No plane with that id.
         Removed: It is removed.
-        nu.prog.ConstructionError: The source does not load (a bad change, a
+        nu.meta.ConstructionError: The source does not load (a bad change, a
             bad import). Nothing is written.
     """
     src = source(change, plane, imports=imports)
@@ -138,7 +138,7 @@ def add(
         steps = steps >> atomic(into.set(nu.Str(_Added.id)))
     # Loaded first and held only for that: source that does not load
     # raises here, before anything is written.
-    return nu.let(lambda _: nu.let(_Added, steps, id=""), _=nu.prog.LoadNu(src))
+    return nu.let(lambda _: nu.let(_Added, steps, id=""), _=nu.MSource(src).construct())
 
 
 def _known(reaction: nu.StrArg) -> nu.Bool:

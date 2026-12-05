@@ -1,6 +1,6 @@
 """Who draws on a tab: the ``web`` class on what nuverse's specs make.
 
-The web device's ``.web`` rule wraps a cell in its tab's session only when
+The web device's ``.web`` selector wraps a cell in its tab's session only when
 the cell's classes say ``web``, and nothing derives it: a spec gives it to
 the cells it makes that draw. Checked two ways:
 
@@ -9,7 +9,7 @@ the cells it makes that draw. Checked two ways:
   or a cell builds a spec at run time: ``web`` exactly when its source
   draws (``"ui"`` among its fabrics);
 - what the install trees make, every registered plane spec seeded into a
-  store: each cell that draws is ``web``, and the web's real rule wraps it
+  store: each cell that draws is ``web``, and the web's real selector wraps it
   for a tab and leaves it bare headless; each headless cell (jobs, agents,
   the supervisor, reactions, indexer, pruner, the headless demos) is left
   as loaded, from a tab too.
@@ -26,14 +26,14 @@ import pytest
 
 import nu
 from nudemos import bases, headless
-from nuspace.kernel import Rules, rule_list
 from nuspace.ops.interactions import Fabrics
 from nuspace.places import Cell
+from nuspace.selector import Selectors, ordered
 from nuspace.shapes import ROOT, Space
 from nuspace.shapes.node import CELL
 from nuspace.specs import CellSpec, PlaneSpec, autoseed
 from nuspace.specs.registry import _installed
-from nuspace.web import rules as web_rules
+from nuspace.web import selectors as web_selectors
 from nuverse import installs
 from nuverse.planes import agent, jobs
 
@@ -43,8 +43,8 @@ SYSTEM = True
 
 WEB = "web"
 
-#: The web device's own rules, as the kernel gets them, at an address nobody asks.
-RULES = Rules(rule_list([web_rules.rules(lambda: "127.0.0.1:9")]))
+#: The web device's own selectors, as the kernel gets them, at an address nobody asks.
+SELECTORS = Selectors(ordered([web_selectors.selectors(lambda: "127.0.0.1:9")]))
 
 #: A run asked from a tab, and one with no tab.
 TAB = {"web": {"sid": "s1", "pane": "a"}}
@@ -119,9 +119,8 @@ async def _cells(store) -> dict[str, dict]:
 
 
 def _wrapped(cid: str, classes: list[str], env: dict) -> bool:
-    """Whether the web's rule wraps the cell's program for a run with ``env``."""
-    program = nu.Noop()
-    return RULES.apply(program, Cell((ROOT, cid)), env, classes) is not program
+    """Whether the web's selector gives the cell's program a transform for a run with ``env``."""
+    return SELECTORS.matching(classes, Cell((ROOT, cid)), env) != ()
 
 
 def _check(cells: dict[str, dict]) -> tuple[int, int]:

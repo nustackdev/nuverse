@@ -180,7 +180,7 @@ def _candidates(kind: type[Content[Any]]) -> nu.Nu:
 
 def _shown(held: nu.Nu) -> nu.Nu:
     """The candidates of the kind a target names, or why there are none."""
-    built = nu.Eval(ForKind(kind_of(held), BODY.candidates, build=_candidates))
+    built = nu.MEval(ForKind(kind_of(held), BODY.candidates, build=_candidates))
 
     def failed(err: nu.Nu) -> nu.Nu:
         return BODY.note.set(nu.Str("Cannot list this kind: ") + nu.str(err))

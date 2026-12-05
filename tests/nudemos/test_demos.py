@@ -12,7 +12,7 @@ import pytest
 from _support import fixed
 
 import nu
-import nu.prog
+import nu.meta
 import nuspace
 import nustd.kv
 from nudemos import (
@@ -129,7 +129,7 @@ def _cell_ids(p: str) -> nu.Nu:
 async def _load(store, plane: str, cell: str) -> nu.Nu:
     """The cell's program, loaded as the kernel loads it, its ui under the cell's node in a pane."""
     rewrite = CellRoot(Shell.viewer, "pane", cell)
-    load = Space.nodes[cell].prog.load(scope={"plane": plane, "cell": cell}, rewrite=rewrite)
+    load = Space.nodes[cell].prog.construct(scope={"plane": plane, "cell": cell}).transform(rewrite)
     return await store.read(load)
 
 
@@ -270,7 +270,7 @@ async def test_each_cell_loads_through_the_session_rewrite(store, source):
 
 @pytest.mark.parametrize("source", KEYED_SOURCES, ids=lambda s: f"{zlib.crc32(s.encode()):08x}")
 def test_each_root_cell_of_the_bigger_demos_builds(source):
-    brace = nu.prog.PyBrace()
+    brace = nu.meta.PyBrace()
     term = brace.construct(source, scope={"plane": "p", "cell": "c"})
     assert isinstance(term, nu.Nu), term
     nu.validate(nu.compile(term))
@@ -333,7 +333,7 @@ async def test_sampled_feeds_in_batches_and_charts_a_sample(store):
 # a pane URL. The launches across the demos do this.
 PUSHES = """\
 import nu
-import nu.prog
+import nu.meta
 import nuspace.web as web
 import nustd.ui
 

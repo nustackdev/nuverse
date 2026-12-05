@@ -141,7 +141,7 @@ async def test_every_cell_loads(store, name):
 
     await store.do(fixed.plane("root", parallel.serve.async_.SOURCE, id="p", name="p"))
     await store.do(fixed.cell("p", SOURCES[name], id="c"))
-    load = Space.nodes["c"].prog.load(scope={"plane": "p", "cell": "c"})
+    load = Space.nodes["c"].prog.construct(scope={"plane": "p", "cell": "c"})
     nu.validate(nu.compile(await store.run(nuspace.atomic(load))))
 
 
@@ -239,7 +239,7 @@ async def test_the_first_open_seeds_once(store):
     d = await _design(store)
     cell = await store.read(Space.indexes.by_name[d].ids["welcome"])
     rewrite = CellRoot(Shell.viewer, "pane", cell)
-    load = Space.nodes[cell].prog.load(scope={"plane": d, "cell": cell}, rewrite=rewrite)
+    load = Space.nodes[cell].prog.construct(scope={"plane": d, "cell": cell}).transform(rewrite)
     s = kit.system(d)
 
     async def opened() -> None:

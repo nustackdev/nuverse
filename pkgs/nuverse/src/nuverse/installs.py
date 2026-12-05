@@ -10,7 +10,7 @@ common ones, so a spec stays a few lines:
 A plane's cells are plain data (:class:`Cell`), never CellSpecs. Its child
 planes are PlaneSpecs, each installed under it, named as its own install
 names it. Drawing cells keep the ``web`` class
-(:data:`WEB`, the default): the web device's rule wraps them on a tab.
+(:data:`WEB`, the default): the web device's selector wraps them on a tab.
 
 Example::
 

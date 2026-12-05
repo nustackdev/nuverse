@@ -55,7 +55,7 @@ def _level(plane: str) -> nu.Nu:
 async def _load(store, plane: str, cell: str) -> nu.Nu:
     """The cell's prog loaded as the kernel loads it for a tab: its ui under the cell's node."""
     rewrite = CellRoot(Shell.viewer, "pane", here_id())
-    load = Space.nodes[cell].prog.load(scope={"plane": plane, "cell": cell}, rewrite=rewrite)
+    load = Space.nodes[cell].prog.construct(scope={"plane": plane, "cell": cell}).transform(rewrite)
     return await store.read(load)
 
 

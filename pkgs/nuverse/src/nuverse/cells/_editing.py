@@ -475,7 +475,7 @@ def landed(term: nu.Nu, under: nu.Nu) -> nu.Nu:
 
 
 class ForKind(ScalarQuery):
-    """The term ``build(kind, *args)`` makes for a kind known only at run time. Run it with ``nu.Eval``.
+    """The term ``build(kind, *args)`` makes for a kind known only at run time. Run it with ``nu.MEval``.
 
     The kind is found by name, through its installed spec
     (:func:`~nuspace.specs.content_spec`), and ``build`` called with it and
@@ -558,4 +558,4 @@ def drawing(
         LookupError: When it runs, no installed kind has the name.
     """
     built = ForKind(kind, under, node, key, build=render_hit if hit else render)
-    return nu.Eval(built)
+    return nu.MEval(built)

@@ -270,7 +270,7 @@ async def test_every_ops_cell_loads(store, source) -> None:
     await store.do(fixed.plane("root", parallel.serve.async_.SOURCE, id="p"))
     await store.do(fixed.cell("p", source, id="c"))
     assert await store.read(Space.nodes["c"].fabrics) == ["ui"]
-    load = Space.nodes["c"].prog.load(scope={"plane": "p", "cell": "c"})
+    load = Space.nodes["c"].prog.construct(scope={"plane": "p", "cell": "c"})
     nu.validate(nu.compile(await store.run(nuspace.atomic(load))))
 
 

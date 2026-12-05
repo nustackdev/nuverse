@@ -105,7 +105,7 @@ async def _trained(store, parent: str = "root") -> None:
         fixed.plane(parent, parallel.once.multiproc.SOURCE, id="job", spec="mnist_job")
         >> fixed.cell("job", source, id="job_main", fabrics=[])
     )
-    load = Space.nodes["job_main"].prog.load(scope={"plane": "job", "cell": "job_main"})
+    load = Space.nodes["job_main"].prog.construct(scope={"plane": "job", "cell": "job_main"})
     term = nuspace.places.inside(
         await store.run(nuspace.atomic(load)), cell=("root", "job", "job_main")
     )

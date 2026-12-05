@@ -175,7 +175,7 @@ def browse(scope_id: nu.StrArg) -> nu.Nu:
     def columns(steps: nu.Nu) -> nu.Nu:
         built = ContentColumns(scope_id, steps)
         return nu.TryCatch(
-            nu.Eval(built, promise={"cardinality": Cardinality.SCALAR}),
+            nu.MEval(built, promise={"cardinality": Cardinality.SCALAR}),
             catch=lambda error: nu.List.of(LensFailed(nu.ToStr(error))),
         )
 

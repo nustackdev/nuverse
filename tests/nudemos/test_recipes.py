@@ -70,7 +70,7 @@ def _cell_ids(p: str) -> nu.Nu:
 
 async def _load(store, plane: str, cell: str) -> nu.Nu:
     rewrite = CellRoot(Shell.viewer, "pane", cell)
-    load = Space.nodes[cell].prog.load(scope={"plane": plane, "cell": cell}, rewrite=rewrite)
+    load = Space.nodes[cell].prog.construct(scope={"plane": plane, "cell": cell}).transform(rewrite)
     return await store.read(load)
 
 

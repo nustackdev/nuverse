@@ -42,14 +42,15 @@ from _support.kernel import (
     prog,
     texts,
 )
-from _support.kernel_rules import Tagged
+from _support.kernel_selectors import Tagged
 from _support.made import MADE
 
 import nu
 import nuspace
 import nuspace.kernel
 from nu.lang import is_null, wire
-from nuspace.kernel import LEFT_OVER, rule_list
+from nuspace.kernel import LEFT_OVER
+from nuspace.selector import ordered
 from nuspace.shapes import (
     EXIT_FAILED,
     EXIT_INTERRUPTED,
@@ -75,13 +76,13 @@ def tick(cell: str) -> object:
     return nuspace.at.id(cell).state(Tick)
 
 
-#: The module kernel's rules: ``.tagged`` reads the run's env (``env["tag"]``).
-RULES = rule_list([{".tagged": Tagged()}])
+#: The module kernel's selectors: ``.tagged`` reads the run's env (``env["tag"]``).
+SELECTORS = ordered([{".tagged": Tagged()}])
 
 
 @pytest_asyncio.fixture(loop_scope="module", scope="module")
 async def space():
-    k = await opened("nuverse-progs", spares=2, rules=RULES)
+    k = await opened("nuverse-progs", spares=2, selectors=SELECTORS)
     yield k
     await k.close()
 
