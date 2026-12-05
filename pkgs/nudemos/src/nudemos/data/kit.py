@@ -36,7 +36,7 @@ from nuspace.ops import node
 from nuspace.shapes import PLANE
 from nuspace.specs import PlaneSpec, WebOptions
 from nuspace.utils import MintId
-from nuverse.system import core
+from nuverse.progs.parallel import async_, multiproc
 
 from .. import bases, headless
 from . import SPEC, calc, gen
@@ -420,7 +420,7 @@ def _job(root: nu.StrArg, name: str, source: str) -> nu.Nu:
     def made(job: nu.ObjectRef) -> nu.Nu:
         jid = nu.Str(job)
         make = headless.make(
-            jid, parent=root, name=name, prog=core.MP, spec=JOB, cells=[(name, source)]
+            jid, parent=root, name=name, prog=multiproc.SOURCE, spec=JOB, cells=[(name, source)]
         )
         return headless.once(jid, make) >> headless.supervise(jid)
 
@@ -482,7 +482,7 @@ def open_customer(
         icon="user",
         cells=specs(CUSTOMER_CELLS),
         web=WebOptions(editable=True, width="board"),
-        prog=core.INPROC_ASYNC,
+        prog=async_.SOURCE,
     )
     held = SHOP.customers[cid]
 

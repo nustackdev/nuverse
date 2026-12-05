@@ -10,7 +10,7 @@ kept beside the count, holds them to one tick a second between them.
 from __future__ import annotations
 
 from nuspace.specs import CellSpec, PlaneSpec, WebOptions
-from nuverse.system import core
+from nuverse.progs.parallel import async_
 
 
 __all__ = ["ABOUT", "COUNT", "PLANE"]
@@ -85,5 +85,5 @@ PLANE = PlaneSpec(
         CellSpec("about", "About", ABOUT, classes=("web",)),
     ),
     group="Demos",
-    prog=core.INPROC_ASYNC,
+    prog=async_.SOURCE,
 )

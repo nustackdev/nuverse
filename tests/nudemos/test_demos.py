@@ -36,7 +36,7 @@ from nuspace.web.shell import Shell
 from nuspace.web.utils import CellRoot
 from nustd.ui.core import Frame, WsSession
 from nustd.ui.core.session import Session
-from nuverse.system import core
+from nuverse.progs.parallel import async_
 
 
 if TYPE_CHECKING:
@@ -189,7 +189,7 @@ def test_each_spec_is_a_demo(spec: PlaneSpec):
     assert spec.group == "Demos"
     assert spec.icon
     assert spec.description
-    assert spec.prog == core.INPROC_ASYNC
+    assert spec.prog == async_.SOURCE
     assert spec.web is not None
     assert spec.web.editable is True
     names = [c.name for c in spec.cells]
@@ -219,7 +219,7 @@ async def test_each_demo_is_created_with_its_cells(store, module):
     row = await store.read(Space.nodes["p1"].extract())
     assert await store.read(nuspace.cell.title("p1")) == spec.label
     assert row["spec"] == f"nudemos.{spec.name}"
-    assert row["prog"] == core.INPROC_ASYNC
+    assert row["prog"] == async_.SOURCE
     assert row["icon"] == f"lucide:{spec.icon}"
     shown = await store.read(view("p1"))
     assert shown == {"editable": True, "width": spec.web.width}
@@ -257,8 +257,7 @@ async def test_a_demo_held_once_is_found_as_the_newest_of_its_spec(store):
 @pytest.mark.parametrize("source", SOURCES, ids=lambda s: f"{zlib.crc32(s.encode()):08x}")
 async def test_each_cell_loads_through_the_session_rewrite(store, source):
     await store.do(
-        nuspace.plane.add("root", core.INPROC_ASYNC, id="p")
-        >> nuspace.cell.add("p", source, id="c")
+        nuspace.plane.add("root", async_.SOURCE, id="p") >> nuspace.cell.add("p", source, id="c")
     )
     term = await _load(store, "p", "c")
     assert isinstance(term, nu.Nu)
@@ -347,8 +346,7 @@ def out(plane):
 
 async def test_a_cell_moves_the_page_with_a_history_ref_under_itself(store):
     await store.do(
-        nuspace.plane.add("root", core.INPROC_ASYNC, id="p")
-        >> nuspace.cell.add("p", PUSHES, id="c")
+        nuspace.plane.add("root", async_.SOURCE, id="p") >> nuspace.cell.add("p", PUSHES, id="c")
     )
     tab = _Browser()
     task = await _run(store, "p", "c", tab)

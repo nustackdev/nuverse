@@ -23,7 +23,7 @@ Needs nuspace: install ``nulog[space]``. ``import nulog`` never loads this.
 from __future__ import annotations
 
 from nuspace.specs import CellSpec, PlaneSpec, WebOptions
-from nuverse.system import core
+from nuverse.progs.parallel import async_
 
 from . import config, messages, metrics
 from .cells import BAR, INTRO, OVERVIEW
@@ -49,5 +49,5 @@ PLANE = PlaneSpec(
     ),
     planes=CHILDREN,
     group="Observe",
-    prog=core.INPROC_ASYNC,
+    prog=async_.SOURCE,
 )

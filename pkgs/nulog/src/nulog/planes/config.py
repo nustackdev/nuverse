@@ -15,7 +15,7 @@ import nu
 import nuspace
 import nustd.ui as ui
 from nuspace.specs import CellSpec, PlaneSpec, WebOptions
-from nuverse.system import core
+from nuverse.progs.parallel import async_
 
 from . import consts, fmt
 from .cells import ABOUT, BAR, CONFIG
@@ -172,5 +172,5 @@ PLANE = PlaneSpec(
         CellSpec("config", "Config", CONFIG, classes=("web",)),
         CellSpec("about", "About", ABOUT, classes=("web",)),
     ),
-    prog=core.INPROC_ASYNC,
+    prog=async_.SOURCE,
 )

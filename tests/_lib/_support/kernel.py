@@ -1,7 +1,7 @@
-"""The kernel harness nuverse's kernel-backed tests share: the core progs, the system planes.
+"""The kernel harness nuverse's kernel-backed tests share: the progs, the system planes.
 
 Ported from nuspace's own test harness (``tests/_lib/_support/kernel.py``),
-with nuverse's real core progs in place of nuspace's test copies.
+with nuverse's real progs in place of nuspace's test copies.
 
 One kernel held open on the test's loop, headless, with real carriers: the
 Space and State stores on sqlite with a private notification server, then
@@ -14,8 +14,8 @@ and no close, so a test closing it leaves what was live as a crash would.
 ``driver=True`` runs ``nuspace.kernel.driver`` instead, the whole life an
 assembly runs.
 
-Planes take nuverse's two core progs (:data:`ASYNC`, ``core.inproc-async``,
-every cell a task in the run's one process; :data:`MP`, ``core.mp``, every
+Planes take nuverse's two parallel progs (:data:`ASYNC`, ``parallel.async``,
+every cell a task in the run's one process; :data:`MP`, ``parallel.multiproc``, every
 cell in a process of its own).
 
 The stores are opened here, not through an assembly: the kernel needs only
@@ -45,7 +45,7 @@ from nuspace.shapes.stores import CORE as STORES_CORE
 from nuspace.space.blocks.workers import worker_context, worker_pool
 from nuspace.space.local import binding
 from nuspace.space.local.layout import DATA
-from nuverse.system import core
+from nuverse.progs.parallel import async_, multiproc
 
 
 if TYPE_CHECKING:
@@ -54,14 +54,14 @@ if TYPE_CHECKING:
 
 # --- Programs ------------------------------------------------------------------
 
-#: ``core.inproc-async``: every cell a task in the run's one process.
-ASYNC = core.INPROC_ASYNC
+#: ``parallel.async``: every cell a task in the run's one process.
+ASYNC = async_.SOURCE
 
-#: ``core.mp``: every cell on a carrier of its own, below the run's.
-MP = core.MP
+#: ``parallel.multiproc``: every cell on a carrier of its own, below the run's.
+MP = multiproc.SOURCE
 
-#: The core progs by their short names.
-CORE = {"async": ASYNC, "mp": MP}
+#: The parallel progs by their short names.
+PROGS = {"async": ASYNC, "mp": MP}
 
 _HEAD = """
 import nu
@@ -258,10 +258,10 @@ class Kernel:
         return await self.read(Space.run_indexes.extract())
 
     async def plane(
-        self, *progs: str, core: str = "async", prog: str | None = None, parent: str = ROOT
+        self, *progs: str, kind: str = "async", prog: str | None = None, parent: str = ROOT
     ) -> tuple[str, list[str]]:
-        """A plane with a core prog (``core`` names it: ``async`` or ``mp``) and a cell per prog: its id and its cells' ids."""
-        src = CORE[core] if prog is None else prog
+        """A plane with a parallel prog (``kind`` names it: ``async`` or ``mp``) and a cell per prog: its id and its cells' ids."""
+        src = PROGS[kind] if prog is None else prog
         p = await self.made(nuspace.plane.add(parent, src, into=MADE))
         return p, [await self.made(nuspace.cell.add(p, c, into=MADE)) for c in progs]
 

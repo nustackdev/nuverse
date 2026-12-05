@@ -35,7 +35,7 @@ import nustd.kv
 import nustd.ui
 from nuspace import Space
 from nuspace.ops import node
-from nuverse.system import core
+from nuverse.progs.parallel import async_
 
 from .. import bases
 from .data import FILMS, slug
@@ -292,7 +292,7 @@ def _page(
         kind.title(),
         cells=tuple(cells),
         web=nuspace.specs.WebOptions(editable=True, width="board" if wide else "doc"),
-        prog=core.INPROC_ASYNC,
+        prog=async_.SOURCE,
     )
     meta = nu.Dict.of(**{kind: subject})
 

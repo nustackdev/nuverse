@@ -21,11 +21,11 @@ import nu
 import nuspace
 import nuspace.specs
 import nustd.kv
-import nuverse.system.planes.supervisor
+import nuverse.system_planes.supervisor
 from nuspace import Space
 from nuspace.ops import node
 from nuspace.specs import CellSpec
-from nuverse.system import core
+from nuverse.progs.parallel import async_, multiproc
 
 from .. import bases
 from . import logo, raster
@@ -139,7 +139,7 @@ def cut(base: nu.StrArg, export: nu.StrArg, version: nu.StrArg, spec: nu.Nu) -> 
             for n, src in RELEASE
         ),
         web=nuspace.specs.WebOptions(editable=True, width="board"),
-        prog=core.INPROC_ASYNC,
+        prog=async_.SOURCE,
     )
     held = system(base).release_planes[_slug(version)]
     source = build_source(version, spec)
@@ -147,17 +147,17 @@ def cut(base: nu.StrArg, export: nu.StrArg, version: nu.StrArg, spec: nu.Nu) -> 
     def made(page: nu.ObjectRef, job: nu.ObjectRef) -> nu.Nu:
         p, j = nu.Str(page), nu.Str(job)
         meta = nu.Dict.of(version=version)
-        add = nuspace.plane.add(p, core.MP, spec=JOB, name="build", into=job) >> nuspace.cell.add(
-            j, source, name="build", fabrics=[]
-        )
+        add = nuspace.plane.add(
+            p, multiproc.SOURCE, spec=JOB, name="build", into=job
+        ) >> nuspace.cell.add(j, source, name="build", fabrics=[])
         ids = nuspace.at.id(p).state(Made)
-        policy = nuverse.system.planes.supervisor.ON_FAILURE
+        policy = nuverse.system_planes.supervisor.ON_FAILURE
         kept = (
             held.set(p)
             >> ids.job.set(j)
             >> bases.belongs(p, base)
             >> bases.belongs(j, base)
-            >> nuverse.system.planes.supervisor.supervise(j, policy=policy, exists_ok=True)
+            >> nuverse.system_planes.supervisor.supervise(j, policy=policy, exists_ok=True)
         )
         return (
             nuspace.plane.add(

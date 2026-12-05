@@ -33,7 +33,7 @@ from nuspace import Space
 from nuspace.ops import node
 from nuspace.specs import CellSpec, PlaneSpec, WebOptions
 from nuspace.utils import MintId
-from nuverse.system import core
+from nuverse.progs.parallel import async_, multiproc
 
 from .. import bases, headless
 from . import views
@@ -238,7 +238,7 @@ def _page(
         kind.title(),
         cells=specs(cells),
         web=WebOptions(editable=True, width="board"),
-        prog=core.INPROC_ASYNC,
+        prog=async_.SOURCE,
     )
 
     def make(made: nu.ObjectRef, under: nu.ObjectRef) -> nu.Nu:
@@ -467,7 +467,7 @@ def launch_run(base: nu.Str, run: nu.Nu) -> nu.Nu:
             page, jid = nu.Str(nu.List(ids)[0]), nu.Str(nu.List(ids)[1])
             cells = [("ask", source(rd))]
             make = headless.make(
-                jid, parent=page, name="job", prog=core.MP, spec=RUN_JOB, cells=cells
+                jid, parent=page, name="job", prog=multiproc.SOURCE, spec=RUN_JOB, cells=cells
             )
             return headless.once(jid, make) >> headless.supervise(jid)
 
@@ -495,7 +495,7 @@ def start_probe(base: nu.Str) -> nu.Nu:
             pid,
             parent=watch,
             name="probe",
-            prog=core.MP,
+            prog=multiproc.SOURCE,
             spec=PROBE_JOB,
             cells=[("probe", probe_source())],
         )

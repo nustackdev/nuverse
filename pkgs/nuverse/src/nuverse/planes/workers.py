@@ -4,7 +4,7 @@ Two cells, each drawn again when what is live changes, and only when what it
 shows did: the counts per pool, and every live run's carrier (the pool
 handle the dispatcher hosts it on, ``Run.carrier``). Read off
 ``Space.run_indexes.live`` and the run records it names, so it costs what
-is up, never history. Carriers a prog places its cells on (``core.mp``)
+is up, never history. Carriers a prog places its cells on (``parallel.multiproc``)
 belong to the prog's own pools and are not listed. Times are drawn by the
 browser from when each run started, so nothing redraws as the clock moves.
 
@@ -35,7 +35,7 @@ from nuverse.planes.runs import (
     pool_of,
     tile,
 )
-from nuverse.system import core
+from nuverse.progs.parallel import async_
 
 
 __all__ = [
@@ -165,5 +165,5 @@ PLANE = PlaneSpec(
     ),
     group="System",
     web=WebOptions(editable=True),
-    prog=core.INPROC_ASYNC,
+    prog=async_.SOURCE,
 )

@@ -2,10 +2,12 @@
 
 - :mod:`.planes`: what ``+`` creates: the empty plane first, then
   ``quickstart``, ``jobs``, ``runs``, ``workers``, ``planes``.
-- :mod:`.system`: the core progs (``core.inproc-async``, ``core.mp``) and the
-  system planes, dot-named autoseed specs (``.reactions``, ``.home``,
-  ``.search``, ``.settings``, ``.home-indexer``, ``.desk-pruner``,
-  ``.supervisor``).
+- :mod:`.progs`: what a plane runs over its children, named progs
+  (``parallel.async``, ``parallel.multiproc``) and the blocks they are
+  built from.
+- :mod:`.system_planes`: dot-named autoseed specs (``.reactions``,
+  ``.home``, ``.search``, ``.settings``, ``.home-indexer``,
+  ``.desk-pruner``, ``.supervisor``).
 - :mod:`.cells`: what ``/`` inserts, one module each, by category:
   prose, agents, media, inputs, planes, items, lenses, examples.
 - :mod:`.agents`: a coding agent run on a headless plane, which the
@@ -67,13 +69,13 @@ def extension() -> Extension:
     from .contents import date, flag, number, row, text
     from .contents import file as file_kind
     from .planes import empty, jobs, planes, quickstart, runs, workers
-    from .system.planes.home import plane as home
-    from .system.planes.indexer import plane as indexer
-    from .system.planes.pruner import plane as pruner
-    from .system.planes.reactions import plane as reactions
-    from .system.planes.search import plane as search
-    from .system.planes.settings import plane as settings
-    from .system.planes.supervisor import plane as supervisor
+    from .system_planes.home import plane as home
+    from .system_planes.indexer import plane as indexer
+    from .system_planes.pruner import plane as pruner
+    from .system_planes.reactions import plane as reactions
+    from .system_planes.search import plane as search
+    from .system_planes.settings import plane as settings
+    from .system_planes.supervisor import plane as supervisor
 
     cells = (
         text_editor,

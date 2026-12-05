@@ -22,7 +22,7 @@ from nudemos.mnist.trainer import Trainer
 from nuspace import Space
 from nuspace.ops import node
 from nuspace.shapes import PLANE as PLANE_KIND
-from nuverse.system import core
+from nuverse.progs.parallel import multiproc
 
 
 SYNTHETIC = {"data": "synthetic", "device": "cpu", "batch_size": 16}
@@ -103,7 +103,7 @@ async def _trained(store, parent: str = "root") -> None:
     pace = {"chunk": 4, "look": 3, "eval": 2, "save": 2}
     source = job_source({**SYNTHETIC, "epochs": 1}, **pace)
     await store.do(
-        node.add(PLANE_KIND, parent, core.MP, id="job", spec="mnist_job")
+        node.add(PLANE_KIND, parent, multiproc.SOURCE, id="job", spec="mnist_job")
         >> nuspace.cell.add("job", source, id="job_main", fabrics=[])
     )
     load = Space.nodes["job_main"].prog.load(scope={"plane": "job", "cell": "job_main"})

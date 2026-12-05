@@ -136,9 +136,9 @@ async def test_every_cell_loads(store, name):
     import nu
     import nuspace
     from nuspace import Space
-    from nuverse.system import core
+    from nuverse.progs.parallel import async_
 
-    await store.do(nuspace.plane.add("root", core.INPROC_ASYNC, id="p", name="p"))
+    await store.do(nuspace.plane.add("root", async_.SOURCE, id="p", name="p"))
     await store.do(nuspace.cell.add("p", SOURCES[name], id="c"))
     load = Space.nodes["c"].prog.load(scope={"plane": "p", "cell": "c"})
     nu.validate(nu.compile(await store.run(nuspace.atomic(load))))
@@ -189,9 +189,9 @@ async def test_a_cut_makes_its_release_once_under_export(store):
     import nu
     from nuspace import Space
     from nuspace.utils.tree import parent_of
-    from nuverse.system import core
-    from nuverse.system.planes import supervisor
-    from nuverse.system.planes.supervisor import ON_FAILURE
+    from nuverse.progs.parallel import multiproc
+    from nuverse.system_planes import supervisor
+    from nuverse.system_planes.supervisor import ON_FAILURE
 
     await _design(store)
     export = await store.read(job.export_of("d"))
@@ -204,7 +204,7 @@ async def test_a_cut_makes_its_release_once_under_export(store):
     assert await store.read(Space.nodes[page].icon) == "lucide:tag"
     jb = await store.read(job.job_of(page))
     assert await store.read(parent_of(jb)) == page
-    assert await store.read(Space.nodes[jb].prog) == core.MP
+    assert await store.read(Space.nodes[jb].prog) == multiproc.SOURCE
     # Both record their Design plane, read back checked.
     assert await store.read(kit.root_of(page)) == "d"
     assert await store.read(kit.root_of(jb)) == "d"

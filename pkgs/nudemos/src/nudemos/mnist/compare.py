@@ -13,7 +13,7 @@ every tab overlays the same runs.
 from __future__ import annotations
 
 from nuspace.specs import CellSpec, PlaneSpec, WebOptions
-from nuverse.system import core
+from nuverse.progs.parallel import async_
 
 
 __all__ = ["LEADER", "OVERLAY", "PLANE", "TABLE"]
@@ -148,5 +148,5 @@ PLANE = PlaneSpec(
         CellSpec("table", "Table", TABLE, classes=("web",)),
         CellSpec("overlay", "Overlay", OVERLAY, classes=("web",)),
     ),
-    prog=core.INPROC_ASYNC,
+    prog=async_.SOURCE,
 )

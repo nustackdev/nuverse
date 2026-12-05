@@ -38,7 +38,7 @@ from typing import TYPE_CHECKING
 import nu
 import nuspace
 from nuspace.specs import CellSpec, PlaneSpec, WebOptions
-from nuverse.system import core
+from nuverse.progs.parallel import async_
 
 from .. import headless
 
@@ -130,7 +130,7 @@ PAGES = {
         description=_summary(recipe),
         cells=(CellSpec(recipe, label, _source(recipe), classes=("web",)),),
         web=_WEB,
-        prog=core.INPROC_ASYNC,
+        prog=async_.SOURCE,
     )
     for recipe, label, icon in _PAGES
 }
@@ -188,5 +188,5 @@ PLANE = PlaneSpec(
     cells=(CellSpec("index", "Index", INDEX, classes=("web",)),),
     web=_WEB,
     group="Recipes",
-    prog=core.INPROC_ASYNC,
+    prog=async_.SOURCE,
 )

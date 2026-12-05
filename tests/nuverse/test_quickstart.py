@@ -26,7 +26,7 @@ from nustd.ui.core import Frame, WsSession
 from nustd.ui.core.protocol import OP_INIT, OP_NOTIFY
 from nustd.ui.core.session import Session
 from nuverse.planes import quickstart
-from nuverse.system import core
+from nuverse.progs.parallel import async_
 
 
 class _Browser(WsSession):
@@ -136,7 +136,7 @@ def test_quickstart_registers_after_the_empty_plane_with_its_five_cells():
         "Quickstart",
         "emoji:👋",
         "Quickstart",
-        core.INPROC_ASYNC,
+        async_.SOURCE,
     )
     assert spec.meta == {}
     assert (spec.web.editable, spec.web.width) == (True, "doc")
@@ -162,7 +162,7 @@ def test_no_copy_carries_an_em_dash():
 
 @pytest.mark.parametrize("name", list(SOURCES))
 async def test_each_cell_loads_through_the_kernel_rewrites(store, name):
-    await store.do(nuspace.plane.add("root", core.INPROC_ASYNC, id="p"))
+    await store.do(nuspace.plane.add("root", async_.SOURCE, id="p"))
     await store.do(nuspace.cell.add("p", SOURCES[name], id="c", fabrics=["ui"]))
     term = await _load(store, "p", "c")
     assert isinstance(term, nu.Nu)

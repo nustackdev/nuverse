@@ -33,7 +33,7 @@ from nuspace.specs import CellSpec, PlaneSpec, WebOptions
 from nuspace.utils.tree import stamped
 from nuverse.planes import shim
 from nuverse.planes.runs import count_column, id_column, ids
-from nuverse.system import core
+from nuverse.progs.parallel import async_
 
 
 if TYPE_CHECKING:
@@ -227,5 +227,5 @@ PLANE = PlaneSpec(
     ),
     group="System",
     web=WebOptions(editable=True),
-    prog=core.INPROC_ASYNC,
+    prog=async_.SOURCE,
 )

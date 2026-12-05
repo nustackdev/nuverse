@@ -21,7 +21,7 @@ import nuspace
 import nustd.time
 import nustd.ui as ui
 from nuspace.specs import CellSpec, PlaneSpec, WebOptions
-from nuverse.system import core
+from nuverse.progs.parallel import async_
 
 from . import consts, fmt, reads
 from .cells import BAR, MESSAGES
@@ -264,5 +264,5 @@ PLANE = PlaneSpec(
         CellSpec("bar", "Bar", BAR, classes=("web",)),
         CellSpec("messages", "Messages", MESSAGES, classes=("web",)),
     ),
-    prog=core.INPROC_ASYNC,
+    prog=async_.SOURCE,
 )

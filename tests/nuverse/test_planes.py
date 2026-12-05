@@ -25,10 +25,10 @@ from nuspace.web.shell import Shell
 from nuspace.web.utils import CellRoot
 from nustd.ui import Session
 from nuverse.planes import jobs, planes, runs, workers
-from nuverse.system import core
-from nuverse.system.planes import home, supervisor
-from nuverse.system.planes.search import plane as search
-from nuverse.system.planes.settings import plane as settings
+from nuverse.progs.parallel import async_, multiproc
+from nuverse.system_planes import home, supervisor
+from nuverse.system_planes.search import plane as search
+from nuverse.system_planes.settings import plane as settings
 
 
 LIVE = [jobs, runs, workers, planes]
@@ -84,7 +84,7 @@ async def test_each_plane_is_made_on_the_web_with_its_cells(store, module):
     assert (row["kind"], row["spec"], row["prog"], row["system"]) == (
         "plane",
         f"nuverse.{spec.name}",
-        core.INPROC_ASYNC,
+        async_.SOURCE,
         False,
     )
     assert (row["icon"], row["meta"]) == (f"lucide:{spec.icon}", {})
@@ -111,7 +111,7 @@ async def test_a_plane_made_with_no_name_takes_the_label(store):
     ids=lambda s: f"{zlib.crc32(s.encode()):08x}",
 )
 async def test_each_cell_loads_through_the_kernel_rewrites(store, source):
-    await store.do(nuspace.plane.add(ROOT, core.INPROC_ASYNC, id="p"))
+    await store.do(nuspace.plane.add(ROOT, async_.SOURCE, id="p"))
     await store.do(nuspace.cell.add("p", source, id="c", fabrics=["ui"]))
     rewrite = CellRoot(Shell.viewer, "pane", here_id())
     load = Space.nodes["c"].prog.load(scope={"plane": "p", "cell": "c"}, rewrite=rewrite)
@@ -171,10 +171,10 @@ def _columns(table: nu.Nu) -> list[str]:
 async def _seed(store) -> dict:
     """One live run on a carrier with two live execs, one live run still pending, and an ended run.
 
-    Made the way the kernel and the core prog make them, through the ops. The ids, by name.
+    Made the way the kernel and the prog make them, through the ops. The ids, by name.
     """
     do, made = store.do, store.made
-    await do(nuspace.plane.add(ROOT, core.INPROC_ASYNC, id="p", name="P"))
+    await do(nuspace.plane.add(ROOT, async_.SOURCE, id="p", name="P"))
     await do(nuspace.cell.add("p", "x", id="c", name="C", fabrics=[]))
     await do(nuspace.cell.add("p", "x", id="d", name="D", fabrics=[]))
     r = await made(nuspace.atomic(nuspace.run.add("p", by="nav", into=MADE)))
@@ -297,7 +297,7 @@ async def test_planes_draws_specs_and_the_top_planes(store):
     r = await store.made(_add(runs.PLANE, name="R", into=MADE))
     await store.run(_add(runs.PLANE, name="R2"))
     await store.run(_add(workers.PLANE, name="W", parent=r))
-    await store.do(nuspace.plane.add(ROOT, core.INPROC_ASYNC, id="s", name="S", system=True))
+    await store.do(nuspace.plane.add(ROOT, async_.SOURCE, id="s", name="S", system=True))
     assert _columns(planes.SPEC_TABLE) == ["spec", "planes", "newest"]
     by_spec = _rows(await _frames(store, planes.draw_by_spec()))
     newest = {row["spec"]: row.pop("newest")["title"] for row in by_spec}
@@ -329,17 +329,17 @@ async def test_a_removed_plane_leaves_its_spec_row(store):
 
 
 async def test_a_count_reads_every_direct_child_past_a_page(store):
-    await store.do(nuspace.plane.add(ROOT, core.INPROC_ASYNC, id="big", name="Big"))
+    await store.do(nuspace.plane.add(ROOT, async_.SOURCE, id="big", name="Big"))
     for i in range(planes.PAGE + 1):
-        await store.do(nuspace.plane.add("big", core.INPROC_ASYNC, id=f"k{i:03d}"))
+        await store.do(nuspace.plane.add("big", async_.SOURCE, id=f"k{i:03d}"))
     await store.do(nuspace.cell.add("big", "x", id="c1", fabrics=[]))
     top = _made_here(_rows(await _frames(store, planes.draw_listing())))
     assert top == [_top("Big", "", "", "1", f"{planes.PAGE + 1}", "big")]
 
 
 async def test_planes_redraws_a_shown_row_alone_and_ignores_planes_not_shown(store):
-    await store.do(nuspace.plane.add(ROOT, core.INPROC_ASYNC, id="a", name="A"))
-    await store.do(nuspace.plane.add("a", core.INPROC_ASYNC, id="deep", name="Deep"))
+    await store.do(nuspace.plane.add(ROOT, async_.SOURCE, id="a", name="A"))
+    await store.do(nuspace.plane.add("a", async_.SOURCE, id="deep", name="Deep"))
     session = _Recording()
     task = asyncio.create_task(nu.arun(planes.listing("x"), store.ctx.bind(Session, session)))
     try:
@@ -399,7 +399,7 @@ async def test_the_jobs_plane_registers_after_the_empty_plane_and_quickstart():
 async def test_creating_a_job_makes_a_headless_plane_with_a_main_cell(store):
     job = await _job(store)
     row = await store.read(Space.nodes[job].extract())
-    assert (row["kind"], row["spec"], row["prog"]) == ("plane", "nuverse.job", core.MP)
+    assert (row["kind"], row["spec"], row["prog"]) == ("plane", "nuverse.job", multiproc.SOURCE)
     assert await store.read(Space.entries["jp"].children[job].name) == "Nightly"
     assert await store.read(Web.views.contains(job)) is False
     main = await store.read(_main(job))
@@ -428,7 +428,7 @@ async def test_the_jobs_table_lists_jobs_only_and_selects_on_click(store):
     job = await _job(store, system=True)
     other = await _job(store, "Hourly")
     # A page nested under the Jobs plane is no job.
-    await store.do(nuspace.plane.add("jp", core.INPROC_ASYNC, id="page"))
+    await store.do(nuspace.plane.add("jp", async_.SOURCE, id="page"))
     await store.do(init.boot(job))
     await store.do(supervisor.supervise(job, policy=supervisor.ALWAYS, delay=5.0))
     rows = _rows(await _frames(store, jobs.draw_jobs(), plane="jp", cell="jobs"))
@@ -508,21 +508,21 @@ async def test_deleting_a_job_cleans_boot_and_supervision(store):
 
 
 def test_every_plane_names_a_core_prog():
-    """Every plane ``+`` offers runs on a core prog; system service planes on ``/.init``'s, web planes on the async one."""
+    """Every plane ``+`` offers runs on a parallel prog; system planes on the async one."""
     specs = [s for s in nuverse.extension().planes if not s.name.startswith(".")]
     system = [s for s in nuverse.extension().planes if s.name.startswith(".")]
 
-    assert all(spec.prog in (core.INPROC_ASYNC, core.MP) for spec in (*specs, jobs.JOB))
+    assert all(spec.prog in (async_.SOURCE, multiproc.SOURCE) for spec in (*specs, jobs.JOB))
     assert {spec.name: spec.prog for spec in specs} == dict.fromkeys(
-        ("empty", "quickstart", "jobs", "runs", "workers", "planes"), core.INPROC_ASYNC
+        ("empty", "quickstart", "jobs", "runs", "workers", "planes"), async_.SOURCE
     )
-    assert jobs.JOB.prog == core.MP
+    assert jobs.JOB.prog == multiproc.SOURCE
     assert {spec.name: spec.prog for spec in system} == {
-        ".reactions": init.PROG,
-        ".home": core.INPROC_ASYNC,
-        ".search": core.INPROC_ASYNC,
-        ".settings": core.INPROC_ASYNC,
-        ".home-indexer": core.INPROC_ASYNC,
-        ".desk-pruner": core.INPROC_ASYNC,
-        ".supervisor": init.PROG,
+        ".reactions": async_.SOURCE,
+        ".home": async_.SOURCE,
+        ".search": async_.SOURCE,
+        ".settings": async_.SOURCE,
+        ".home-indexer": async_.SOURCE,
+        ".desk-pruner": async_.SOURCE,
+        ".supervisor": async_.SOURCE,
     }

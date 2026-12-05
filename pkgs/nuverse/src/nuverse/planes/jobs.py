@@ -31,8 +31,8 @@ from nuspace.ops.node import free_name
 from nuspace.specs import CellSpec, PlaneSpec, WebOptions
 from nuspace.system import init
 from nuverse.planes import shim
-from nuverse.system import core
-from nuverse.system.planes import supervisor
+from nuverse.progs.parallel import async_, multiproc
+from nuverse.system_planes import supervisor
 
 
 __all__ = [
@@ -105,7 +105,7 @@ JOB = PlaneSpec(
     "New job",
     description="A headless plane that runs code.",
     cells=(CellSpec("main", "Main", MAIN),),
-    prog=core.MP,
+    prog=multiproc.SOURCE,
 )
 
 
@@ -458,5 +458,5 @@ PLANE = PlaneSpec(
     ),
     group="System",
     web=WebOptions(editable=True),
-    prog=core.INPROC_ASYNC,
+    prog=async_.SOURCE,
 )

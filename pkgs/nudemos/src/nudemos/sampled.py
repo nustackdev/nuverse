@@ -17,7 +17,7 @@ time holds them to one batch per half second between them.
 from __future__ import annotations
 
 from nuspace.specs import CellSpec, PlaneSpec, WebOptions
-from nuverse.system import core
+from nuverse.progs.parallel import async_
 
 
 __all__ = ["ABOUT", "CHART", "FEED", "PLANE"]
@@ -144,5 +144,5 @@ PLANE = PlaneSpec(
         CellSpec("about", "About", ABOUT, classes=("web",)),
     ),
     group="Demos",
-    prog=core.INPROC_ASYNC,
+    prog=async_.SOURCE,
 )

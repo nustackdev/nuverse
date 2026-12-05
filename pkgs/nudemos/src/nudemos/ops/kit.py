@@ -31,8 +31,8 @@ import nustd.time
 from nuspace import Space
 from nuspace.specs import CellSpec, PlaneSpec, WebOptions
 from nuspace.utils import MintId
-from nuverse.system import core
-from nuverse.system.planes.supervisor import ALWAYS, ON_FAILURE
+from nuverse.progs.parallel import async_
+from nuverse.system_planes.supervisor import ALWAYS, ON_FAILURE
 
 from .. import headless
 from . import model
@@ -554,7 +554,7 @@ def _page(
         kind.title(),
         cells=tuple(CellSpec(n, n.title(), source, classes=("web",)) for n, source in cells),
         web=WebOptions(editable=True, width="board" if wide else "doc"),
-        prog=core.INPROC_ASYNC,
+        prog=async_.SOURCE,
     )
     about = nu.Dict.of(**{kind: subject})
     marked = nuspace.cell.set_icon(pid_, icon) >> nuspace.cell.set_meta(pid_, about)

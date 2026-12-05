@@ -30,9 +30,9 @@ from nuspace.space.local.layout import STORES as PLACES
 from nuspace.system import init, plane_named
 from nuspace.utils.tree import parent_of
 from nuspace.web import CONN_STORE, WEB_STORE
-from nuverse.system.core import INPROC_ASYNC as ASYNC
-from nuverse.system.planes import reactions
-from nuverse.system.planes.indexer import plane as indexer
+from nuverse.progs.parallel.async_ import SOURCE as ASYNC
+from nuverse.system_planes import reactions
+from nuverse.system_planes.indexer import plane as indexer
 
 
 STORES = ("memory", "sqlite")

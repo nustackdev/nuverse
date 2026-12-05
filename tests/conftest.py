@@ -117,7 +117,7 @@ def _system() -> nu.Nu:
     """``/.init`` seeded, then the supervisor's install tree: what a space's init makes of them."""
     from nuspace.specs import install
     from nuspace.system import ensure
-    from nuverse.system.planes import supervisor
+    from nuverse.system_planes import supervisor
 
     return ensure() >> install(supervisor.PLANE)
 

@@ -22,7 +22,7 @@ from nuspace.web.utils import CellRoot
 from nustd.ui.core import Frame, WsSession
 from nustd.ui.core.protocol import OP_NOTIFY
 from nustd.ui.core.session import Session
-from nuverse.system import core
+from nuverse.progs.parallel import async_
 
 
 if TYPE_CHECKING:
@@ -191,7 +191,7 @@ def test_the_opening_films_connect():
     ids=lambda s: s.split("class ", 1)[-1][:12],
 )
 async def test_every_page_cell_loads_and_draws(store, source):
-    await store.do(nuspace.plane.add("root", core.INPROC_ASYNC, id="p"))
+    await store.do(nuspace.plane.add("root", async_.SOURCE, id="p"))
     await store.do(nuspace.cell.add("p", source, id="c"))
     assert await store.read(Space.nodes["c"].fabrics) == ["ui"]
     load = Space.nodes["c"].prog.load(scope={"plane": "p", "cell": "c"})
@@ -248,7 +248,7 @@ async def test_a_page_of_a_removed_cinematheque_raises_never_reads_another(seede
     store = seeded
     dune = (await _pages(store, "m"))["film"]["dune"]
     # A plane the cinematheque never made recorded no base.
-    await store.do(nuspace.plane.add("root", core.INPROC_ASYNC, id="stray"))
+    await store.do(nuspace.plane.add("root", async_.SOURCE, id="stray"))
     with pytest.raises(nuspace.errors.Missing):
         await store.read(kit.base_of("stray"))
     await store.do(nuspace.cell.remove("m"))

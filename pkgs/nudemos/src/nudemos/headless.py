@@ -1,6 +1,6 @@
 """Headless jobs as the demos make and steer them: a plane the web never shows, its cells, the supervisor.
 
-A demo's background work is a job: a plane on a core prog and no web row,
+A demo's background work is a job: a plane on a nuverse prog and no web row,
 its cells a few lines of Nu each, kept up or scheduled by the supervisor.
 Cells make and steer them, so every helper here brackets itself: run it on
 its own, in a flow, or under ``nuspace.bracketed`` (a bracket already in a
@@ -24,8 +24,8 @@ import nuspace
 from nuspace import Space
 from nuspace.ops import node
 from nuspace.utils import MintId
-from nuverse.system import core
-from nuverse.system.planes import supervisor
+from nuverse.progs.parallel import multiproc
+from nuverse.system_planes import supervisor
 
 
 if TYPE_CHECKING:
@@ -48,7 +48,7 @@ def make(
     name: nu.StrArg,
     spec: str,
     cells: Sequence[tuple[str, nu.StrArg]],
-    prog: str = core.MP,
+    prog: str = multiproc.SOURCE,
     meta: dict[str, Any] | nu.Nu | None = None,
 ) -> nu.Nu:
     """A headless plane under ``parent`` with its cells, each named: one commit on Space.
@@ -67,8 +67,8 @@ def make(
         name: Its name in ``parent``, when free.
         spec: What it records as ``spec``, what the demo calls this kind of job.
         cells: ``(name, source)`` per cell, in order. Names are unique per job.
-        prog: Its program over its cells: ``core.mp`` for a job in its own
-            process (:mod:`nuverse.system.core`).
+        prog: Its program over its cells: ``parallel.multiproc`` for a job in its own
+            process (:mod:`nuverse.progs`).
         meta: Its free dict.
 
     Raises:

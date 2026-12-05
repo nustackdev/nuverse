@@ -195,9 +195,9 @@ async def test_every_cell_loads(store, name) -> None:
     import nu
     import nuspace
     from nuspace import Space
-    from nuverse.system import core
+    from nuverse.progs.parallel import async_
 
-    await store.do(nuspace.plane.add("root", core.INPROC_ASYNC, id="p", name="p"))
+    await store.do(nuspace.plane.add("root", async_.SOURCE, id="p", name="p"))
     await store.do(nuspace.cell.add("p", SOURCES[name], id="c"))
     load = Space.nodes["c"].prog.load(scope={"plane": "p", "cell": "c"})
     nu.validate(nu.compile(await store.run(nuspace.atomic(load))))
@@ -210,8 +210,8 @@ async def test_the_first_open_makes_every_page_once_and_the_checker(store) -> No
     from nuspace import Space
     from nuspace.shapes import PLANE as A_PLANE
     from nuspace.utils.tree import parent_of
-    from nuverse.system.planes import supervisor
-    from nuverse.system.planes.supervisor import ON_FAILURE
+    from nuverse.system_planes import supervisor
+    from nuverse.system_planes.supervisor import ON_FAILURE
 
     await store.run(nuspace.plane.add("root", spec=PLANE, id="k"))
     await store.run(kit.seed(nu.Str("k")))

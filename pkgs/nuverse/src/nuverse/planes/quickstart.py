@@ -29,7 +29,7 @@ from nuspace._telemetry.usage import track
 from nuspace.ops.interactions import Fabrics
 from nuspace.shapes import Space
 from nuspace.specs import CellSpec, PlaneSpec, WebOptions
-from nuverse.system import core
+from nuverse.progs.parallel import async_
 
 
 __all__ = [
@@ -362,7 +362,7 @@ PLANE = PlaneSpec(
     ),
     group="Quickstart",
     web=WebOptions(editable=True),
-    prog=core.INPROC_ASYNC,
+    prog=async_.SOURCE,
 )
 
 

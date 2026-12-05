@@ -30,7 +30,7 @@ checks at once:
 from __future__ import annotations
 
 from nuspace.specs import CellSpec, PlaneSpec, WebOptions
-from nuverse.system import core
+from nuverse.progs.parallel import async_
 
 from . import cells
 
@@ -59,7 +59,7 @@ def _page(
         web=_WIDE,
         cells=_specs(page_cells),
         planes=children,
-        prog=core.INPROC_ASYNC,
+        prog=async_.SOURCE,
     )
 
 
@@ -90,5 +90,5 @@ PLANE = PlaneSpec(
         _page("principles", "Principles", "book-open", cells.PRINCIPLES),
     ),
     group="Demos",
-    prog=core.INPROC_ASYNC,
+    prog=async_.SOURCE,
 )

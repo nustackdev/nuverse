@@ -1,4 +1,4 @@
-"""The empty plane: no cells, no child planes, on ``core.inproc-async``.
+"""The empty plane: no cells, no child planes, on ``parallel.async``.
 
 What a bare new plane is made from: the ``plane`` cell and quickstart's
 "Make a page" make one. With nothing under it, it works as a folder too:
@@ -11,7 +11,7 @@ entry of the ``+`` list, and what the planes made from it record as spec.
 from __future__ import annotations
 
 from nuspace.specs import PlaneSpec, WebOptions
-from nuverse.system import core
+from nuverse.progs.parallel import async_
 
 
 __all__ = ["PLANE"]
@@ -22,5 +22,5 @@ PLANE = PlaneSpec(
     "Empty",
     description="An empty plane. Add cells with /, or nest planes under it.",
     web=WebOptions(editable=True),
-    prog=core.INPROC_ASYNC,
+    prog=async_.SOURCE,
 )

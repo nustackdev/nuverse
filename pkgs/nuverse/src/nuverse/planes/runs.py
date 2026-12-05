@@ -19,7 +19,7 @@ import nuspace.web as web
 import nustd.ui
 from nuspace.specs import CellSpec, PlaneSpec, WebOptions
 from nuverse.planes import shim
-from nuverse.system import core
+from nuverse.progs.parallel import async_
 
 
 __all__ = [
@@ -311,5 +311,5 @@ PLANE = PlaneSpec(
     ),
     group="System",
     web=WebOptions(editable=True),
-    prog=core.INPROC_ASYNC,
+    prog=async_.SOURCE,
 )

@@ -20,7 +20,7 @@ first step. It comes with the ``mnist`` extra: ``pip install "nudemos[mnist]"``.
 from __future__ import annotations
 
 from nuspace.specs import CellSpec, PlaneSpec, WebOptions
-from nuverse.system import core
+from nuverse.progs.parallel import async_
 
 from . import compare, launch, read
 
@@ -87,5 +87,5 @@ PLANE = PlaneSpec(
     ),
     planes=(launch.PLANE, compare.PLANE, read.PLANE),
     group="Demos",
-    prog=core.INPROC_ASYNC,
+    prog=async_.SOURCE,
 )

@@ -20,9 +20,9 @@ import nu
 import nuspace
 import nuspace.specs
 import nuspace.web
-import nuverse.system.planes.supervisor
+import nuverse.system_planes.supervisor
 from nuspace.ops import node
-from nuverse.system import core
+from nuverse.progs.parallel import async_, multiproc
 
 from .. import bases
 from .job import SYNC
@@ -52,7 +52,7 @@ def _job(root: nu.StrArg) -> nu.Nu:
 
     def make(job: nu.ObjectRef) -> nu.Nu:
         plane = nuspace.plane.add(
-            root, core.MP, spec=JOB, name=node.free_name(root, "sync"), into=job
+            root, multiproc.SOURCE, spec=JOB, name=node.free_name(root, "sync"), into=job
         )
         one = nuspace.cell.add(nu.Str(job), SYNC, name="sync", fabrics=[])
         kept = made.job.set(nu.Str(job)) >> bases.belongs(nu.Str(job), root)
@@ -68,11 +68,11 @@ def start(root: nu.StrArg) -> nu.Nu:
     Supervised on failure: a crash brings it back, a stop asked for leaves it down.
     """
     clear = nuspace.atomic(control_at(root).stop.set(False))
-    policy = nuverse.system.planes.supervisor.ON_FAILURE
+    policy = nuverse.system_planes.supervisor.ON_FAILURE
 
     def supervised(job: nu.ObjectRef) -> nu.Nu:
         return nuspace.atomic(
-            nuverse.system.planes.supervisor.supervise(nu.Str(job), policy=policy, exists_ok=True)
+            nuverse.system_planes.supervisor.supervise(nu.Str(job), policy=policy, exists_ok=True)
         )
 
     return _job(root) >> clear >> nu.let(supervised, job=nuspace.atomic(made_at(root).job))
@@ -106,7 +106,7 @@ def make_token(root: nu.StrArg, mint: nu.StrArg, name: nu.StrArg | None = None) 
         icon="coins",
         cells=CELLS,
         web=nuspace.specs.WebOptions(editable=True, width="board"),
-        prog=core.INPROC_ASYNC,
+        prog=async_.SOURCE,
     )
     held = made_at(root).token_planes[mint]
 

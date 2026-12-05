@@ -26,9 +26,9 @@ from nuspace.space import local
 from nuspace.system import plane_named
 from nuspace.utils.tree import parent_of
 from nuspace.web.desks.model import item_problem, items_of
-from nuverse.system.core import INPROC_ASYNC as ASYNC
-from nuverse.system.planes import reactions
-from nuverse.system.planes.pruner import plane as pruner
+from nuverse.progs.parallel.async_ import SOURCE as ASYNC
+from nuverse.system_planes import reactions
+from nuverse.system_planes.pruner import plane as pruner
 
 
 if TYPE_CHECKING:

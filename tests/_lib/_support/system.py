@@ -16,12 +16,12 @@ from nuspace.shapes import ROOT
 from nuspace.specs import registered_name
 from nuspace.system import plane_named
 from nuspace.web.driver import ensure_favorites
-from nuverse.system.planes import roles
-from nuverse.system.planes.home import plane as home
-from nuverse.system.planes.indexer import plane as indexer
-from nuverse.system.planes.pruner import plane as pruner
-from nuverse.system.planes.search import plane as search
-from nuverse.system.planes.settings import plane as settings
+from nuverse.system_planes import roles
+from nuverse.system_planes.home import plane as home
+from nuverse.system_planes.indexer import plane as indexer
+from nuverse.system_planes.pruner import plane as pruner
+from nuverse.system_planes.search import plane as search
+from nuverse.system_planes.settings import plane as settings
 
 
 __all__ = [
@@ -97,5 +97,5 @@ async def as_indexer(store, term: nu.Nu) -> object:
 
 
 async def catch_up(store, **kwargs: int) -> None:
-    """One indexer pass, as its cell runs it. ``kwargs``: :func:`~nuverse.system.planes.indexer.plane.catch_up`'s."""
+    """One indexer pass, as its cell runs it. ``kwargs``: :func:`~nuverse.system_planes.indexer.plane.catch_up`'s."""
     await as_indexer(store, indexer.catch_up(**kwargs))

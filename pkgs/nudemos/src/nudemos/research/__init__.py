@@ -29,7 +29,7 @@ week's digest and the notebook at once.
 from __future__ import annotations
 
 from nuspace.specs import PlaneSpec, WebOptions
-from nuverse.system import core
+from nuverse.progs.parallel import async_
 
 from .. import bases
 from . import cells
@@ -47,6 +47,6 @@ PLANE = PlaneSpec(
     cells=specs(cells.ROOT),
     group="Demos",
     web=WebOptions(editable=True, width="board"),
-    prog=core.INPROC_ASYNC,
+    prog=async_.SOURCE,
     install=bases.once("nudemos.research"),
 )

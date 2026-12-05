@@ -33,7 +33,7 @@ themselves from the base.
 from __future__ import annotations
 
 from nuspace.specs import CellSpec, PlaneSpec, WebOptions
-from nuverse.system import core
+from nuverse.progs.parallel import async_
 
 from . import cells
 
@@ -52,5 +52,5 @@ PLANE = PlaneSpec(
         for n, src in cells.ROOT
     ),
     group="Demos",
-    prog=core.INPROC_ASYNC,
+    prog=async_.SOURCE,
 )

@@ -33,8 +33,8 @@ from nuverse.contents.flag import FlagContent
 from nuverse.contents.number import NumberContent
 from nuverse.contents.row import RowContent
 from nuverse.contents.text import TextContent
-from nuverse.system import core
-from nuverse.system.planes.search import plane as search
+from nuverse.progs.parallel import async_
+from nuverse.system_planes.search import plane as search
 
 
 CONTENTS = nuverse.extension().contents
@@ -263,7 +263,7 @@ async def test_a_hit_on_an_item_never_written_draws_blank(store):
 
 
 async def _plane(store, plane: str = "p", **kwargs: object) -> None:
-    await store.do(nuspace.plane.add("root", core.INPROC_ASYNC, id=plane, **kwargs))
+    await store.do(nuspace.plane.add("root", async_.SOURCE, id=plane, **kwargs))
 
 
 @pytest.mark.parametrize(

@@ -19,9 +19,9 @@ import nuspace.web as web
 from nuspace.places import inside
 from nuspace.shapes import ROOT, Space
 from nustd.ui import Session
-from nuverse.system.planes import home
-from nuverse.system.planes.home import history, now, runs, space
-from nuverse.system.planes.indexer import plane as indexer
+from nuverse.system_planes import home
+from nuverse.system_planes.home import history, now, runs, space
+from nuverse.system_planes.indexer import plane as indexer
 
 
 STATE = indexer.index()
@@ -175,7 +175,7 @@ async def begin(store, r: str, p: str, c: str) -> str:
 def test_the_cells_are_shims_in_draw_order():
     assert [name for name, _ in home.CELLS] == ["space", "history", "now"]
     for name, prog in home.CELLS:
-        assert prog == f"from nuverse.system.planes.home.{name} import out\n"
+        assert prog == f"from nuverse.system_planes.home.{name} import out\n"
 
 
 async def test_an_older_homes_runs_cell_draws_nothing(store):

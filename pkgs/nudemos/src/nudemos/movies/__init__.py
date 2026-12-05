@@ -27,7 +27,7 @@ its facts can bring a new person's page into People.
 from __future__ import annotations
 
 from nuspace.specs import PlaneSpec, WebOptions
-from nuverse.system import core
+from nuverse.progs.parallel import async_
 
 from . import cells
 
@@ -43,5 +43,5 @@ PLANE = PlaneSpec(
     web=WebOptions(editable=True, width="board"),
     cells=cells.ROOT,
     group="Demos",
-    prog=core.INPROC_ASYNC,
+    prog=async_.SOURCE,
 )

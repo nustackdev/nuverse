@@ -31,7 +31,7 @@ from nuspace.web.shell import Shell
 from nuspace.web.utils import CellRoot
 from nustd.ui.core import Frame, WsSession
 from nustd.ui.core.session import Session
-from nuverse.system import core
+from nuverse.progs.parallel import async_
 
 
 if TYPE_CHECKING:
@@ -225,5 +225,5 @@ def test_the_planes_hang_as_the_docs_say():
     assert [c.name for c in PLANE.planes] == ["memes_overview", "memes_monitor", "memes_sync"]
     assert [c.name for c in PLANE.cells] == ["intro", "sync", "tiles", "pulse", "launches"]
     assert all({c.name: c.source for c in p.cells}["sync"] == cells.BAR for p in PLANE.planes)
-    assert PLANE.group == "Demos" and PLANE.prog == core.INPROC_ASYNC
+    assert PLANE.group == "Demos" and PLANE.prog == async_.SOURCE
     assert "\nN = 2\n" in {c.name: c.source for c in SMALL.cells}["launches"]

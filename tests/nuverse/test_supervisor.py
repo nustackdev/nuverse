@@ -25,7 +25,8 @@ from nuspace import specs, system
 from nuspace.errors import Exists, Missing, Refused, Removed
 from nuspace.shapes import EXIT_FAILED, EXIT_INTERRUPTED, EXIT_KILLED, EXIT_OK, ROOT, Space
 from nuspace.system import init
-from nuverse.system.planes import supervisor
+from nuverse.progs.parallel import async_
+from nuverse.system_planes import supervisor
 
 
 STORES = ("memory", "sqlite")
@@ -67,7 +68,7 @@ def test_the_supervisor_is_a_dot_named_autoseed_spec_of_nuverse():
     assert ext.planes[0].name == "empty"
     assert supervisor.PLANE.name == supervisor.NAME == ".supervisor"
     assert supervisor.PLANE.autoseed is True
-    assert supervisor.PLANE.prog == init.PROG
+    assert supervisor.PLANE.prog == async_.SOURCE
 
 
 async def test_its_install_tree_adds_it_once_under_root_and_boots_it(store):
@@ -75,7 +76,11 @@ async def test_its_install_tree_adds_it_once_under_root_and_boots_it(store):
     pid = await store.read(system.plane_named(supervisor.NAME))
     assert pid.startswith("p_")
     node = await store.read(Space.nodes[pid].extract())
-    assert (node["system"], node["prog"], node["spec"]) == (True, init.PROG, "nuverse..supervisor")
+    assert (node["system"], node["prog"], node["spec"]) == (
+        True,
+        async_.SOURCE,
+        "nuverse..supervisor",
+    )
     (main,) = await store.read(nuspace.plane.children(pid))
     assert await store.read(Space.nodes[main].prog) == supervisor.CELL
     assert await store.read(nu.list(init.boot_list().keys())) == [pid]

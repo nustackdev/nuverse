@@ -18,7 +18,7 @@ what-ifs, a cell per metric, a million web events queried as you type.
 from __future__ import annotations
 
 from nuspace.specs import PlaneSpec, WebOptions
-from nuverse.system import core
+from nuverse.progs.parallel import async_
 
 from .. import bases
 from . import cells, pages
@@ -43,6 +43,6 @@ PLANE = PlaneSpec(
     planes=pages.PAGES,
     group="Demos",
     web=WebOptions(editable=True, width="board"),
-    prog=core.INPROC_ASYNC,
+    prog=async_.SOURCE,
     install=bases.once(SPEC),
 )

@@ -22,7 +22,7 @@ extra brings it, ``pip install "nudemos[memes]"``.
 from __future__ import annotations
 
 from nuspace.specs import PlaneSpec, WebOptions
-from nuverse.system import core
+from nuverse.progs.parallel import async_
 
 from . import cells, monitor, overview, sync
 
@@ -39,5 +39,5 @@ PLANE = PlaneSpec(
     cells=cells.ROOT,
     planes=(overview.PLANE, monitor.PLANE, sync.PLANE),
     group="Demos",
-    prog=core.INPROC_ASYNC,
+    prog=async_.SOURCE,
 )

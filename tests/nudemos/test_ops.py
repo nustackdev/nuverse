@@ -14,7 +14,7 @@ from nudemos.ops import cells, model, shape
 from nudemos.ops.gateway import RELEASES, Gateway
 from nudemos.ops.jobs import SOURCES
 from nudemos.ops.work import Shoppers, Worker
-from nuverse.system import core
+from nuverse.progs.parallel import async_
 
 
 #: Jobs go under the supervisor: each store has ``/.init`` and the supervisor installed.
@@ -266,7 +266,7 @@ CELLS = {
 async def test_every_ops_cell_loads(store, source) -> None:
     from nuspace import Space
 
-    await store.do(nuspace.plane.add("root", core.INPROC_ASYNC, id="p"))
+    await store.do(nuspace.plane.add("root", async_.SOURCE, id="p"))
     await store.do(nuspace.cell.add("p", source, id="c"))
     assert await store.read(Space.nodes["c"].fabrics) == ["ui"]
     load = Space.nodes["c"].prog.load(scope={"plane": "p", "cell": "c"})
@@ -330,7 +330,7 @@ async def test_the_first_open_makes_the_pages_and_the_jobs_once(store, tmp_path)
     from nudemos.ops import jobs, kit, state
     from nuspace import Space
     from nuspace.web import Web
-    from nuverse.system.planes import supervisor
+    from nuverse.system_planes import supervisor
 
     await store.run(nuspace.plane.add("root", spec=ops.PLANE, id="o"))
     await store.do(Space.info.path.set(str(tmp_path)))
@@ -364,7 +364,7 @@ async def test_the_first_open_makes_the_pages_and_the_jobs_once(store, tmp_path)
 async def test_pausing_a_job_takes_it_off_its_schedule_and_resuming_puts_it_back(store, tmp_path):
     from nudemos import ops
     from nudemos.ops import kit, state
-    from nuverse.system.planes import supervisor
+    from nuverse.system_planes import supervisor
 
     await store.run(nuspace.plane.add("root", spec=ops.PLANE, id="o"))
     await store.run(kit.seed(nu.Str("o")))

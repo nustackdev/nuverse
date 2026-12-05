@@ -27,11 +27,11 @@ import nuspace
 import nuspace.specs
 import nustd.kv
 import nustd.time
-import nuverse.system.planes.supervisor
+import nuverse.system_planes.supervisor
 from nuspace import Space
 from nuspace.ops import node
 from nuspace.specs import CellSpec
-from nuverse.system import core
+from nuverse.progs.parallel import async_, multiproc
 
 from .. import bases
 from . import seed as seeding
@@ -352,7 +352,7 @@ def _page(
         kind.title(),
         cells=specs(cells),
         web=nuspace.specs.WebOptions(editable=True, width="board"),
-        prog=core.INPROC_ASYNC,
+        prog=async_.SOURCE,
     )
     meta = nu.Dict.of(subject=subject)
 
@@ -541,7 +541,7 @@ def _job(base: nu.Str, name: str, source: nu.StrArg) -> nu.Nu:
 
     def make(job: nu.ObjectRef) -> nu.Nu:
         plane = nuspace.plane.add(
-            base, core.MP, spec=f"{ROOT}_{name}", name=node.free_name(base, name), into=job
+            base, multiproc.SOURCE, spec=f"{ROOT}_{name}", name=node.free_name(base, name), into=job
         )
         one = nuspace.cell.add(nu.Str(job), source, name=name, fabrics=[])
         kept = held.set(nu.Str(job)) >> bases.belongs(nu.Str(job), base)
@@ -559,10 +559,10 @@ def _job(base: nu.Str, name: str, source: nu.StrArg) -> nu.Nu:
 
 def _supervised(base: nu.Str, name: str) -> nu.Nu:
     """The job put under the supervisor, restarted on a failure. Running again if its last run is over."""
-    policy = nuverse.system.planes.supervisor.ON_FAILURE
+    policy = nuverse.system_planes.supervisor.ON_FAILURE
     return nu.let(
         lambda job: nuspace.atomic(
-            nuverse.system.planes.supervisor.supervise(nu.Str(job), policy=policy, exists_ok=True)
+            nuverse.system_planes.supervisor.supervise(nu.Str(job), policy=policy, exists_ok=True)
         ),
         job=nuspace.atomic(job_of(base, name)),
     )

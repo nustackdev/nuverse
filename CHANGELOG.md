@@ -2,6 +2,7 @@
 
 The full commit stream, every package. Newest first.
 
+- Plane progs live under progs, named by policy and placement, with system planes beside
 - Spec cells that draw carry the web class, so pages draw in tabs again
 - History tiles redraw on their plane's rename or icon, not on its cell edits
 - Core prog tests name the prog a plane runs, not a backend

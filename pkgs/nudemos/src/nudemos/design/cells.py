@@ -116,13 +116,13 @@ def _sliders(rows: tuple[tuple[str, str, float, float, float], ...], columns: in
 
 
 WELCOME = _cell('''\
-import nuverse.system.planes.supervisor
+import nuverse.system_planes.supervisor
 import nustd.time
 from nudemos import bases
 from nudemos.design import job, studio
 from nuspace.ops import node
 from nuspace.shapes import PLANE as PLANE_KIND
-from nuverse.system import core
+from nuverse.progs.parallel import async_
 
 TEXT = """\\
 The nustack design system as one live spec: every color, size, radius, duration and the mark itself.
@@ -165,9 +165,9 @@ def tiles(rows):
 def studio_job(base, S):
     # The studio: a headless job under the Design plane, its one cell drawing nothing. Its id kept, then supervised.
     def made(job):
-        add = nuspace.plane.add(base, core.INPROC_ASYNC, spec="design_studio", name=node.free_name(base, "studio"), into=job)
+        add = nuspace.plane.add(base, async_.SOURCE, spec="design_studio", name=node.free_name(base, "studio"), into=job)
         one = nuspace.cell.add(nu.Str(job), studio.STUDIO, name="studio", fabrics=[])
-        up = nuverse.system.planes.supervisor.supervise(nu.Str(job), policy=nuverse.system.planes.supervisor.ON_FAILURE, exists_ok=True)
+        up = nuverse.system_planes.supervisor.supervise(nu.Str(job), policy=nuverse.system_planes.supervisor.ON_FAILURE, exists_ok=True)
         kept = S.studio.set(nu.Str(job)) >> bases.belongs(nu.Str(job), base) >> up
         return nuspace.atomic(add >> one) >> nuspace.atomic(kept)
 

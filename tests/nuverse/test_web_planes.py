@@ -26,11 +26,10 @@ from nuspace.shapes.content import address
 from nuspace.shapes.node import NOOP
 from nuspace.utils.tree import entry, parent_of
 from nustd.ui import Session
-from nuverse.system import core
-from nuverse.system.core import MP
-from nuverse.system.planes import home
-from nuverse.system.planes.search import plane as search
-from nuverse.system.planes.settings import plane as settings
+from nuverse.progs.parallel import async_, multiproc
+from nuverse.system_planes import home
+from nuverse.system_planes.search import plane as search
+from nuverse.system_planes.settings import plane as settings
 
 
 NOTE = "testing.Note"
@@ -246,7 +245,7 @@ async def test_search_makes_a_plane_under_searches_its_state_and_its_run(store):
     folder = await store.read(search.folder())
     assert await store.read(parent_of(pid)) == folder
     assert await store.read(entry(folder, pid).name) == "Note: tomato"
-    assert await store.read(Space.nodes[pid].prog) == MP
+    assert await store.read(Space.nodes[pid].prog) == multiproc.SOURCE
     assert await store.read(web.Web.views.contains(pid)) is False
     (cell,) = await store.read(nuspace.plane.children(pid))
     assert await store.read(Space.nodes[cell].prog) == search.source(request)
@@ -503,7 +502,7 @@ SPECS = {
 @pytest.mark.parametrize("name", list(SPECS))
 def test_each_role_plane_is_a_dot_named_autoseed_spec_on_the_async_core_prog(name):
     spec = SPECS[name]
-    assert (spec.name, spec.autoseed, spec.prog) == (name, True, core.INPROC_ASYNC)
+    assert (spec.name, spec.autoseed, spec.prog) == (name, True, async_.SOURCE)
     assert spec in nuverse.extension().planes
 
 
@@ -512,7 +511,7 @@ async def test_the_role_planes_record_their_spec_and_run_the_async_core_prog(sto
     roles = await store.read(web.Web.roles.extract())
     for role, name in (("home", ".home"), ("search", ".search"), ("settings", ".settings")):
         node = await store.read(Space.nodes[roles[role]].extract())
-        assert (node["spec"], node["prog"]) == (f"nuverse.{name}", core.INPROC_ASYNC)
+        assert (node["spec"], node["prog"]) == (f"nuverse.{name}", async_.SOURCE)
     folder = await store.read(Space.nodes[await store.read(search.folder())].extract())
     assert (folder["spec"], folder["prog"]) == ("", NOOP)
 

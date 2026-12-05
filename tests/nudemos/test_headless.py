@@ -13,8 +13,8 @@ import nuspace
 import nuspace.system
 from nudemos import headless
 from nuspace import Space, specs
-from nuverse.system import core
-from nuverse.system.planes import supervisor
+from nuverse.progs.parallel import async_, multiproc
+from nuverse.system_planes import supervisor
 
 
 async def _job(store, pid: str = "j") -> None:
@@ -33,7 +33,7 @@ async def test_a_job_is_a_plane_with_its_cells_and_no_web_row(store):
     row = await store.read(Space.nodes["j"].extract())
     assert (row["kind"], row["prog"], row["spec"], row["fabrics"]) == (
         "plane",
-        core.MP,
+        multiproc.SOURCE,
         "demo_job",
         [],
     )
@@ -61,13 +61,11 @@ def test_a_job_refuses_two_cells_under_one_name():
 async def test_a_job_takes_a_free_name_and_the_prog_it_is_given(store):
     await _job(store)
     await store.run(
-        headless.make(
-            "k", parent="root", name="job", spec="demo_job", cells=[], prog=core.INPROC_ASYNC
-        )
+        headless.make("k", parent="root", name="job", spec="demo_job", cells=[], prog=async_.SOURCE)
     )
     # "job" is taken in root: the second gets a generated name.
     assert await store.read(nuspace.cell.title("k")) != "job"
-    assert await store.read(Space.nodes["k"].prog) == core.INPROC_ASYNC
+    assert await store.read(Space.nodes["k"].prog) == async_.SOURCE
 
 
 async def test_once_makes_a_plane_only_when_no_node_has_its_id(store):

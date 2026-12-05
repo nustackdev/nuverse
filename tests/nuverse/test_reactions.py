@@ -29,7 +29,8 @@ from nuspace.errors import Missing, Refused, Removed
 from nuspace.shapes import EXIT_OK, ROOT, Space, State
 from nuspace.system import init
 from nuspace.utils.tree import parent_of, stamped
-from nuverse.system.planes import reactions
+from nuverse.progs.parallel import async_
+from nuverse.system_planes import reactions
 
 
 STORES = ("memory", "sqlite")
@@ -79,9 +80,9 @@ async def removed(store, cell: str) -> bool:
 # --- the spec and its install tree ---------------------------------------------------------------
 
 
-def test_the_spec_is_dot_named_autoseed_and_runs_inits_prog():
+def test_the_spec_is_dot_named_autoseed_and_runs_core_inproc_async():
     spec = reactions.PLANE
-    assert (spec.name, spec.autoseed, spec.prog) == (".reactions", True, init.PROG)
+    assert (spec.name, spec.autoseed, spec.prog) == (".reactions", True, async_.SOURCE)
     names = [p.name for p in nuverse.extension().planes]
     # Before the indexer and the pruner, whose install trees add a reaction each.
     assert names.index(".reactions") < names.index(".home-indexer") < names.index(".desk-pruner")
@@ -91,7 +92,11 @@ async def test_the_install_tree_adds_the_plane_once_boots_it_and_records_its_spe
     await installed(store)
     pid = await named(store, reactions.NAME)
     node = await store.read(Space.nodes[pid].extract())
-    assert (node["system"], node["prog"], node["spec"]) == (True, init.PROG, "nuverse..reactions")
+    assert (node["system"], node["prog"], node["spec"]) == (
+        True,
+        async_.SOURCE,
+        "nuverse..reactions",
+    )
     assert await store.read(Space.nodes[await park(store)].prog) == reactions.PARK_PROG
     assert await store.read(nu.list(init.boot_list().keys())) == [pid]
     assert await store.read(reactions.registry().by_plane.extract()) == {}

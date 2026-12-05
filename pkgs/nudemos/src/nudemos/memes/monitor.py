@@ -11,7 +11,7 @@
 from __future__ import annotations
 
 from nuspace.specs import CellSpec, PlaneSpec, WebOptions
-from nuverse.system import core
+from nuverse.progs.parallel import async_
 
 from .cells import BAR, cell
 
@@ -174,5 +174,5 @@ PLANE = PlaneSpec(
         CellSpec("charts", "Charts", CHARTS, classes=("web",)),
         CellSpec("errors", "Errors", ERRORS, classes=("web",)),
     ),
-    prog=core.INPROC_ASYNC,
+    prog=async_.SOURCE,
 )

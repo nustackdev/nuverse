@@ -13,7 +13,7 @@ The order is each tab's own: two tabs sort two ways.
 from __future__ import annotations
 
 from nuspace.specs import CellSpec, PlaneSpec, WebOptions
-from nuverse.system import core
+from nuverse.progs.parallel import async_
 
 from .cells import BAR, LAUNCHES, TILES, cell
 
@@ -146,5 +146,5 @@ PLANE = PlaneSpec(
         CellSpec("tape", "Tape", TAPE, classes=("web",)),
         CellSpec("launches", "Launches", LAUNCHES, classes=("web",)),
     ),
-    prog=core.INPROC_ASYNC,
+    prog=async_.SOURCE,
 )
