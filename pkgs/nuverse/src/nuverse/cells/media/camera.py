@@ -19,6 +19,7 @@ import nuspace
 import nustd.kv
 import nustd.ui
 from nuspace.specs import CellSpec
+from nuverse import installs
 
 from ...contents.file import FileContent, draw
 from .. import source
@@ -88,7 +89,7 @@ def _edit(item: File) -> nu.Nu:
 
 def out() -> nu.Nu:
     """The camera, the kept take and Config, for as long as the cell runs."""
-    shot = nuspace.here(Shot)
+    shot = nuspace.at(".").state(Shot)
 
     def apply() -> nu.Nu:
         mode = _mode(shot)
@@ -110,8 +111,8 @@ def out() -> nu.Nu:
 CELL = CellSpec(
     "camera",
     "Camera",
-    source(__name__),
     description="A photo or a video taken in place, kept as file content in the blob store.",
     group="Media",
     icon="camera",
+    install=installs.cell(source(__name__)),
 )

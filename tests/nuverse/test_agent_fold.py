@@ -41,7 +41,7 @@ async def _turn(store, plane: str, items: list[dict]) -> dict[str, dict]:
     turn = engine._begin(plane, nu.Str("q1"), nu.Str("go")) >> engine._folding(
         plane, nu.Iter(items)
     )
-    await store.run(inside(_run(turn), plane=plane))
+    await store.run(inside(_run(turn), cell=("root", plane)))
     return {e["key"]: e for e in await entries(store, plane)}
 
 
@@ -150,7 +150,7 @@ async def test_leftovers_close_only_the_open_turn(store):
             "tool:c", {"kind": "tool", "turn": "t1", "tool": {"status": "pending"}}
         )
     )
-    await store.run(inside(engine._close_leftovers(p), plane=p))
+    await store.run(inside(engine._close_leftovers(p), cell=("root", p)))
     held = {e["key"]: e for e in await entries(store, p)}
     assert held["perm:a"]["permission"]["outcome"] == "expired"
     assert held["tool:b"]["tool"]["status"] == "cancelled"

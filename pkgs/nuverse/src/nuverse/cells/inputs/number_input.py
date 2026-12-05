@@ -14,6 +14,7 @@ import nuspace
 import nustd.kv
 import nustd.ui
 from nuspace.specs import CellSpec
+from nuverse import installs
 
 from ...contents.number import Number, NumberContent
 from .. import source
@@ -51,15 +52,15 @@ def _edit(item: Number) -> nu.Nu:
 
 def out() -> nu.Nu:
     """The number input and its Config, for as long as the cell runs."""
-    show, reactions = bounded(nuspace.here(Bounds), CONTROL)
+    show, reactions = bounded(nuspace.at(".").state(Bounds), CONTROL)
     return editor(NumberContent, _edit, first=show, also=reactions)
 
 
 CELL = CellSpec(
     "number_input",
     "Number input",
-    source(__name__),
     description="A number kept as number content, with its bounds and step under Config.",
     group="Inputs",
     icon="hash",
+    install=installs.cell(source(__name__)),
 )

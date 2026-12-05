@@ -26,7 +26,9 @@ its facts can bring a new person's page into People.
 
 from __future__ import annotations
 
-from nuspace.specs import PlaneSpec, WebOptions
+from nuspace.specs import PlaneSpec
+from nuverse import installs
+from nuverse.progs import parallel
 
 from . import cells
 
@@ -37,10 +39,8 @@ __all__ = ["PLANE"]
 PLANE = PlaneSpec(
     "movies",
     "Movies",
+    group="Demos",
     icon="film",
     description="The cinematheque: films, people and timelines as a web of live pages.",
-    web=WebOptions(editable=True, width="board"),
-    cells=cells.ROOT,
-    group="Demos",
-    backend="async",
+    install=installs.plane(parallel.serve.async_.SOURCE, cells=cells.ROOT, width="board"),
 )

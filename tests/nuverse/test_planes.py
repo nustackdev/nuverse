@@ -8,24 +8,29 @@ session bound, inside ``Here`` for the plane and cell it would run as.
 from __future__ import annotations
 
 import asyncio
+import re
 import zlib
 
 import pytest
+from _support import fixed
 from _support.made import MADE
 
 import nu
 import nuspace
 import nuverse
-from nuspace.kernel import BACKENDS
-from nuspace.places import Here, inside
+from nuspace.kernel import init
+from nuspace.kernel.init import ensure, plane_named
+from nuspace.places import here_id, inside
 from nuspace.shapes import ROOT, Space, State
-from nuspace.specs import SpecCells, add_plane
-from nuspace.system import ensure, init, supervisor
 from nuspace.web import Web, url
 from nuspace.web.shell import Shell
 from nuspace.web.utils import CellRoot
 from nustd.ui import Session
 from nuverse.planes import jobs, planes, runs, workers
+from nuverse.progs import parallel
+from nuverse.system_planes import home, supervisor
+from nuverse.system_planes.search import plane as search
+from nuverse.system_planes.settings import plane as settings
 
 
 LIVE = [jobs, runs, workers, planes]
@@ -59,38 +64,46 @@ class _Answering(_Recording):
 
 
 async def _cells_of(store, plane: str) -> list[tuple[str, str]]:
-    """A plane's cells in order, as ``(name, prog)``."""
-    ids = await store.read(nu.list(Space.planes[plane].cells.keys()))
+    """A plane's live cells in order, as ``(name, prog)``."""
+    ids = await store.read(nuspace.plane.children(plane))
+    cells = [c for c in ids if await store.read(Space.nodes[c].kind) == "cell"]
     return [
-        (await store.read(Space.cells[c].name), await store.read(Space.cells[c].prog)) for c in ids
+        (await store.read(nuspace.cell.title(c)), await store.read(Space.nodes[c].prog))
+        for c in cells
     ]
+
+
+def _add(spec, **kw) -> nu.Nu:
+    """A plane made from ``spec``, under root unless ``parent=`` says otherwise."""
+    return spec.install(spec, parent=kw.pop("parent", ROOT), **kw)
 
 
 @pytest.mark.parametrize("module", LIVE, ids=lambda m: m.PLANE.name)
 async def test_each_plane_is_made_on_the_web_with_its_cells(store, module):
     spec = module.PLANE
-    p = await store.made(add_plane(spec, name="Live", into=MADE))
-    row = await store.read(Space.planes[p].extract())
-    assert (row["name"], row["spec"], row["backend"], row["system"]) == (
-        "Live",
+    p = await store.made(_add(spec, name="Live", id_into=MADE))
+    row = await store.read(Space.nodes[p].extract())
+    assert (row["kind"], row["spec"], row["prog"], row["system"]) == (
+        "plane",
         f"nuverse.{spec.name}",
-        "async",
+        parallel.serve.async_.SOURCE,
         False,
     )
-    assert (row["icon"], row["parent"], row["meta"]) == (f"lucide:{spec.icon}", ROOT, {})
+    assert (row["icon"], row["meta"]) == (f"lucide:{spec.icon}", {})
+    assert await store.read(Space.entries[ROOT].children[p].name) == "Live"
     assert await _cells_of(store, p) == CELLS[spec.name]
-    assert await store.read(Web.planes[p].extract()) == {
+    assert await store.read(Web.views[p].extract()) == {
         "editable": True,
-        "width": "page",
+        "width": "doc",
     }
-    # Each cell's id under its name, in the plane's state.
-    ids = await store.read(nuspace.at.plane(id=p).state(SpecCells).ids.extract())
+    # Each cell found by its name in the plane.
+    ids = await store.read(Space.indexes.by_name[p].ids.extract())
     assert sorted(ids) == sorted(name for name, _ in CELLS[spec.name])
 
 
-async def test_a_plane_made_with_no_name_takes_the_label(store):
-    p = await store.made(add_plane(runs.PLANE, into=MADE))
-    assert await store.read(nuspace.plane.title(p)) == "Runs"
+async def test_a_plane_made_with_no_name_takes_a_generated_one(store):
+    p = await store.made(_add(runs.PLANE, id_into=MADE))
+    assert len((await store.read(nuspace.cell.title(p))).split("-")) == 3
     assert len(await _cells_of(store, p)) == 3
 
 
@@ -100,19 +113,19 @@ async def test_a_plane_made_with_no_name_takes_the_label(store):
     ids=lambda s: f"{zlib.crc32(s.encode()):08x}",
 )
 async def test_each_cell_loads_through_the_kernel_rewrites(store, source):
-    await store.do(nuspace.plane.add("p", backend="async"))
-    await store.do(nuspace.cell.add("p", source, id="c", fabrics=["ui"]))
-    rewrite = CellRoot(Shell.viewer, Here.cell)
-    load = Space.cells["c"].prog.load(scope={"plane": "p", "cell": "c"}, rewrite=rewrite)
+    await store.do(fixed.plane(ROOT, parallel.serve.async_.SOURCE, id="p"))
+    await store.do(fixed.cell("p", source, id="c", fabrics=["ui"]))
+    rewrite = CellRoot(Shell.viewer, "pane", here_id())
+    load = Space.nodes["c"].prog.load(scope={"plane": "p", "cell": "c"}, rewrite=rewrite)
     term = await store.read(load)
     assert isinstance(term, nu.Nu)
-    nu.validate(nu.compile(inside(term, plane="p", cell="c")))
+    nu.validate(nu.compile(inside(term, cell=(ROOT, "p", "c"))))
 
 
 async def _frames(store, term: nu.Nu, *, plane: str = "x", cell: str = "x") -> list:
     """The frames one run of ``term`` sends, inside ``Here`` for ``plane`` and ``cell``."""
     session = _Recording()
-    await nu.arun(inside(term, plane=plane, cell=cell), store.ctx.bind(Session, session))
+    await nu.arun(inside(term, cell=(ROOT, plane, cell)), store.ctx.bind(Session, session))
     return session.frames
 
 
@@ -128,7 +141,7 @@ def _rows(frames: list) -> list:
 
 
 #: The titles of the system planes every space is opened with.
-_OPENED_WITH = {title for _, title, *_ in nuspace.system.planes.PLANES}
+_OPENED_WITH = {home.NAME, search.NAME, settings.NAME}
 
 
 def _made_here(rows: list) -> list:
@@ -144,9 +157,13 @@ def _started(rows: list) -> list:
     return rows
 
 
-def _page(pid: str, title: str, icon: str = "file-text") -> dict:
-    """A plane link cell's value, as ``web.page`` reads it (``file-text`` is the default icon)."""
-    return {"id": pid, "title": title, "icon": icon, "href": url(pid)}
+def _page(pid: str, title: str, icon: str = "") -> dict:
+    """A plane link cell's value, as ``web.page`` reads it: a bare icon is lucide, none the gricon of its id's tail."""
+    if not icon:
+        shown = "gricon:" + re.split(r"[-_]", pid)[-1]
+    else:
+        shown = icon if ":" in icon else f"lucide:{icon}"
+    return {"id": pid, "title": title, "icon": shown, "href": url(pid)}
 
 
 def _columns(table: nu.Nu) -> list[str]:
@@ -158,30 +175,27 @@ def _columns(table: nu.Nu) -> list[str]:
 
 
 async def _seed(store) -> dict:
-    """One live plane run with two live cell runs, one placed on its worker, and an ended run.
+    """One live run on a carrier with two live execs, one live run still pending, and an ended run.
 
-    Made the way the kernel makes them, through the ops. The ids, by name.
+    Made the way the kernel and the prog make them, through the ops. The ids, by name.
     """
     do, made = store.do, store.made
-    await do(nuspace.plane.add("p", name="P", backend="async"))
-    await do(nuspace.cell.add("p", "x", id="c", name="C", fabrics=[]))
-    r = await made(nuspace.atomic(nuspace.plane_run.add("p", by="nav", into=MADE)))
-    await do(nuspace.plane_run.start(r))
-    w = await made(nuspace.atomic(nuspace.worker.add(r, "async", into=MADE)))
-    await do(nuspace.worker.start(w, handle={"pid": 7}))
-    x1 = await made(nuspace.atomic(nuspace.cell_run.add(r, "c", by="nav", into=MADE)))
-    await do(nuspace.cell_run.start(x1, worker=w))
-    await do(nuspace.cell.set_prog("c", "y", fabrics=[]))
-    x2 = await made(nuspace.atomic(nuspace.cell_run.add(r, "c", by="reload", into=MADE)))
-    gone = await made(nuspace.atomic(nuspace.plane_run.add("p", into=MADE)))
-    w2 = await made(nuspace.atomic(nuspace.worker.add(gone, "mp", into=MADE)))
-    await do(nuspace.worker.end(w2, "failed"))
-    await do(nuspace.plane_run.end(gone, "failed"))
-    return {"run": r, "worker": w, "x1": x1, "x2": x2}
+    await do(fixed.plane(ROOT, parallel.serve.async_.SOURCE, id="p", name="P"))
+    await do(fixed.cell("p", "x", id="c", name="C", fabrics=[]))
+    await do(fixed.cell("p", "x", id="d", name="D", fabrics=[]))
+    r = await made(nuspace.atomic(nuspace.run.add("p", by="nav", into=MADE)))
+    await do(nuspace.run.start(r, carrier={"kind": "mp", "pid": 7}))
+    for cell in ("c", "d"):
+        begun = nuspace.execs.begin(r, cell, [ROOT, "p", cell], version=1, ran="", into=MADE)
+        await made(nuspace.atomic(begun))
+    gone = await made(nuspace.atomic(nuspace.run.add("p", into=MADE)))
+    await do(nuspace.run.end(gone, "failed"))
+    pending = await made(nuspace.atomic(nuspace.run.add("p", by="test", into=MADE)))
+    return {"run": r, "pending": pending}
 
 
 def test_system_cells_are_shims():
-    assert workers.PLANE.cells == (
+    assert tuple((c.name, c.source) for c in workers.PLANE.install.cells) == (
         (
             "counts",
             "from nuverse.planes import workers\n\n\ndef out(plane):\n    return workers.counts(plane)\n",
@@ -192,7 +206,7 @@ def test_system_cells_are_shims():
         ),
     )
     for module in LIVE:
-        for _, prog in module.PLANE.cells:
+        for prog in (c.source for c in module.PLANE.install.cells):
             name, fn = prog.split("return ")[1].split("(")[0].split(".")
             assert name == module.PLANE.name
             assert callable(getattr(module, fn))
@@ -200,31 +214,19 @@ def test_system_cells_are_shims():
 
 async def test_runs_draws_counts_and_tables(store):
     seeded = await _seed(store)
+    r = seeded["run"]
     assert _tiles(await _frames(store, runs.draw_counts())) == {
-        "runs": "1",
+        "runs": "2",
         "cells": "2",
-        "workers": "1",
+        "carriers": "1",
     }
-    assert _columns(runs.RUNS_TABLE) == [
-        "plane",
-        "backend",
-        "by",
-        "cells",
-        "workers",
-        "started",
-        "run",
-    ]
-    live = _started(_rows(await _frames(store, runs.draw_live())))
+    assert _columns(runs.RUNS_TABLE) == ["plane", "pool", "by", "cells", "started", "run"]
+    live = _rows(await _frames(store, runs.draw_live()))
+    assert [row.pop("started") == "" for row in live] == [False, True]
     plane = _page("p", "P")
     assert live == [
-        {
-            "plane": plane,
-            "backend": "async",
-            "by": "nav",
-            "cells": 2,
-            "workers": 1,
-            "run": seeded["run"],
-        }
+        {"plane": plane, "pool": "mp", "by": "nav", "cells": 2, "run": r},
+        {"plane": plane, "pool": "", "by": "test", "cells": 0, "run": seeded["pending"]},
     ]
     assert _columns(runs.CELLS_TABLE) == [
         "plane",
@@ -233,32 +235,22 @@ async def test_runs_draws_counts_and_tables(store):
         "by",
         "version",
         "started",
-        "worker",
+        "run",
         "id",
     ]
-    rows = _rows(await _frames(store, runs.draw_cells()))
-    assert [r.pop("started") == "" for r in rows] == [False, True]
+    rows = _started(_rows(await _frames(store, runs.draw_cells())))
     running = {"label": "running", "tone": "ok"}
-    starting = {"label": "starting", "tone": "neutral"}
     assert rows == [
         {
             "plane": plane,
-            "cell": "C",
+            "cell": name,
             "state": running,
             "by": "nav",
             "version": 1,
-            "worker": seeded["worker"],
-            "id": seeded["x1"],
-        },
-        {
-            "plane": plane,
-            "cell": "C",
-            "state": starting,
-            "by": "reload",
-            "version": 2,
-            "worker": "",
-            "id": seeded["x2"],
-        },
+            "run": r,
+            "id": f"{r}/{cell}",
+        }
+        for cell, name in (("c", "C"), ("d", "D"))
     ]
 
 
@@ -269,34 +261,24 @@ async def test_runs_counts_redraw_on_a_change_and_never_while_idle(store):
         # Drawn once, on binding: no re-checks, so idle after that.
         await asyncio.sleep(0.5)
         idle = len(session.frames)
-        assert _tiles(session.frames) == {"runs": "0", "cells": "0", "workers": "0"}
+        assert _tiles(session.frames) == {"runs": "0", "cells": "0", "carriers": "0"}
         await asyncio.sleep(0.5)
         assert len(session.frames) == idle
         await _seed(store)
         await asyncio.sleep(0.3)
-        assert _tiles(session.frames[idle:]) == {"runs": "1", "cells": "2", "workers": "1"}
+        assert _tiles(session.frames[idle:]) == {"runs": "2", "cells": "2", "carriers": "1"}
     finally:
         task.cancel()
         await asyncio.gather(task, return_exceptions=True)
 
 
-async def test_workers_draws_counts_and_a_table(store):
+async def test_workers_draws_counts_and_a_table_of_carriers(store):
     seeded = await _seed(store)
-    assert _tiles(await _frames(store, workers.draw_counts())) == {
-        "up": "1",
-        "async": "1",
-        "mp": "0",
-    }
-    assert _columns(workers.TABLE_REF) == ["plane", "backend", "cells", "started", "run", "id"]
+    assert _tiles(await _frames(store, workers.draw_counts())) == {"up": "1", "mp": "1"}
+    assert _columns(workers.TABLE_REF) == ["plane", "pool", "cells", "pid", "started", "run"]
     rows = _started(_rows(await _frames(store, workers.draw_listing())))
     assert rows == [
-        {
-            "plane": _page("p", "P"),
-            "backend": "async",
-            "cells": 1,
-            "run": seeded["run"],
-            "id": seeded["worker"],
-        }
+        {"plane": _page("p", "P"), "pool": "mp", "cells": 2, "pid": 7, "run": seeded["run"]}
     ]
 
 
@@ -308,7 +290,7 @@ def _top(
 ) -> dict:
     """A top planes row: its name links to its page (a runs plane wears its spec icon)."""
     return {
-        "name": _page(pid, name, "activity" if spec else "file-text"),
+        "name": _page(pid, name, "activity" if spec else ""),
         "spec": spec,
         "system": system,
         "cells": cells,
@@ -318,10 +300,10 @@ def _top(
 
 
 async def test_planes_draws_specs_and_the_top_planes(store):
-    r = await store.made(add_plane(runs.PLANE, name="R", into=MADE))
-    await store.run(add_plane(runs.PLANE, name="R2"))
-    await store.run(add_plane(workers.PLANE, name="W", parent=r))
-    await store.do(nuspace.plane.add("s", name="S", system=True, backend="async"))
+    r = await store.made(_add(runs.PLANE, name="R", id_into=MADE))
+    await store.run(_add(runs.PLANE, name="R2"))
+    await store.run(_add(workers.PLANE, name="W", parent=r))
+    await store.do(fixed.plane(ROOT, parallel.serve.async_.SOURCE, id="s", name="S", system=True))
     assert _columns(planes.SPEC_TABLE) == ["spec", "planes", "newest"]
     by_spec = _rows(await _frames(store, planes.draw_by_spec()))
     newest = {row["spec"]: row.pop("newest")["title"] for row in by_spec}
@@ -341,39 +323,40 @@ async def test_planes_draws_specs_and_the_top_planes(store):
 
 
 async def test_a_removed_plane_leaves_its_spec_row(store):
-    r = await store.made(add_plane(runs.PLANE, name="R", into=MADE))
-    await store.run(add_plane(runs.PLANE, name="R2"))
-    newest = await store.read(Space.indexes.spec_planes["nuverse.runs"].ids.last())
-    await store.do(nuspace.plane.remove(newest))
+    r = await store.made(_add(runs.PLANE, name="R", id_into=MADE))
+    await store.run(_add(runs.PLANE, name="R2"))
+    newest = await store.read(Space.indexes.by_spec["nuverse.runs"].ids.last())
+    await store.do(nuspace.cell.remove(newest))
     by_spec = _rows(await _frames(store, planes.draw_by_spec()))
     assert by_spec == [{"spec": "nuverse.runs", "planes": "1", "newest": _page(r, "R", "activity")}]
-    await store.do(nuspace.plane.remove(r))
+    await store.do(nuspace.cell.remove(r))
     by_spec = _rows(await _frames(store, planes.draw_by_spec()))
     assert by_spec == [{"spec": "nuverse.runs", "planes": "0", "newest": ""}]
 
 
-async def test_a_count_past_a_page_says_so(store):
-    await store.do(nuspace.plane.add("big", name="Big"))
+async def test_a_count_reads_every_direct_child_past_a_page(store):
+    await store.do(fixed.plane(ROOT, parallel.serve.async_.SOURCE, id="big", name="Big"))
     for i in range(planes.PAGE + 1):
-        await store.do(nuspace.plane.add(f"k{i:03d}", parent="big"))
+        await store.do(fixed.plane("big", parallel.serve.async_.SOURCE, id=f"k{i:03d}"))
+    await store.do(fixed.cell("big", "x", id="c1", fabrics=[]))
     top = _made_here(_rows(await _frames(store, planes.draw_listing())))
-    assert top == [_top("Big", "", "", "0", f"{planes.PAGE}+", "big")]
+    assert top == [_top("Big", "", "", "1", f"{planes.PAGE + 1}", "big")]
 
 
 async def test_planes_redraws_a_shown_row_alone_and_ignores_planes_not_shown(store):
-    await store.do(nuspace.plane.add("a", name="A", backend="async"))
-    await store.do(nuspace.plane.add("deep", name="Deep", parent="a", backend="async"))
+    await store.do(fixed.plane(ROOT, parallel.serve.async_.SOURCE, id="a", name="A"))
+    await store.do(fixed.plane("a", parallel.serve.async_.SOURCE, id="deep", name="Deep"))
     session = _Recording()
     task = asyncio.create_task(nu.arun(planes.listing("x"), store.ctx.bind(Session, session)))
     try:
         await asyncio.sleep(0.5)
         idle = len(session.frames)
         # A cell on a plane the table does not show: no frame.
-        await store.do(nuspace.cell.add("deep", "x", id="c1", fabrics=[]))
+        await store.do(fixed.cell("deep", "x", id="c1", fabrics=[]))
         await asyncio.sleep(0.3)
         assert len(session.frames) == idle
         # A cell on a shown plane: its row alone, in place.
-        await store.do(nuspace.cell.add("a", "x", id="c2", fabrics=[]))
+        await store.do(fixed.cell("a", "x", id="c2", fabrics=[]))
         await asyncio.sleep(0.3)
         later = [f.payload for f in session.frames[idle:]]
         assert later, "no frame for the shown plane"
@@ -388,49 +371,66 @@ async def test_planes_redraws_a_shown_row_alone_and_ignores_planes_not_shown(sto
 # --- jobs --------------------------------------------------------------------------------
 
 
-JOBS = nuspace.at.plane(id="jp").state(jobs.Jobs)
+#: The Jobs plane the tests make: its name under root.
+JP = "jp"
+
+JOBS = nuspace.at("/" + JP).state(jobs.Jobs)
 SELECTED = JOBS.selected
 
 
-def _as(cell: str, term: nu.Nu, plane: str = "jp") -> nu.Nu:
+async def _jp(store) -> str:
+    """The Jobs plane's id, found by its name under root."""
+    return await store.read(plane_named(JP))
+
+
+def _as(cell: str, term: nu.Nu, plane: str) -> nu.Nu:
     """``term`` as the Jobs plane's ``cell`` would run it, inside its Here."""
-    return inside(term, plane=plane, cell=cell)
+    return inside(term, cell=(ROOT, plane, cell))
 
 
-async def _job(store, name: str = "Nightly") -> str:
-    """The system planes, the Jobs plane at ``jp``, and a job made by its ``new`` cell."""
-    if not await store.read(nuspace.plane.exists("jp")):
-        await store.run(ensure())
-        await store.run(add_plane(jobs.PLANE, "jp"))
-    await store.run(_as("new", jobs.create("jp", nu.Str(name))))
+async def _job(store, name: str = "Nightly", *, system: bool = False) -> str:
+    """The Jobs plane named ``jp``, and a job made by its ``new`` cell. ``system``: the system planes first."""
+    if await _jp(store) == "":
+        if system:
+            await store.run(ensure() >> supervisor.PLANE.install(supervisor.PLANE))
+        await store.installed(jobs.PLANE, name=JP)
+    jp = await _jp(store)
+    await store.run(_as("new", jobs.create(jp, nu.Str(name)), jp))
     return await store.read(SELECTED)
 
 
 def _main(job: str) -> nu.Nu:
-    return nuspace.at.plane(id=job).state(SpecCells).ids["main"]
+    return Space.indexes.by_name[job].ids["main"]
 
 
-async def test_the_jobs_plane_registers_after_quickstart():
+async def test_the_jobs_plane_registers_after_the_empty_plane_and_quickstart():
     specs = nuverse.extension().planes
 
-    assert [p.name for p in specs[:2]] == ["quickstart", "jobs"]
+    assert [p.name for p in specs[:3]] == ["empty", "quickstart", "jobs"]
     assert (jobs.PLANE.label, jobs.PLANE.icon) == ("Jobs", "briefcase")
     assert jobs.JOB not in specs
 
 
 async def test_creating_a_job_makes_a_headless_plane_with_a_main_cell(store):
     job = await _job(store)
-    row = await store.read(Space.planes[job].extract())
-    assert (row["name"], row["spec"], row["backend"], row["parent"]) == (
-        "Nightly",
+    row = await store.read(Space.nodes[job].extract())
+    assert (row["kind"], row["spec"], row["prog"]) == (
+        "plane",
         "nuverse.job",
-        "mp",
-        "jp",
+        parallel.once.multiproc.SOURCE,
     )
-    assert await store.read(Web.planes.contains(job)) is False
+    assert await store.read(Space.entries[await _jp(store)].children[job].name) == "Nightly"
+    assert await store.read(Web.views.contains(job)) is False
     main = await store.read(_main(job))
     assert await _cells_of(store, job) == [("main", jobs.MAIN)]
-    assert await store.read(nu.list(Space.planes[job].cells.keys())) == [main]
+    assert await store.read(nuspace.plane.children(job)) == [main]
+
+
+async def test_a_job_named_as_another_takes_a_generated_name(store):
+    job = await _job(store)
+    again = await _job(store)
+    assert again != job
+    assert await store.read(nuspace.cell.title(again)) != "Nightly"
 
 
 async def test_a_new_job_runs_its_starter(store):
@@ -439,18 +439,18 @@ async def test_a_new_job_runs_its_starter(store):
     scope: dict = {}
     exec(compile(jobs.MAIN, "main", "exec"), scope)  # noqa: S102
     out = scope["out"]
-    await store.run(inside(out, plane=job, cell=main))
-    assert await store.read(State.cells[main].extract()) == {"hello": "world"}
+    await store.run(inside(out, cell=main))
+    assert await store.read(State.nodes[main].extract()) == {"hello": "world"}
 
 
 async def test_the_jobs_table_lists_jobs_only_and_selects_on_click(store):
-    job = await _job(store)
+    job = await _job(store, system=True)
     other = await _job(store, "Hourly")
     # A page nested under the Jobs plane is no job.
-    await store.do(nuspace.plane.add("page", parent="jp", backend="async"))
+    await store.do(fixed.plane(await _jp(store), parallel.serve.async_.SOURCE, id="page"))
     await store.do(init.boot(job))
     await store.do(supervisor.supervise(job, policy=supervisor.ALWAYS, delay=5.0))
-    rows = _rows(await _frames(store, jobs.draw_jobs(), plane="jp", cell="jobs"))
+    rows = _rows(await _frames(store, jobs.draw_jobs(), plane=await _jp(store), cell="jobs"))
     stopped = {"label": "stopped", "tone": "neutral"}
     assert rows == [
         {"name": "Nightly", "boot": "boot", "restart": "always, 5s", "running": stopped, "id": job},
@@ -460,21 +460,21 @@ async def test_the_jobs_table_lists_jobs_only_and_selects_on_click(store):
     assert await store.read(nu.list(JOBS.made.keys())) == [job, other]
     # The row click handed to ``select`` as the table's reaction hands it over: by key.
     click = nu.ForEachDo(nu.Iter(nu.Literal([{"row_index": 0, "key": other}])), jobs.select)
-    await store.run(_as("jobs", click))
+    await store.run(_as("jobs", click, await _jp(store)))
     assert await store.read(SELECTED) == other
 
 
 async def test_a_running_job_shows_as_running(store):
-    job = await _job(store)
-    await store.do(nuspace.plane_run.add(job))
-    (row,) = _rows(await _frames(store, jobs.draw_jobs(), plane="jp", cell="jobs"))
+    job = await _job(store, system=True)
+    await store.do(nuspace.run.add(job))
+    (row,) = _rows(await _frames(store, jobs.draw_jobs(), plane=await _jp(store), cell="jobs"))
     assert row["running"] == {"label": "running", "tone": "ok"}
 
 
 async def _restart(store, job: str, policy: str, delay: float) -> None:
     """The ``job`` cell's restart handler, the select and delay reading as given."""
     session = _Answering({"control": policy, "delay": delay})
-    term = _as("job", jobs.apply_restart(nu.Str(job)))
+    term = _as("job", jobs.apply_restart(nu.Str(job)), await _jp(store))
     await nu.arun(term, store.ctx.bind(Session, session))
 
 
@@ -484,12 +484,12 @@ def _policy(job: str) -> nu.Nu:
 
 
 async def test_boot_and_restart_settings_round_trip(store):
-    job = await _job(store)
+    job = await _job(store, system=True)
     await store.do(init.boot(job))
     await _restart(store, job, supervisor.ALWAYS, 2.5)
     assert await store.read(_policy(job)) == [supervisor.ALWAYS, 2.5]
     session = _Recording()
-    draw = _as("job", jobs.draw_job(nu.Str(job)))
+    draw = _as("job", jobs.draw_job(nu.Str(job)), await _jp(store))
     await nu.arun(draw, store.ctx.bind(Session, session))
     shown = {frame.ref[-1]: frame.payload for frame in session.frames}
     assert (shown["boot"], shown["control"], shown["delay"]) == (True, "always", 2.5)
@@ -507,28 +507,34 @@ async def test_saving_a_jobs_code_rewrites_its_main_cell(store):
     job = await _job(store)
     main = await store.read(_main(job))
     edited = jobs.MAIN.replace('"world"', '"there"')
-    await store.run(_as("job", jobs.save(nu.Str(job), nu.Str(edited))))
-    assert await store.read(Space.cells[main].prog) == edited
-    assert await store.read(Space.cells[main].version) == 2
+    await store.run(_as("job", jobs.save(nu.Str(job), nu.Str(edited)), await _jp(store)))
+    assert await store.read(Space.nodes[main].prog) == edited
+    assert await store.read(Space.nodes[main].prog_version) == 2
 
 
 async def test_deleting_a_job_cleans_boot_and_supervision(store):
-    job = await _job(store)
+    job = await _job(store, system=True)
     await store.do(init.boot(job))
     await store.do(supervisor.supervise(job, policy=supervisor.ALWAYS, delay=1.0))
-    await store.run(_as("job", jobs.remove(nu.Str(job))))
-    assert await store.read(nuspace.plane.exists(job)) is False
-    assert await store.read(nu.list(Space.planes["jp"].children.keys())) == []
+    await store.run(_as("job", jobs.remove(nu.Str(job)), await _jp(store)))
+    assert await store.read(nuspace.cell.exists(job)) is False
+    kids = await store.read(nuspace.plane.children(await _jp(store)))
+    assert [k for k in kids if await store.read(Space.nodes[k].kind) == "plane"] == []
     assert await store.read(nu.list(JOBS.made.keys())) == []
     assert await store.read(init.boot_list().contains(job)) is False
     assert await store.read(_policy(job)) == ["", -1.0]
     assert await store.read(SELECTED) == ""
 
 
-def test_every_plane_names_a_registered_backend():
-    specs = nuverse.extension().planes
+def test_every_plane_names_a_core_prog():
+    """Every plane ``+`` offers runs on a parallel prog; system planes bring their own installs."""
+    specs = [s for s in nuverse.extension().planes if not s.name.startswith(".")]
 
-    assert all(spec.backend in BACKENDS for spec in (*specs, jobs.JOB))
-    assert {spec.name: spec.backend for spec in specs} == dict.fromkeys(
-        ("quickstart", "jobs", "runs", "workers", "planes"), "async"
+    assert all(
+        spec.install.prog in (parallel.serve.async_.SOURCE, parallel.once.multiproc.SOURCE)
+        for spec in (*specs, jobs.JOB)
     )
+    assert {spec.name: spec.install.prog for spec in specs} == dict.fromkeys(
+        ("empty", "quickstart", "jobs", "runs", "workers", "planes"), parallel.serve.async_.SOURCE
+    )
+    assert jobs.JOB.install.prog == parallel.once.multiproc.SOURCE

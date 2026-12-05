@@ -233,7 +233,13 @@ def out(plane):
 """
 
 
-ROOT = (("welcome", WELCOME), ("stats", STATS), ("add", ADD), ("films", FILMS), ("wall", WALL))
+ROOT = (
+    ("welcome", WELCOME),
+    ("stats", STATS),
+    ("add", ADD),
+    ("films", FILMS),
+    ("wall", WALL),
+)
 
 
 # --- a film page -----------------------------------------------------------------------------
@@ -463,7 +469,7 @@ def out(plane):
             >> film.director.set(nu.Str(e.director).strip()) >> film.cast.set(nu.List(e.cast)) >> film.genres.set(nu.List(e.genres))
         )
         # Saved facts can credit someone new, who gets a page under People, and the genre picks the icon.
-        icon = nuspace.plane.set_icon(plane, kit.icon_of(nu.List(e.genres)))
+        icon = nuspace.cell.set_icon(plane, kit.icon_of(nu.List(e.genres)))
         return show >> e.save.init() >> nu.ReactEvery(e.save.on_click(), save >> icon >> kit.ensure_people(base))
 
     return kit.on_page(plane, "film", build)
@@ -575,7 +581,10 @@ def out(plane):
 """
 
 
-PERSON = (("profile", PROFILE), ("circle", CIRCLE))
+PERSON = (
+    ("profile", PROFILE),
+    ("circle", CIRCLE),
+)
 
 
 # --- the ways to browse ----------------------------------------------------------------------
@@ -722,7 +731,10 @@ def out(plane):
 """
 
 
-TIMELINE = (("chart", CHART), ("decades", DECADES))
+TIMELINE = (
+    ("chart", CHART),
+    ("decades", DECADES),
+)
 
 
 FLOWS = """\
@@ -768,9 +780,12 @@ from nudemos.movies import kit
 def out(plane):
     # The whole cinematheque is this one store: browse it as it lies, and watch it change.
     lens = nustd.ui.lens.LensRef("store")
-    store = lambda base: nustd.ui.lens.browse(lens, kit.Catalog, prefix=nuspace.State.planes[nu.Str(base)])
+    store = lambda base: nustd.ui.lens.browse(lens, kit.Catalog, prefix=nuspace.State.nodes[nu.Str(base)])
     return nu.let(store, base=nuspace.atomic(kit.base_of(plane)))
 """
 
 
-ATLAS = (("flows", FLOWS), ("store", LENS))
+ATLAS = (
+    ("flows", FLOWS),
+    ("store", LENS),
+)

@@ -37,7 +37,7 @@ async def test_a_turn_folds_into_entries_and_ends_idle(store, tmp_path, monkeypa
         assert await store.read(s.session_id) == "s1"
         assert await store.read(agents.asks(e.plane).cursor) == pid
         assert await e.status("idle") == "idle"
-        assert await store.read(s.owner) == e.run
+        assert await store.read(s.owner) == e.token
     finally:
         await e.stop()
 
@@ -231,7 +231,7 @@ async def test_a_run_finding_a_live_owner_ends_at_once(store, tmp_path, monkeypa
         await first.status("idle")
         second = await start(store, str(tmp_path), plane=first.plane, owner="taken")
         await asyncio.wait_for(second.task, 5)
-        assert await store.read(agents.session(first.plane).owner) == first.run
+        assert await store.read(agents.session(first.plane).owner) == first.token
         assert await store.read(agents.session(first.plane).status) == "idle"
     finally:
         await first.stop()

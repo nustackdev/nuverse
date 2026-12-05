@@ -26,12 +26,13 @@ import nuspace
 import nustd.acp
 import nustd.time
 from nuspace.errors import Missing, Refused
-from nuspace.shapes import ROOT, Space
-from nuspace.specs import add_plane
+from nuspace.ops.node import free_name
+from nuspace.shapes import ROOT
 from nuspace.utils import MintId
 from nuspace.utils.checks import refuse
 from nuverse.planes.agent import PLANE
 
+from .owner import owner_live
 from .shapes import ASLEEP, asks_of, session_of, spec_of, trace_of
 
 
@@ -124,7 +125,8 @@ def add(
         cwd: The Session's working directory, absolute. Fixed for its life.
         system_prompt: Appended to the agent's own, ``""`` for none.
         parent: The plane it hangs under.
-        name: What to call it, ``"Agent"`` when absent.
+        name: What to call it, when free in ``parent``, else its id.
+            Absent: its id.
         into: A ref set to the new plane's id, once its state is written.
 
     Raises:
@@ -138,9 +140,9 @@ def add(
 
     def made(pid: nu.ObjectRef) -> nu.Nu:
         plane = nu.Str(pid)
-        steps = add_plane(PLANE, parent=parent, name=name, into=pid) >> _seed(
-            plane, agent, cwd, system_prompt
-        )
+        called = None if name is None else free_name(parent, name)
+        placed = PLANE.install(PLANE, parent=parent, name=called, id_into=pid)
+        steps = placed >> _seed(plane, agent, cwd, system_prompt)
         return steps if into is None else steps >> nuspace.atomic(into.set(plane))
 
     return nu.let(made, pid="")
@@ -150,11 +152,10 @@ def add(
 
 
 def _wake(plane: nu.StrArg) -> nu.Nu:
-    """A plane run, unless the engine has a live owner. One Space commit, the owner read from State."""
+    """A run of the agent plane, unless the engine has a live owner. One Space commit, the owner read from State."""
     owner = nu.Str(session_of(plane).owner.fallback(""))
-    live = Space.exec.indexes.live.plane_runs.contains(owner)
-    asleep = (owner == "").or_(nu.Not(live))
-    return nuspace.atomic(nu.IfDo(asleep, nuspace.plane_run.add(plane, by="nuverse.agents")))
+    asleep = (owner == "").or_(nu.Not(owner_live(owner)))
+    return nuspace.atomic(nu.IfDo(asleep, nuspace.run.add(plane, by="nuverse.agents")))
 
 
 def ask(plane: nu.StrArg, text: nu.StrArg, *, by: nu.StrArg = "") -> nu.Nu:

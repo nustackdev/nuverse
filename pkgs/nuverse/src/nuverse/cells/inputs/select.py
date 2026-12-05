@@ -14,6 +14,7 @@ import nuspace
 import nustd.kv
 import nustd.ui
 from nuspace.specs import CellSpec
+from nuverse import installs
 
 from ...contents.text import Text, TextContent
 from .. import source
@@ -54,7 +55,7 @@ def _edit(item: Text) -> nu.Nu:
 
 def out() -> nu.Nu:
     """The select and its Config, for as long as the cell runs."""
-    choice = nuspace.here(Choice)
+    choice = nuspace.at(".").state(Choice)
     # Seeded once: emptied by hand, the options stay empty.
     seed = nu.IfDo(choice.seeded.is_null(), choice.options.set(OPTIONS) >> choice.seeded.set(True))
 
@@ -76,8 +77,8 @@ def out() -> nu.Nu:
 CELL = CellSpec(
     "select",
     "Select",
-    source(__name__),
     description="One option of a list kept as text content, its options under Config.",
     group="Inputs",
     icon="list",
+    install=installs.cell(source(__name__)),
 )

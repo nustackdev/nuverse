@@ -14,7 +14,9 @@ from __future__ import annotations
 import nu
 import nuspace
 import nustd.ui as ui
-from nuspace.specs import PlaneSpec, WebOptions
+from nuspace.specs import PlaneSpec
+from nuverse import installs
+from nuverse.progs import parallel
 
 from . import consts, fmt
 from .cells import ABOUT, BAR, CONFIG
@@ -165,7 +167,10 @@ PLANE = PlaneSpec(
     "Config",
     icon="cog",
     description="Which nulog store this Log plane reads, and how often.",
-    web=WebOptions(editable=True, width="board"),
-    cells=(("bar", BAR), ("config", CONFIG), ("about", ABOUT)),
-    backend="async",
+    install=installs.plane(
+        parallel.serve.async_.SOURCE,
+        cells=(("bar", BAR), ("config", CONFIG), ("about", ABOUT)),
+        width="board",
+        name="Config",
+    ),
 )

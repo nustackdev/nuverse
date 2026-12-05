@@ -25,12 +25,16 @@ from typing import TYPE_CHECKING, Any
 import nu
 import nuspace
 import nuspace.specs
-import nuspace.system.supervisor
 import nustd.kv
 import nustd.time
+import nuverse.system_planes.supervisor
 from nuspace import Space
+from nuspace.ops import node
+from nuverse import installs
+from nuverse.progs import parallel
 
 from .. import bases
+from ..names import Slug
 from . import seed as seeding
 from . import text
 from .data import DOCS, FACTS, PEOPLE
@@ -156,12 +160,12 @@ def base_of(plane: nu.StrArg) -> nu.Str:
 
 def about(plane: nu.StrArg) -> nu.Str:
     """The page's subject from its meta: a doc's slug, or a view's name."""
-    return nu.str(Space.planes[plane].meta["subject"].fallback(""))
+    return nu.str(Space.nodes[plane].meta["subject"].fallback(""))
 
 
 def base_at(base: nu.StrArg) -> Base:
     """The root ``base``'s :class:`Base`: its plane's state."""
-    return nuspace.at.plane(id=base).state(Base)
+    return nuspace.at.id(base).state(Base)
 
 
 def on_base(plane: str, build: Callable[[nu.Str, Base], nu.Nu]) -> nu.Nu:
@@ -331,26 +335,28 @@ def _page(
     ``held`` is the base's slot for the page's id (eg ``b.planes.doc[slug]``).
     ``parent`` is read in a snapshot of its own first. Made in a row of
     commits: the plane with every cell and its web row
-    (``nuspace.specs.add_plane``), then its meta and icon, then its id into
+    (its spec's install), then its meta and icon, then its id into
     ``held`` with its base recorded in its own state
     (:func:`nudemos.bases.belongs`).
     """
     spec = nuspace.specs.PlaneSpec(
         f"{ROOT}_{kind}",
         kind.title(),
-        cells=tuple(cells),
-        web=nuspace.specs.WebOptions(editable=True, width="board"),
-        backend="async",
+        install=installs.plane(parallel.serve.async_.SOURCE, cells=cells, width="board"),
     )
     meta = nu.Dict.of(subject=subject)
 
     def make(made: nu.ObjectRef, under: nu.ObjectRef) -> nu.Nu:
-        pid = nu.Str(made)
+        pid, parent = nu.Str(made), nu.Str(under)
         return (
-            nuspace.specs.add_plane(spec, parent=nu.Str(under), name=name, into=made)
-            >> nuspace.atomic(
-                nuspace.plane.set_meta(pid, meta) >> nuspace.plane.set_icon(pid, icon)
+            spec.install(
+                spec,
+                parent=parent,
+                name=node.free_name(parent, Slug(name)),
+                id_into=made,
+                name_into=None,
             )
+            >> nuspace.atomic(nuspace.cell.set_meta(pid, meta) >> nuspace.cell.set_icon(pid, icon))
             >> nuspace.atomic(held.set(pid) >> bases.belongs(pid, base))
         )
 
@@ -492,7 +498,7 @@ def seed(base: nu.Str) -> nu.Nu:
         take = nu.IfDo(b.seeded.is_null(), b.seeded.set(True) >> mine.set(True))
         views = nu.Sequential(*(view_page(base, n, label, icon) for n, label, icon in VIEWS))
         # the root reads as the team's own wiki, not the category it is registered under
-        named = nuspace.atomic(nuspace.plane.rename(base, "Larkspur"))
+        named = nuspace.atomic(nuspace.cell.rename(base, "Larkspur"))
         build = (
             named
             >> views
@@ -516,7 +522,7 @@ def job_of(base: nu.StrArg, name: str) -> nu.Str:
 def live(base: nu.StrArg, name: str) -> nu.Bool:
     """Whether a job has a run now, False before it is made. Bare read."""
     job = job_of(base, name)
-    return nu.Bool(nu.If(job == "", False, nuspace.plane_run.any_live(job)))
+    return nu.Bool(nu.If(job == "", False, nuspace.run.any_live(job)))
 
 
 def _job(base: nu.Str, name: str, source: nu.StrArg) -> nu.Nu:
@@ -531,18 +537,18 @@ def _job(base: nu.Str, name: str, source: nu.StrArg) -> nu.Nu:
 
     def make(job: nu.ObjectRef) -> nu.Nu:
         plane = nuspace.plane.add(
-            parent=base,
-            name=name,
-            backend="mp",
+            base,
+            parallel.once.multiproc.SOURCE,
             spec=f"{ROOT}_{name}",
-            into=job,
+            name=node.free_name(base, name),
+            id_into=job,
         )
         one = nuspace.cell.add(nu.Str(job), source, name=name, fabrics=[])
         kept = held.set(nu.Str(job)) >> bases.belongs(nu.Str(job), base)
         return nuspace.atomic(plane >> one) >> nuspace.atomic(kept)
 
     def again(job: nu.ObjectRef) -> nu.Nu:
-        cell = Space.planes[nu.Str(job)].cells.first()
+        cell = nu.Str(nuspace.plane.children(nu.Str(job))[0])
         return nuspace.atomic(nuspace.cell.set_prog(cell, source, fabrics=[]))
 
     return nu.let(
@@ -553,10 +559,10 @@ def _job(base: nu.Str, name: str, source: nu.StrArg) -> nu.Nu:
 
 def _supervised(base: nu.Str, name: str) -> nu.Nu:
     """The job put under the supervisor, restarted on a failure. Running again if its last run is over."""
-    policy = nuspace.system.supervisor.ON_FAILURE
+    policy = nuverse.system_planes.supervisor.ON_FAILURE
     return nu.let(
         lambda job: nuspace.atomic(
-            nuspace.system.supervisor.supervise(nu.Str(job), policy=policy, exists_ok=True)
+            nuverse.system_planes.supervisor.supervise(nu.Str(job), policy=policy, exists_ok=True)
         ),
         job=nuspace.atomic(job_of(base, name)),
     )

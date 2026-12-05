@@ -32,7 +32,9 @@ themselves from the base.
 
 from __future__ import annotations
 
-from nuspace.specs import PlaneSpec, WebOptions
+from nuspace.specs import PlaneSpec
+from nuverse import installs
+from nuverse.progs import parallel
 
 from . import cells
 
@@ -43,10 +45,8 @@ __all__ = ["PLANE"]
 PLANE = PlaneSpec(
     "knowledge",
     "Knowledge",
+    group="Demos",
     icon="sprout",
     description="Larkspur's wiki, handbook and notes: every page live, every fact cited once.",
-    web=WebOptions(editable=True, width="board"),
-    cells=cells.ROOT,
-    group="Demos",
-    backend="async",
+    install=installs.plane(parallel.serve.async_.SOURCE, cells=cells.ROOT, width="board"),
 )

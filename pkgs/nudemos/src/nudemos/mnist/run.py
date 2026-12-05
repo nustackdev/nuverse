@@ -13,7 +13,9 @@ the job's state from there: the page holds nothing else.
 
 from __future__ import annotations
 
-from nuspace.specs import PlaneSpec, WebOptions
+from nuspace.specs import PlaneSpec
+from nuverse import installs
+from nuverse.progs import parallel
 
 
 __all__ = ["CURVES", "DIGITS", "DISTS", "PAGE", "STATUS", "STEER"]
@@ -23,7 +25,7 @@ _IMPORTS = """\
 import nu
 import nustd.ui
 import nuspace
-import nuspace.system.supervisor
+import nuverse.system_planes.supervisor
 from nudemos.mnist import views
 from nudemos.mnist.state import run_at, sampled
 from nudemos.mnist.views import with_job
@@ -114,7 +116,7 @@ def press(job):
     run = run_at(job)
     status = nuspace.atomic(run.status.fallback(""))
     halt = nuspace.atomic(run.stop.set(True) >> run.status.set("stopping"))
-    up = nuspace.system.supervisor.supervise(job, policy=nuspace.system.supervisor.ON_FAILURE, exists_ok=True)
+    up = nuverse.system_planes.supervisor.supervise(job, policy=nuverse.system_planes.supervisor.ON_FAILURE, exists_ok=True)
     resume = nuspace.atomic(run.stop.set(False) >> run.status.set("resuming")) >> nuspace.atomic(up)
     return nu.let(lambda s: nu.IfDo(nu.Str(s) == "stopped", resume, nu.IfDo(nu.Str(s) == "training", halt)), s=status)
 
@@ -272,13 +274,15 @@ PAGE = PlaneSpec(
     "Run",
     icon="activity",
     description="One MNIST training run: live curves, digits and distributions, steered from here.",
-    web=WebOptions(editable=True, width="board"),
-    cells=(
-        ("status", STATUS),
-        ("steer", STEER),
-        ("curves", CURVES),
-        ("digits", DIGITS),
-        ("dists", DISTS),
+    install=installs.plane(
+        parallel.serve.async_.SOURCE,
+        cells=(
+            ("status", STATUS),
+            ("steer", STEER),
+            ("curves", CURVES),
+            ("digits", DIGITS),
+            ("dists", DISTS),
+        ),
+        width="board",
     ),
-    backend="async",
 )

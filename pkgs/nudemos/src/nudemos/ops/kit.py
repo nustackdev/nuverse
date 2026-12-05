@@ -29,11 +29,14 @@ import nuspace
 import nustd.itertools
 import nustd.time
 from nuspace import Space
-from nuspace.specs import PlaneSpec, WebOptions
-from nuspace.system.supervisor import ALWAYS, ON_FAILURE
-from nuspace.utils import MintId
+from nuspace.ops import node
+from nuspace.specs import PlaneSpec
+from nuverse import installs
+from nuverse.progs import parallel
+from nuverse.system_planes.supervisor import ALWAYS, ON_FAILURE
 
 from .. import headless
+from ..names import Slug
 from . import model
 from .state import (
     INCIDENT,
@@ -43,7 +46,6 @@ from .state import (
     ROOT_ID,
     WORKER,
     folder_of,
-    incident_view,
     worker_of,
 )
 
@@ -249,7 +251,7 @@ def _job_note(root: nu.StrArg, name: nu.StrArg, fields: dict, text: nu.StrArg) -
 
 def run_now(root: nu.StrArg, name: nu.StrArg) -> nu.Nu:
     """Run job ``name`` once now, beside its schedule."""
-    return nuspace.atomic(nuspace.plane_run.add(worker_of(name), by="ops")) >> nuspace.atomic(
+    return nuspace.atomic(nuspace.run.add(worker_of(name), by="ops")) >> nuspace.atomic(
         event("job", nu.Str(name) + " run by hand", nu.Str("jobs.") + name)
     )
 
@@ -374,11 +376,8 @@ def incident(
                 nu.Str("Opened ") + iid + ": " + nu.Str(title),
                 iid + ": " + nu.Str(detail),
             )
-            # A new incident's page id, minted with it: its page is made after.
-            minted = nu.IfDo(nu.Bool(m[2]), OPS.made.incidents[iid].init(MintId("p")))
             return (
                 OPS.incidents[iid].set(m[0])
-                >> minted
                 >> held.set(m)
                 >> event("incident", nu.Str(text), nu.Str("incident.") + iid)
             )
@@ -401,16 +400,14 @@ def incident(
 
 
 def incident_made(root: nu.StrArg, iid: nu.Str, title: nu.StrArg) -> nu.Nu:
-    """An incident's page under Incidents, made once, at the id minted when it opened."""
+    """An incident's page under Incidents, made once, its id kept with the incident."""
     from .cells import INCIDENT_CELLS
 
     del root, title
-
-    def made(ids: nu.ObjectRef) -> nu.Nu:
-        pid, parent = nu.Str(nu.List(ids)[0]), nu.Str(nu.List(ids)[1])
-        return _page(pid, parent, iid, INCIDENT, "incident", iid, "lucide:flame", INCIDENT_CELLS)
-
-    return nu.let(made, ids=nuspace.atomic(nu.List.of(incident_view(iid), folder_of("incidents"))))
+    held = OPS.made.incidents[iid]
+    return _page(
+        held, folder_of("incidents"), iid, INCIDENT, "incident", iid, "lucide:flame", INCIDENT_CELLS
+    )
 
 
 @nu.host
@@ -533,9 +530,9 @@ def rule(
 
 
 def _page(
-    pid_: nu.Nu,
+    held: nu.Ref,
     parent: nu.Nu,
-    name: nu.Nu,
+    name: nu.StrArg,
     spec: str,
     kind: str,
     subject: nu.Nu,
@@ -543,22 +540,33 @@ def _page(
     cells: tuple[tuple[str, str], ...],
     wide: bool = True,
 ) -> nu.Nu:
-    """A page under ``parent`` with its cells, made once: a page already there, or removed, is left alone.
+    """A page under ``parent`` with its cells, made once: a page ``held`` names already, or removed, is left alone.
 
-    Made from a spec named ``spec``, on the web; its icon and what it is
-    about (``kind`` for its subject) written after, in one commit.
+    ``held`` is the store's slot for its id; ``parent`` a read, taken in a
+    snapshot of its own first. Made from a spec named ``spec``, on the web;
+    its icon and what it is about (``kind`` for its subject) written after,
+    in one commit, then its id into ``held``.
     """
     page = PlaneSpec(
         spec,
         kind.title(),
-        cells=tuple(cells),
-        web=WebOptions(editable=True, width="board" if wide else "page"),
-        backend="async",
+        install=installs.plane(
+            parallel.serve.async_.SOURCE, cells=cells, width="board" if wide else "doc"
+        ),
     )
     about = nu.Dict.of(**{kind: subject})
-    marked = nuspace.plane.set_icon(pid_, icon) >> nuspace.plane.set_meta(pid_, about)
-    make = nuspace.specs.add_plane(page, pid_, parent=parent, name=name) >> nuspace.atomic(marked)
-    return headless.once(pid_, make)
+
+    def placed(into: nu.Ref, under: nu.ObjectRef) -> nu.Nu:
+        pid, up = nu.Str(into), nu.Str(under)
+        named = node.free_name(up, Slug(name))
+        made = page.install(page, parent=up, name=named, id_into=into, name_into=None)
+        marked = nuspace.cell.set_icon(pid, icon) >> nuspace.cell.set_meta(pid, about)
+        return made >> nuspace.atomic(marked)
+
+    def make(into: nu.Ref) -> nu.Nu:
+        return nu.let(lambda under: placed(into, under), under=nuspace.atomic(parent))
+
+    return headless.kept(held, make)
 
 
 @nu.host
@@ -631,20 +639,11 @@ def seed(root: nu.Str) -> nu.Nu:
         streams = (OPS.logs[name].entries for name in model.JOBS)
         return nu.Sequential(*(ref.init(nu.Dict.create()) for ref in (*series, *streams)))
 
-    def minted() -> nu.Nu:
-        # Every plane's id, minted with the knobs: the planes are made after, at these ids.
-        made = OPS.made
-        return nu.Sequential(
-            *(made.folders[key].set(MintId("p")) for key, _, _, _ in FOLDERS),
-            *(made.views[name].set(MintId("p")) for name in model.JOBS),
-            *(made.workers[name].set(MintId("p")) for name in model.JOBS),
-        )
-
-    def folders(ids: nu.Dict) -> nu.Nu:
+    def folders() -> nu.Nu:
         return nu.Sequential(
             *(
                 _page(
-                    nu.Str(ids["folders"][key]),
+                    OPS.made.folders[key],
                     root,
                     label,
                     ROOT + "_" + key,
@@ -657,12 +656,12 @@ def seed(root: nu.Str) -> nu.Nu:
             )
         )
 
-    def job_pages(ids: nu.Dict) -> nu.Nu:
+    def job_pages() -> nu.Nu:
         return nu.Sequential(
             *(
                 _page(
-                    nu.Str(ids["views"][name]),
-                    nu.Str(ids["folders"]["jobs"]),
+                    OPS.made.views[name],
+                    folder_of("jobs"),
                     spec["title"],
                     JOB_PAGE,
                     "job",
@@ -674,33 +673,26 @@ def seed(root: nu.Str) -> nu.Nu:
             )
         )
 
-    def jobs(ids: nu.Dict) -> nu.Nu:
+    def jobs() -> nu.Nu:
         def one(name: str, spec: dict) -> nu.Nu:
-            jid = nu.Str(ids["workers"][name])
-            made = headless.make(
-                jid,
-                parent=root,
-                name=name,
-                backend=spec["backend"],
-                spec=WORKER,
-                cells=list(SOURCES[name]),
-                meta=nu.Dict.of(job=name),
-            )
-            return headless.once(jid, made) >> _supervise(root, name)
+            def make(into: nu.Ref) -> nu.Nu:
+                return headless.make(
+                    parent=root,
+                    name=name,
+                    prog=spec["prog"],
+                    spec=WORKER,
+                    cells=list(SOURCES[name]),
+                    meta=nu.Dict.of(job=name),
+                    id_into=into,
+                )
+
+            return headless.kept(OPS.made.workers[name], make) >> _supervise(root, name)
 
         return nu.Sequential(*(one(n, s) for n, s in model.JOBS.items()))
 
     def first(mine: nu.ObjectRef) -> nu.Nu:
-        take = nu.IfDo(
-            OPS.booted.is_null(), OPS.booted.set(True) >> mine.set(True) >> knobs() >> minted()
-        )
-
-        def build(held: nu.ObjectRef) -> nu.Nu:
-            ids = nu.Dict(held)
-            return folders(ids) >> job_pages(ids) >> jobs(ids)
-
-        made = nu.let(build, held=nuspace.atomic(OPS.made.extract()))
-        return nuspace.atomic(take) >> nu.IfDo(nu.Bool(mine), made)
+        take = nu.IfDo(OPS.booted.is_null(), OPS.booted.set(True) >> mine.set(True) >> knobs())
+        return nuspace.atomic(take) >> nu.IfDo(nu.Bool(mine), folders() >> job_pages() >> jobs())
 
     return nu.let(first, mine=False)
 
@@ -715,7 +707,7 @@ def on_ops(plane: str, build: Callable[[nu.Str], nu.Nu]) -> nu.Nu:
 
 def on_subject(plane: str, kind: str, build: Callable[[nu.Str, nu.Str], nu.Nu]) -> nu.Nu:
     """``build(root, subject)`` on a job or incident page, the subject read from the page's meta ``kind``."""
-    about = nu.str(Space.planes[plane].meta[kind].fallback(""))
+    about = nu.str(Space.nodes[plane].meta[kind].fallback(""))
     return nu.let(lambda s: on_ops(plane, lambda r: build(r, nu.Str(s))), s=nuspace.atomic(about))
 
 

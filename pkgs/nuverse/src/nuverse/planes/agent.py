@@ -16,7 +16,9 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from nuspace.specs import PlaneSpec
+from nuverse import installs
 from nuverse.planes import shim
+from nuverse.progs import parallel
 
 
 if TYPE_CHECKING:
@@ -43,6 +45,7 @@ PLANE = PlaneSpec(
     "Agent",
     icon="bot",
     description="A coding agent's conversation, run headless over ACP.",
-    cells=(("engine", ENGINE),),
-    backend="async",
+    install=installs.plane(
+        parallel.once.async_.SOURCE, cells=(installs.Cell("engine", ENGINE, ()),), web=False
+    ),
 )

@@ -28,7 +28,9 @@ import nustd.ui
 from nuspace._telemetry.usage import track
 from nuspace.ops.interactions import Fabrics
 from nuspace.shapes import Space
-from nuspace.specs import PlaneSpec, SpecCells, WebOptions
+from nuspace.specs import PlaneSpec
+from nuverse import installs
+from nuverse.progs import parallel
 
 
 __all__ = [
@@ -120,7 +122,7 @@ class Page(nu.Shape):
     level = nustd.kv.FloatRef.slot()        # the number the meter below reads
 
 
-PAGE = nuspace.at.plane.state(Page)         # this plane's state, shared by its cells
+PAGE = nuspace.at('..').state(Page)         # this plane's state, shared by its cells
 
 
 class Turn(nustd.ui.Card):
@@ -168,7 +170,7 @@ class Page(nu.Shape):
     level = nustd.kv.FloatRef.slot()        # the number from the slider above
 
 
-PAGE = nuspace.at.plane.state(Page)         # this plane's state, shared by its cells
+PAGE = nuspace.at('..').state(Page)         # this plane's state, shared by its cells
 
 
 class Reading(nustd.ui.Row):
@@ -247,8 +249,9 @@ import nustd.ui
 import nuspace
 import nuspace.web as web
 from nuspace._telemetry.usage import track
-from nuspace.specs import EMPTY_PLANE
-from nuverse.planes import quickstart
+from nuspace.ops.node import free_name
+from nuspace.shapes import ROOT
+from nuverse.planes import empty, quickstart
 
 HAS_DEMOS = importlib.util.find_spec("nudemos") is not None
 
@@ -317,19 +320,20 @@ def fill(raw):
 
 def open_made(spec):
     \"\"\"Open the newest plane made from the spec, as with_plane does: made first when there is none.\"\"\"
-    newest = nuspace.Space.indexes.spec_planes[nuspace.specs.registered_name(spec)].ids.last(default="")
+    newest = nuspace.Space.indexes.by_spec[nuspace.specs.registered_name(spec)].ids.last(default="")
 
     def go(pid):
-        gone = nuspace.plane.exists(nu.Str(pid)).not_()
+        gone = nuspace.cell.exists(nu.Str(pid)).not_()
         return (pid.set(nuspace.atomic(newest))
-                >> nu.IfDo(nuspace.atomic(gone), nuspace.specs.add_plane(spec, into=pid))
+                >> nu.IfDo(nuspace.atomic(gone), spec.install(spec, parent=ROOT, id_into=pid))
                 >> track("quickstart_demo_opened") >> View.history.push(web.href(nu.Str(pid))))
     return nu.let(go, pid="")
 
 
 def make_page(plane):
     def go(pid):
-        return (nuspace.specs.add_plane(EMPTY_PLANE, parent=plane, name="My first page", into=pid)
+        named = free_name(plane, "my-first-page")
+        return (empty.PLANE.install(empty.PLANE, parent=plane, name=named, id_into=pid)
                 >> track("quickstart_page_made") >> View.history.push(web.href(nu.Str(pid))))
     return nu.let(go, pid="")
 
@@ -346,20 +350,22 @@ def out(plane):
 
 
 PLANE = PlaneSpec(
-    "quickstart",  # nuverse.quickstart, what --with quickstart resolves to
+    "quickstart",
     "Quickstart",
+    group="Quickstart",
     icon="emoji:👋",
     description="Your first page: what a space is, one live cell to change, where to go next.",
-    cells=(
-        ("welcome", WELCOME),
-        ("dial", DIAL),
-        ("meter", METER),
-        ("agent", AGENT),
-        ("next", NEXT),
+    install=installs.plane(
+        parallel.serve.async_.SOURCE,
+        cells=(
+            ("welcome", WELCOME),
+            ("dial", DIAL),
+            ("meter", METER),
+            ("agent", AGENT),
+            ("next", NEXT),
+        ),
+        name="Quickstart",
     ),
-    group="Quickstart",
-    web=WebOptions(editable=True),
-    backend="async",
 )
 
 
@@ -419,16 +425,15 @@ def tips(limit: int) -> nu.Nu:
 def put_back(plane: nu.StrArg, button: nustd.ui.Ref) -> nu.Nu:
     """``button`` up while meter's source is not as shipped; a click puts it back.
 
-    Meter is found by the name the spec gave it, in the plane's state
-    (:class:`~nuspace.specs.SpecCells`). Never returns while meter is in the
+    Meter is found by the name the spec gave it, in the plane. Never returns while meter is in the
     space; a plane with no meter keeps the button down and returns.
     """
 
     def found(cid: nu.ObjectRef) -> nu.Nu:
         meter = nu.Str(cid)
-        source = nu.Str(Space.cells[meter].prog.fallback(""))
+        source = nu.Str(Space.nodes[meter].prog.fallback(""))
         shown = nu.Reconcile(
-            nuspace.atomic(nu.OnAny(Space.cells[meter].prog.on_change())),
+            nuspace.atomic(nu.OnAny(Space.nodes[meter].prog.on_change())),
             nu.let(
                 lambda off: nu.IfDo(nu.Bool(off), button.display(), button.hide()),
                 off=nuspace.atomic(source != METER),
@@ -445,7 +450,7 @@ def put_back(plane: nu.StrArg, button: nustd.ui.Ref) -> nu.Nu:
             there, nu.ParallelAsync(shown, nu.ReactEvery(button.on_click(), back)), button.hide()
         )
 
-    named = nuspace.at.plane(id=plane).state(SpecCells).ids["meter"]
+    named = Space.indexes.by_name[plane].ids["meter"]
     return nu.let(found, cid=nuspace.atomic(named.fallback("")))
 
 

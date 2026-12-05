@@ -9,9 +9,9 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 import nuspace
-from nuspace.places import Here
-from nuspace.shapes.content import CELL as CELL_LEVEL
+from nuspace.places import here_container, here_id
 from nuspace.specs import CellSpec
+from nuverse import installs
 
 from .. import source
 from ._content_lens import picked
@@ -27,16 +27,16 @@ __all__ = ["CELL", "out"]
 
 def out() -> nu.Nu:
     """The dropdown and the picked cell's items as columns, for as long as the cell runs."""
-    plane = Here.plane
-    moved = nuspace.Space.planes[plane].cells.on_children_change()
-    return picked(CELL_LEVEL, cell_options(plane), Here.cell, moved)
+    plane = here_container()
+    moved = nuspace.plane.on_children_change(plane)
+    return picked(cell_options(plane), here_id(), moved)
 
 
 CELL = CellSpec(
     "cell_content_lens",
     "Cell content lens",
-    source(__name__),
     description="Browses one cell's content items by kind, raw and rendered. This cell first.",
     group="Debugging",
     icon="package",
+    install=installs.cell(source(__name__)),
 )

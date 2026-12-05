@@ -21,11 +21,11 @@ import nu
 import nuspace
 import nustd.kv
 import nustd.ui
-from nuspace.places import Here
-from nuspace.shapes.content import CELL as AT_CELL
+from nuspace.places import here_id
 from nuspace.shapes.content import entries
 from nuspace.specs import CellSpec
 from nuspace.utils import MintId
+from nuverse import installs
 
 from ...contents.file import FileContent, draw, slots
 from .. import source
@@ -79,7 +79,7 @@ GRID, DROP = BODY.grid, BODY.drop
 
 def _items() -> nustd.kv.DictRef:
     """The cell's own file items, by content key."""
-    return entries(FileContent, AT_CELL, Here.cell)
+    return entries(FileContent, here_id())
 
 
 # ---- the grid -------------------------------------------------------------------------
@@ -191,8 +191,8 @@ def out() -> nu.Nu:
 CELL = CellSpec(
     "gallery",
     "Gallery",
-    source(__name__),
     description="Images, videos and sound dropped in a grid, kept as file content.",
     group="Media",
     icon="images",
+    install=installs.cell(source(__name__)),
 )

@@ -13,6 +13,7 @@ import nuspace
 import nustd.ui
 import nustd.ui.lens
 from nuspace.specs import CellSpec
+from nuverse import installs
 
 from ._options import cell_options, cell_page
 
@@ -35,7 +36,6 @@ def out(plane: nu.StrArg, cell: nu.StrArg, shape: type, at: Callable[[nu.Nu], nu
     """
     pick = nustd.ui.SelectRef("cell")
     lens = nustd.ui.lens.LensRef("lens")
-    cells = nuspace.Space.planes[plane].cells
 
     # The plane's cells in order, labelled by name, or by id when unnamed.
     options = nuspace.atomic(cell_options(plane))
@@ -51,7 +51,7 @@ def out(plane: nu.StrArg, cell: nu.StrArg, shape: type, at: Callable[[nu.Nu], nu
     lens_on_pick = nu.ReactLatest(pick.on_change(), browse, initial=True)
     # Cells added or removed on the plane: list them again.
     cells_moved = nu.ReactEvery(
-        nuspace.atomic(cells.on_children_change()), pick.set_options(options)
+        nuspace.atomic(nuspace.plane.on_children_change(plane)), pick.set_options(options)
     )
     return (
         pick.set_options(options) >> pick.set(first) >> nu.ParallelAsync(lens_on_pick, cells_moved)
@@ -62,17 +62,17 @@ _SOURCE = f'''\
 """A lens on one cell of this plane, picked from a dropdown. Point the shape and the prefix elsewhere to browse something else of it."""
 
 import nuspace
-from nuspace.places import Here
+from nuspace.places import here_container, here_id
 from {__name__} import out as lens
 
 
 # The shape: what the lens expects to find. The prefix, given the picked
 # cell's id: where in the store it lives. Here, the picked cell.
 out = lens(
-    Here.plane,
-    Here.cell,
-    nuspace.shapes.Cell,
-    lambda picked: nuspace.Space.cells[picked],
+    here_container(),
+    here_id(),
+    nuspace.shapes.Node,
+    lambda picked: nuspace.Space.nodes[picked],
 )
 '''
 
@@ -80,8 +80,8 @@ out = lens(
 CELL = CellSpec(
     "cell_lens",
     "Cell lens",
-    _SOURCE,
     description="Browses one cell of this plane, picked from a dropdown.",
     group="Debugging",
     icon="box",
+    install=installs.cell(_SOURCE),
 )

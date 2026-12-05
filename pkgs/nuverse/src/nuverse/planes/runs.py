@@ -1,9 +1,10 @@
 """The ``runs`` Plane: what the kernel is running now, live.
 
 Three cells, each drawn again when what is live changes, and only when what
-it shows did: the counts, the live plane runs, and their live cell runs.
-Everything is read off ``Space.exec.indexes.live`` and the run records it
-names, so it costs what is running, never history. Times are drawn by the
+it shows did: the counts, the live runs (what the kernel dispatched), and
+their live execs (each cell executing inside one). Everything is read off
+``Space.run_indexes.live``, the run records it names and each one's
+``Space.execs[run].live``, so it costs what is running, never history. Times are drawn by the
 browser from when each run started, so nothing redraws as the clock moves.
 
 The cells are shims (:func:`~nuverse.planes.shim`): :func:`counts`,
@@ -16,12 +17,13 @@ import nu
 import nuspace
 import nuspace.web as web
 import nustd.ui
-from nuspace.specs import PlaneSpec, WebOptions
+from nuspace.specs import PlaneSpec
+from nuverse import installs
 from nuverse.planes import shim
+from nuverse.progs import parallel
 
 
 __all__ = [
-    "BACKEND_COLUMN",
     "CELLS",
     "CELLS_TABLE",
     "COUNTS",
@@ -29,6 +31,7 @@ __all__ = [
     "LIVE_INDEX",
     "PLANE",
     "PLANE_COLUMN",
+    "POOL_COLUMN",
     "RUNS_TABLE",
     "STARTED_COLUMN",
     "Cells",
@@ -43,8 +46,12 @@ __all__ = [
     "id_column",
     "ids",
     "live",
+    "live_execs",
     "lives",
     "ms",
+    "node_of",
+    "parent_in",
+    "pool_of",
     "tile",
 ]
 
@@ -52,26 +59,35 @@ __all__ = [
 def ids(held: nu.Nu) -> nu.List:
     """The keys of a live set, ``[]`` when it is not there. A read.
 
-    A plane run's live sets are made when it is added and dropped once it
-    is over, so a read racing its end finds none.
+    A run's live sets may be gone, or never made, by the time a read
+    races its end: that reads none.
     """
     return nu.List(nu.If(held.exists(), nu.list(held.keys()), []))
 
 
 def lives() -> list[nu.Nu]:
-    """What says what is live moved: a plane run, a cell run, either starting, a worker.
+    """What says what is live moved: a run or an exec coming or going, either starting, a carrier.
 
     Fresh subscriptions on every call.
     """
-    live = nuspace.Space.exec.indexes.live
-    runs = nuspace.Space.exec
+    runs, execs = nuspace.Space.runs, nuspace.Space.execs
     return [
-        live.plane_runs.on_children_change(),
-        live.plane_run_to_cell_runs.on_descendants_change("*", "ids", "*"),
-        runs.plane_runs.on_descendants_change("*", "started_at"),
-        runs.cell_runs.on_descendants_change("*", "started_at"),
-        live.workers.on_children_change(),
+        LIVE_INDEX.on_children_change(),
+        execs.on_descendants_change("*", "live", "*"),
+        runs.on_descendants_change("*", "started_at"),
+        runs.on_descendants_change("*", "carrier"),
+        execs.on_descendants_change("*", "cells", "*", "started_at"),
     ]
+
+
+def node_of(chain: nu.Nu) -> nu.Str:
+    """The node a chain ends at: the cell a run or an exec runs."""
+    return nu.Str(nu.List(chain)[-1])
+
+
+def parent_in(chain: nu.Nu) -> nu.Str:
+    """The plane a chain passes last: the one an exec was reached through."""
+    return nu.Str(nu.List(chain)[-2])
 
 
 def ms(t: nu.Nu) -> nu.Nu:
@@ -95,7 +111,7 @@ def _column(key: str, label: str, cell: object = None, **more: object) -> dict:
 
 #: Columns the system tables share.
 PLANE_COLUMN = _column("plane", "Plane", nustd.ui.PageLinkRef.slot(variant="inline"), wrap="nowrap")
-BACKEND_COLUMN = _column("backend", "Backend", nustd.ui.BadgeRef.slot(size="sm"))
+POOL_COLUMN = _column("pool", "Pool", nustd.ui.BadgeRef.slot(size="sm"))
 STARTED_COLUMN = _column("started", "Started", nustd.ui.RelativeTimeRef, wrap="nowrap")
 
 
@@ -109,7 +125,19 @@ def count_column(key: str, label: str) -> dict:
     return _column(key, label, align="end")
 
 
-LIVE_INDEX = nuspace.Space.exec.indexes.live
+#: The runs asked for and not ended.
+LIVE_INDEX = nuspace.Space.run_indexes.live
+
+
+def pool_of(run: nu.StrArg) -> nu.Nu:
+    """The kind of pool a run's carrier is from (``mp``), ``""`` before it is hosted."""
+    carrier = nuspace.Space.runs[run].carrier
+    return nu.If(carrier.exists(), nu.Dict(carrier)["kind"], "")
+
+
+def live_execs(run: nu.StrArg) -> nu.Nu:
+    """A run's live execs, by key."""
+    return nuspace.Space.execs[run].live
 
 
 # --- counts ------------------------------------------------------------------------------
@@ -122,9 +150,14 @@ class Counts(nu.Shape):
 
 
 def _counts() -> nu.List:
-    runs = ids(LIVE_INDEX.plane_runs)
-    held = runs.iter().map(lambda r: ids(LIVE_INDEX.plane_run_to_cell_runs[nu.Str(r)].ids).len())
-    return nu.List.of(runs.len(), nu.Sum(held), ids(LIVE_INDEX.workers).len())
+    runs = ids(LIVE_INDEX)
+    held = runs.iter().map(lambda r: ids(live_execs(nu.Str(r))).len())
+    return nu.List.of(runs.len(), nu.Sum(held), nu.Count(runs.iter().filter(_hosted)))
+
+
+def _hosted(r: nu.Nu) -> nu.Bool:
+    """Whether a live run sits on a carrier: started, its pool handle written."""
+    return nu.Bool(nuspace.Space.runs[nu.Str(r)].carrier.exists())
 
 
 def draw_counts() -> nu.Nu:
@@ -135,34 +168,33 @@ def draw_counts() -> nu.Nu:
         return (
             tile(Counts.tiles, "runs", "Live runs", got[0])
             >> tile(Counts.tiles, "cells", "Live cells", got[1])
-            >> tile(Counts.tiles, "workers", "Workers up", got[2])
+            >> tile(Counts.tiles, "carriers", "Carriers up", got[2])
         )
 
     return nu.let(tiles, n=nuspace.atomic(_counts()))
 
 
 def counts(plane: nu.StrArg) -> nu.Nu:
-    """The ``counts`` cell: live runs, live cells, workers up, drawn again when one moves."""
+    """The ``counts`` cell: live runs, live cells, carriers up, drawn again when one moves."""
     return nu.Reconcile(nuspace.atomic(nu.OnAny(*lives())), draw_counts())
 
 
-# --- live plane runs ---------------------------------------------------------------------
+# --- live runs --------------------------------------------------------------------------
 
 
 class Live(nu.Shape):
     """The ``live`` cell's root: a titled Card holding the table."""
 
-    runs = nustd.ui.CardRef.slot(title="Live runs", subtitle="Plane runs going now")
+    runs = nustd.ui.CardRef.slot(title="Live runs", subtitle="Runs the kernel is hosting now")
 
 
 RUNS_TABLE = Live.runs[0].to(
     nustd.ui.DataTableRef.slot(
         columns=[
             PLANE_COLUMN,
-            BACKEND_COLUMN,
+            POOL_COLUMN,
             _column("by", "By"),
             count_column("cells", "Cells"),
-            count_column("workers", "Workers"),
             STARTED_COLUMN,
             id_column("run", "Run"),
         ],
@@ -175,37 +207,38 @@ RUNS_TABLE = Live.runs[0].to(
 def _live_rows() -> nu.List:
     def row(at: nu.ObjectRef) -> nu.Dict:
         r = nu.Str(at)
-        run = nuspace.Space.exec.plane_runs[r]
+        run = nuspace.Space.runs[r]
         return nu.Dict.of(
-            plane=web.page(nu.Str(run.plane)),
-            backend=run.backend.fallback(""),
+            plane=web.plane_link(node_of(run.cell)),
+            pool=pool_of(r),
             by=run.by.fallback(""),
-            cells=ids(LIVE_INDEX.plane_run_to_cell_runs[r].ids).len(),
-            workers=ids(LIVE_INDEX.plane_run_to_workers[r].ids).len(),
+            cells=ids(live_execs(r)).len(),
             started=ms(run.started_at),
             run=r,
         )
 
-    return ids(LIVE_INDEX.plane_runs).iter().map(row).to_list()
+    return ids(LIVE_INDEX).iter().map(row).to_list()
 
 
 def draw_live() -> nu.Nu:
-    """Read the live plane runs once and draw their table."""
+    """Read the live runs once and draw their table."""
     return nu.let(lambda held: RUNS_TABLE.set_rows(held), held=nuspace.atomic(_live_rows()))
 
 
 def live(plane: nu.StrArg) -> nu.Nu:
-    """The ``live`` cell: every live plane run, drawn again when what is live moves."""
+    """The ``live`` cell: every live run, drawn again when what is live moves."""
     return nu.Reconcile(nuspace.atomic(nu.OnAny(*lives())), draw_live())
 
 
-# --- live cell runs ----------------------------------------------------------------------
+# --- live execs --------------------------------------------------------------------------
 
 
 class Cells(nu.Shape):
     """The ``cells`` cell's root: a titled Card holding the table."""
 
-    cells = nustd.ui.CardRef.slot(title="Live cells", subtitle="The cell runs of those plane runs")
+    cells = nustd.ui.CardRef.slot(
+        title="Live cells", subtitle="The cells executing inside those runs"
+    )
 
 
 CELLS_TABLE = Cells.cells[0].to(
@@ -217,7 +250,7 @@ CELLS_TABLE = Cells.cells[0].to(
             _column("by", "By", hide_below=640),
             count_column("version", "Version"),
             STARTED_COLUMN,
-            id_column("worker", "Worker"),
+            id_column("run", "Run"),
             id_column("id", "ID"),
         ],
         row_key="id",
@@ -227,40 +260,38 @@ CELLS_TABLE = Cells.cells[0].to(
 
 
 def _cell_rows() -> nu.List:
-    def row(plane: nu.Str, at: nu.ObjectRef) -> nu.Dict:
-        c = nu.Str(at)
-        run = nuspace.Space.exec.cell_runs[c]
-        starting = nu.IsNull(run.started_at)
+    def row(r: nu.Str, at: nu.ObjectRef) -> nu.Dict:
+        key = nu.Str(at)
+        ex = nuspace.Space.execs[r].cells[key]
+        starting = nu.IsNull(ex.started_at)
         return nu.Dict.of(
-            plane=web.page(plane),
-            cell=nuspace.cell.title(run.cell),
+            plane=web.plane_link(parent_in(ex.cell)),
+            cell=nuspace.cell.title(nu.Str(ex.node)),
             state=nu.Dict.of(
                 label=nu.If(starting, "starting", "running"),
                 tone=nu.If(starting, "neutral", "ok"),
             ),
-            by=run.by.fallback(""),
-            version=run.version.fallback(0),
-            started=ms(run.started_at),
-            worker=run.worker.fallback(""),
-            id=c,
+            by=nuspace.Space.runs[r].by.fallback(""),
+            version=ex.version.fallback(0),
+            started=ms(ex.started_at),
+            run=r,
+            id=r + "/" + key,
         )
 
     def of_run(at: nu.ObjectRef) -> nu.List:
         r = nu.Str(at)
-        plane = nu.Str(nuspace.Space.exec.plane_runs[r].plane)
-        held = ids(LIVE_INDEX.plane_run_to_cell_runs[r].ids).iter()
-        return held.map(lambda c: row(plane, c)).to_list()
+        return ids(live_execs(r)).iter().map(lambda k: row(r, k)).to_list()
 
-    return nu.List(nu.Collect(nu.Flatten(ids(LIVE_INDEX.plane_runs).iter().map(of_run))))
+    return nu.List(nu.Collect(nu.Flatten(ids(LIVE_INDEX).iter().map(of_run))))
 
 
 def draw_cells() -> nu.Nu:
-    """Read the live cell runs once and draw their table."""
+    """Read the live execs once and draw their table."""
     return nu.let(lambda held: CELLS_TABLE.set_rows(held), held=nuspace.atomic(_cell_rows()))
 
 
 def cells(plane: nu.StrArg) -> nu.Nu:
-    """The ``cells`` cell: every live cell run, drawn again when what is live moves."""
+    """The ``cells`` cell: every live exec, drawn again when what is live moves."""
     return nu.Reconcile(nuspace.atomic(nu.OnAny(*lives())), draw_cells())
 
 
@@ -272,10 +303,10 @@ CELLS = shim("runs", "cells")
 PLANE = PlaneSpec(
     "runs",
     "Runs",
-    icon="activity",
-    description="Live plane runs and their cells, kept live.",
-    cells=(("counts", COUNTS), ("live", LIVE), ("cells", CELLS)),
     group="System",
-    web=WebOptions(editable=True),
-    backend="async",
+    icon="activity",
+    description="Live runs and the cells executing in them, kept live.",
+    install=installs.plane(
+        parallel.serve.async_.SOURCE, cells=(("counts", COUNTS), ("live", LIVE), ("cells", CELLS))
+    ),
 )

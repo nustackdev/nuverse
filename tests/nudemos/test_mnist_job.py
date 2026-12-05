@@ -10,6 +10,7 @@ import asyncio
 import json
 
 import pytest
+from _support import fixed
 
 import nu
 import nuspace
@@ -19,6 +20,7 @@ from nudemos.mnist.job import job_source
 from nudemos.mnist.state import Run
 from nudemos.mnist.trainer import LAYERS, Trainer, load
 from nuspace import Space
+from nuverse.progs import parallel
 
 
 SYNTHETIC = {"data": "synthetic", "device": "cpu", "batch_size": 16}
@@ -112,25 +114,25 @@ async def _job(store, hp: dict, **every: int) -> str:
     """A headless job plane with its one cell, as Launch makes it. The cell id."""
     pace = {"chunk": 4, "look": 1, "eval": 2, "save": 2, **every}
     source = job_source({**SYNTHETIC, **hp}, **pace)
-    add = nuspace.plane.add("job", backend="mp", spec="mnist_job") >> nuspace.cell.add(
-        "job", source, id="job_main", name="train", fabrics=[]
-    )
+    add = fixed.plane(
+        "root", parallel.once.multiproc.SOURCE, id="job", spec="mnist_job"
+    ) >> fixed.cell("job", source, id="job_main", name="train", fabrics=[])
     await store.do(add)
     return "job_main"
 
 
 async def _load(store, cell: str) -> nu.Nu:
-    load = Space.cells[cell].prog.load(scope={"plane": "job", "cell": cell})
+    load = Space.nodes[cell].prog.load(scope={"plane": "job", "cell": cell})
     return await store.run(nuspace.atomic(load))
 
 
 async def _start(store, cell: str) -> asyncio.Task:
-    term = nuspace.places.inside(await _load(store, cell), plane="job", cell=cell)
+    term = nuspace.places.inside(await _load(store, cell), cell=("root", "job", cell))
     return asyncio.create_task(nu.arun(term, store.ctx))
 
 
 #: The run's state, where the job keeps it: its own cell's.
-RUN = nuspace.at.cell(id="job_main").state(Run)
+RUN = nuspace.at.id("job_main").state(Run)
 
 
 async def _until(check, timeout: float = 30.0) -> None:

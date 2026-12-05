@@ -7,6 +7,7 @@ import tarfile
 from collections.abc import Iterator, Mapping
 
 import pytest
+from _support import fixed
 
 import nu
 import nuspace
@@ -14,6 +15,23 @@ from nudemos.ops import cells, model, shape
 from nudemos.ops.gateway import RELEASES, Gateway
 from nudemos.ops.jobs import SOURCES
 from nudemos.ops.work import Shoppers, Worker
+from nuverse.progs import parallel
+
+
+#: Jobs go under the supervisor: each store has ``/.init`` and the supervisor installed.
+SYSTEM = True
+
+
+def _planes(p: str) -> nu.Nu:
+    """A plane's live child planes, in order: a read."""
+    kids = nuspace.plane.children(p).iter()
+    return kids.filter(lambda n: nuspace.Space.nodes[nu.Str(n)].kind == "plane").to_list()
+
+
+def _cell_ids(p: str) -> nu.Nu:
+    """A plane's live cells, in order: a read."""
+    kids = nuspace.plane.children(p).iter()
+    return kids.filter(lambda n: nuspace.Space.nodes[nu.Str(n)].kind == "cell").to_list()
 
 
 def test_every_job_has_cells() -> None:
@@ -249,10 +267,10 @@ CELLS = {
 async def test_every_ops_cell_loads(store, source) -> None:
     from nuspace import Space
 
-    await store.do(nuspace.plane.add("p", backend="async"))
-    await store.do(nuspace.cell.add("p", source, id="c"))
-    assert await store.read(Space.cells["c"].fabrics) == ["ui"]
-    load = Space.cells["c"].prog.load(scope={"plane": "p", "cell": "c"})
+    await store.do(fixed.plane("root", parallel.serve.async_.SOURCE, id="p"))
+    await store.do(fixed.cell("p", source, id="c"))
+    assert await store.read(Space.nodes["c"].fabrics) == ["ui"]
+    load = Space.nodes["c"].prog.load(scope={"plane": "p", "cell": "c"})
     nu.validate(nu.compile(await store.run(nuspace.atomic(load))))
 
 
@@ -312,34 +330,32 @@ async def test_the_first_open_makes_the_pages_and_the_jobs_once(store, tmp_path)
     from nudemos import headless, ops
     from nudemos.ops import jobs, kit, state
     from nuspace import Space
-    from nuspace.system import supervisor
     from nuspace.web import Web
+    from nuverse.system_planes import supervisor
 
-    await store.run(nuspace.specs.add_plane(ops.PLANE, "o"))
+    o = await store.installed(ops.PLANE)
     await store.do(Space.info.path.set(str(tmp_path)))
-    assert await store.read(state.ROOT_ID) == "o"
-    await store.run(kit.seed(nu.Str("o")))
-    await store.run(kit.seed(nu.Str("o")))
-    kids = await store.read(Space.planes["o"].children.keys(limit=50))
-    # Every plane at an id minted at the first open, kept in the root's state.
+    assert await store.read(state.ROOT_ID) == o
+    await store.run(kit.seed(nu.Str(o)))
+    await store.run(kit.seed(nu.Str(o)))
+    kids = await store.read(nu.List(_planes(o))[:50])
+    # Every plane made at the first open, its id kept in the root's state.
     made = await store.read(state.OPS.made.extract())
     folders = made["folders"]
     assert {folders[k] for k in ("jobs", "deploys", "incidents", "status")} <= set(kids)
-    assert await store.read(Space.planes[folders["jobs"]].meta.extract()) == {"view": "jobs"}
-    assert await store.read(Web.planes[folders["jobs"]].width) == "board"
+    assert await store.read(Space.nodes[folders["jobs"]].meta.extract()) == {"view": "jobs"}
+    assert await store.read(Web.views[folders["jobs"]].width) == "board"
     gateway = made["views"]["gateway"]
-    assert await store.read(Space.planes[gateway].parent) == folders["jobs"]
-    assert await store.read(Space.planes[gateway].meta["job"]) == "gateway"
+    assert await store.read(nuspace.utils.tree.parent_of(gateway)) == folders["jobs"]
+    assert await store.read(Space.nodes[gateway].meta["job"]) == "gateway"
     # Every job a headless plane under the root, on its schedule, its cells by name.
     for name, spec in model.JOBS.items():
         jid = made["workers"][name]
         assert jid in kids
-        assert await store.read(Space.planes[jid].spec) == state.WORKER
-        assert not await store.read(Web.planes.contains(jid))
+        assert await store.read(Space.nodes[jid].spec) == state.WORKER
+        assert not await store.read(Web.views.contains(jid))
         for cell, _ in jobs.SOURCES[name]:
-            assert await store.read(headless.cell_of(jid, cell)) in await store.read(
-                nu.list(Space.planes[jid].cells.keys())
-            )
+            assert await store.read(headless.cell_of(jid, cell)) in await store.read(_cell_ids(jid))
         policy = await store.read(supervisor.supervised()[jid].policy)
         assert policy == (supervisor.ALWAYS if spec["every"] else supervisor.ON_FAILURE)
     assert await store.read(state.OPS.settings["data"]) == str(tmp_path / "ops-data")
@@ -349,16 +365,16 @@ async def test_the_first_open_makes_the_pages_and_the_jobs_once(store, tmp_path)
 async def test_pausing_a_job_takes_it_off_its_schedule_and_resuming_puts_it_back(store, tmp_path):
     from nudemos import ops
     from nudemos.ops import kit, state
-    from nuspace.system import supervisor
+    from nuverse.system_planes import supervisor
 
-    await store.run(nuspace.specs.add_plane(ops.PLANE, "o"))
-    await store.run(kit.seed(nu.Str("o")))
-    await store.run(kit.pause("o", "offsite"))
+    o = await store.installed(ops.PLANE)
+    await store.run(kit.seed(nu.Str(o)))
+    await store.run(kit.pause(o, "offsite"))
     offsite = await store.read(state.worker_of("offsite"))
     gateway = await store.read(state.worker_of("gateway"))
     assert await store.read(supervisor.supervised().contains(offsite)) is False
     assert await store.read(state.OPS.jobs["offsite"]["paused"]) is True
-    await store.run(kit.resume("o", "offsite"))
+    await store.run(kit.resume(o, "offsite"))
     assert await store.read(supervisor.supervised()[offsite].policy) == supervisor.ALWAYS
-    await store.run(kit.restart("o", "gateway"))
+    await store.run(kit.restart(o, "gateway"))
     assert await store.read(supervisor.supervised()[gateway].policy) == supervisor.ON_FAILURE

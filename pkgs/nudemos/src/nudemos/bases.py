@@ -9,20 +9,32 @@ a plane made from the demo's own spec is a base.
 :func:`base_of` reads it and refuses what is not there, never falling back
 to another plane: a plane with no record raises ``Missing``, a base removed
 since raises ``Removed``.
+
+A demo a space holds once (data, research, ops) finds its root as the
+newest plane made from its spec (:func:`newest`), wherever the asking cell
+sits, and keeps it once through its spec's install (:func:`once`).
 """
 
 from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
 import nu
 import nuspace
 import nustd.kv
 from nuspace import Space
-from nuspace.errors import Missing, Removed
+from nuspace.errors import Exists, Missing, Removed
 from nuspace.specs import PlaneSpec, registered_name
 from nuspace.utils import Require
+from nuspace.utils.checks import refuse
 
 
-__all__ = ["Belongs", "base_of", "belongs", "recorded"]
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+
+__all__ = ["Belongs", "Once", "base_of", "belongs", "newest", "once", "recorded"]
 
 
 class Belongs(nu.Shape):
@@ -31,9 +43,67 @@ class Belongs(nu.Shape):
     base = nustd.kv.StrRef.slot()
 
 
+def newest(spec: str) -> nu.Str:
+    """The newest plane made from the spec registered as ``spec`` (``nudemos.data``), NULL for none.
+
+    What a demo a space holds once finds its root by, wherever the asking
+    cell sits: one seek in ``Space.indexes.by_spec``, renames and moves
+    included. A bare Space read.
+    """
+    return nu.Str(Space.indexes.by_spec[spec].ids.last(default=nu.NullForm()))
+
+
+def _held(spec: str) -> nu.Bool:
+    """Whether the space holds a live plane made from ``spec``: its newest one, not removed. A bare read."""
+    last = newest(spec)
+    return nu.Bool(nu.If(nu.IsNull(last), False, nuspace.cell.exists(last)))
+
+
+@dataclass(frozen=True)
+class Once:
+    """The install of a demo a space holds once, from :func:`once`. Plain data, called as an install."""
+
+    spec: str
+    inner: Callable[..., nu.Nu]
+
+    def __call__(
+        self,
+        found: PlaneSpec,
+        *,
+        parent: nu.StrArg | None = None,
+        name: nu.StrArg | None = None,
+        id_into: nu.Ref | None = None,
+        name_into: nu.Ref | None = None,
+    ) -> nu.Nu:
+        """``inner``, while the space holds none: skipped when seeding, refused when placed."""
+        held = nuspace.atomic(_held(self.spec))
+        made = self.inner(found, parent=parent, name=name, id_into=id_into, name_into=name_into)
+        if parent is None:
+            return nu.IfDo(nu.Bool(held).not_(), made)
+        taken = refuse(held, Exists, "the space holds a ", found.label, " already: one per space")
+        return taken >> made
+
+
+def once(spec: str, inner: Callable[..., nu.Nu]) -> Once:
+    """The install of a demo a space holds once: ``inner`` run only while the space has none.
+
+    For ``PlaneSpec(install=once("nudemos.data", installs.plane(...)))``,
+    called as a spec's install is (``install(spec, parent=, name=, id_into=, name_into=)``).
+    Seeding (no placement) runs ``inner`` with no placement too, and does
+    nothing when the space holds one already: safe to run again. The web's
+    ``+`` (a placement) runs it where asked, and is refused while the space
+    holds one. One removed does not count: a new one can be made.
+
+    Args:
+        spec: The name the spec registers under, the same :func:`newest` reads.
+        inner: The install that makes the plane (eg :func:`nuverse.installs.plane`).
+    """
+    return Once(spec, inner)
+
+
 def belongs(plane: nu.StrArg, base: nu.StrArg) -> nu.Nu:
     """``plane`` recorded as one of ``base``'s. A bare State write: the caller brackets it."""
-    return nuspace.at.plane(id=plane).state(Belongs).base.set(base)
+    return nuspace.at.id(plane).state(Belongs).base.set(base)
 
 
 def recorded(plane: nu.StrArg) -> nu.Str:
@@ -44,13 +114,13 @@ def recorded(plane: nu.StrArg) -> nu.Str:
         Removed: The base it recorded is removed.
     """
     p = nu.Str(plane)
-    held = nuspace.at.plane(id=p).state(Belongs).base
+    held = nuspace.at.id(p).state(Belongs).base
     known = nu.Str(
         Require(held.exists(), held, "plane " + p + " belongs to no base", exc_cls=Missing)
     )
     return nu.Str(
         Require(
-            nuspace.plane.exists(known),
+            nuspace.cell.exists(known),
             known,
             "the base of plane " + p + " is removed",
             exc_cls=Removed,
@@ -68,5 +138,5 @@ def base_of(plane: nu.StrArg, spec: PlaneSpec) -> nu.Str:
         Removed: The base it recorded is removed.
     """
     p = nu.Str(plane)
-    itself = Space.planes[p].spec.fallback("") == registered_name(spec)
+    itself = Space.nodes[p].spec.fallback("") == registered_name(spec)
     return nu.Str(nu.If(itself, p, recorded(p)))

@@ -1,7 +1,7 @@
 """What a lens's dropdown lists: a plane's cells, or the planes holding content, as select options.
 
 Each list is bounded: one page of a plane's cells (:data:`MAX_CELLS`), or
-one page per content kind of the planes holding its items (:data:`MAX_PLANES`). Nothing here walks every plane or cell of the
+one page per content kind of the nodes holding its items, its planes kept (:data:`MAX_PLANES`). Nothing here walks every plane or cell of the
 space. All are bare reads: their caller brackets them.
 """
 
@@ -11,7 +11,9 @@ from typing import TYPE_CHECKING
 
 import nu
 import nuspace
+from nuspace.shapes import CELL, PLANE, ROOT
 from nuspace.specs import content_specs
+from nuspace.utils.tree import stamped
 
 
 if TYPE_CHECKING:
@@ -43,9 +45,14 @@ def option(id: nu.Nu, name: nu.Nu) -> nu.Dict:
 
 
 def cell_page(plane: nu.StrArg) -> nu.List:
-    """``plane``'s first :data:`MAX_CELLS` cell ids, in order, ``[]`` for no plane. One paged read."""
-    cells = nuspace.Space.planes[plane].cells
-    return nu.list(nu.If(cells.exists(), nu.list(cells.keys(limit=MAX_CELLS)), []))
+    """``plane``'s live cells among its first :data:`MAX_CELLS` entries, in order, ``[]`` for no plane.
+
+    One paged read, then a read per entry: its stamp and its kind.
+    """
+    entries = nuspace.Space.entries[plane].children
+    page = nu.List(nu.If(entries.exists(), nu.list(entries.keys(limit=MAX_CELLS)), []))
+    live = page.iter().filter(lambda n: nu.Bool(stamped(plane, nu.Str(n))).not_())
+    return live.filter(lambda n: nuspace.Space.nodes[nu.Str(n)].kind.fallback("") == CELL).to_list()
 
 
 def cell_options(plane: nu.StrArg) -> nu.List:
@@ -54,7 +61,7 @@ def cell_options(plane: nu.StrArg) -> nu.List:
 
     def one(at: nu.Nu) -> nu.Nu:
         cell = nu.Str(at)
-        return option(cell, nuspace.Space.cells[cell].name.fallback(""))
+        return option(cell, nuspace.Space.entries[plane].children[cell].name.fallback(""))
 
     return listed.iter().map(one).to_list()
 
@@ -71,13 +78,23 @@ Unique = nu.host(_unique, name="LensUnique")
 
 
 def content_planes() -> list[nu.Nu]:
-    """One page per installed kind of the planes holding its items, ``[]`` for a kind with none: ``State.content_planes[kind].planes``."""
+    """Per installed kind, the planes among the first :data:`MAX_PLANES` nodes holding its items.
 
-    def page(planes: nu.Ref) -> nu.List:
-        return nu.list(nu.If(planes.exists(), nu.list(planes.keys(limit=MAX_PLANES)), []))
+    ``[]`` for a kind with none: ``State.entities_by_kind[kind].nodes``,
+    cells and root left out.
+    """
 
-    held = nuspace.State.content_planes
-    return [page(held[name].planes) for name in content_specs()]
+    def page(nodes: nu.Ref) -> nu.List:
+        listed = nu.List(nu.If(nodes.exists(), nu.list(nodes.keys(limit=MAX_PLANES)), []))
+        kept = listed.iter().filter(
+            lambda n: (nu.Str(n) != ROOT).and_(
+                nuspace.Space.nodes[nu.Str(n)].kind.fallback("") == PLANE
+            )
+        )
+        return kept.to_list()
+
+    held = nuspace.State.entities_by_kind
+    return [page(held[name].nodes) for name in content_specs()]
 
 
 def plane_options(first: nu.StrArg) -> nu.List:
@@ -86,6 +103,7 @@ def plane_options(first: nu.StrArg) -> nu.List:
 
     def one(at: nu.Nu) -> nu.Nu:
         plane = nu.Str(at)
-        return option(plane, nuspace.Space.planes[plane].name.fallback(""))
+        there = nuspace.Space.nodes.contains(plane)
+        return option(plane, nu.Str(nu.If(there, nuspace.cell.title(plane), "")))
 
     return ids.iter().map(one).to_list()

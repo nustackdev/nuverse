@@ -5,8 +5,13 @@ from __future__ import annotations
 import time
 
 import pytest
+from _support import fixed
 
 from nudemos.knowledge import ask, cells, data, jobs, seed, text
+
+
+#: Jobs go under the supervisor: each store has ``/.init`` and the supervisor installed.
+SYSTEM = True
 
 
 NOW = time.mktime((2026, 10, 20, 12, 0, 0, 0, 0, -1))
@@ -43,15 +48,15 @@ def test_links_facts_and_people_render(base: tuple[dict, dict]) -> None:
     docs, facts = base
     pages = _pages(docs)
     md = text.render("pricing", docs, facts, pages, NOW)
-    assert f"[{facts['price']['value']}](/p/p-facts)" in md
+    assert f"[{facts['price']['value']}](/c/~p-facts)" in md
     assert "{{" not in md
-    assert "](/p/p-arlo)" in md
+    assert "](/c/~p-arlo)" in md
     assert (
         "~~" not in text.inline("[[pricing]] and [[nowhere]]", docs, facts, pages).split(" and ")[0]
     )
     assert "~~nowhere~~" in text.inline("[[nowhere]]", docs, facts, pages)
     # A page the base has made no plane for yet links nowhere.
-    assert "](/p/p-facts)" not in text.render("pricing", docs, facts, {"doc": {}}, NOW)
+    assert "](/c/~p-facts)" not in text.render("pricing", docs, facts, {"doc": {}}, NOW)
 
 
 def test_a_fact_changed_once_shows_everywhere(base: tuple[dict, dict]) -> None:
@@ -60,7 +65,7 @@ def test_a_fact_changed_once_shows_everywhere(base: tuple[dict, dict]) -> None:
     citing = [k for k, d in docs.items() if "price" in text.facts_of(d["body"])]
     assert len(citing) >= 2
     pages = _pages(docs)
-    assert all("[$79](/p/p-facts)" in text.render(k, docs, facts, pages, NOW) for k in citing)
+    assert all("[$79](/c/~p-facts)" in text.render(k, docs, facts, pages, NOW) for k in citing)
 
 
 def test_tasks_parse_and_tick_in_their_page() -> None:
@@ -86,7 +91,7 @@ def test_queries_are_tables_over_the_base(base: tuple[dict, dict]) -> None:
         1 for d in docs.values() if d["kind"] == "decision" and d["status"] == "open"
     )
     assert "Unknown query" in text.query("nope", "", docs, facts, pages, NOW)
-    assert "](/p/p-" in text.query("owned-by", "theo", docs, facts, pages, NOW)
+    assert "](/c/~p-" in text.query("owned-by", "theo", docs, facts, pages, NOW)
 
 
 def test_backlinks_find_the_line_that_links(base: tuple[dict, dict]) -> None:
@@ -191,10 +196,11 @@ async def test_every_cell_loads(store, name) -> None:
     import nu
     import nuspace
     from nuspace import Space
+    from nuverse.progs import parallel
 
-    await store.do(nuspace.plane.add("p", backend="async"))
-    await store.do(nuspace.cell.add("p", SOURCES[name], id="c"))
-    load = Space.cells["c"].prog.load(scope={"plane": "p", "cell": "c"})
+    await store.do(fixed.plane("root", parallel.serve.async_.SOURCE, id="p", name="p"))
+    await store.do(fixed.cell("p", SOURCES[name], id="c"))
+    load = Space.nodes["c"].prog.load(scope={"plane": "p", "cell": "c"})
     nu.validate(nu.compile(await store.run(nuspace.atomic(load))))
 
 
@@ -203,36 +209,42 @@ async def test_the_first_open_makes_every_page_once_and_the_checker(store) -> No
     import nuspace.specs
     from nudemos.knowledge import PLANE, kit
     from nuspace import Space
-    from nuspace.system.supervisor import ON_FAILURE
+    from nuspace.shapes import PLANE as A_PLANE
+    from nuspace.utils.tree import parent_of
+    from nuverse.system_planes import supervisor
+    from nuverse.system_planes.supervisor import ON_FAILURE
 
-    await store.run(nuspace.specs.add_plane(PLANE, "k"))
-    await store.run(kit.seed(nu.Str("k")))
-    await store.run(kit.seed(nu.Str("k")))
-    b = kit.base_at("k")
+    k = await store.installed(PLANE)
+    await store.run(kit.seed(nu.Str(k)))
+    await store.run(kit.seed(nu.Str(k)))
+    b = kit.base_at(k)
     pages = await store.read(b.planes.extract())
     assert set(pages["view"]) == {name for name, _, _ in kit.VIEWS}
     docs = await store.read(b.docs.extract())
     assert set(pages["doc"]) == set(docs)
-    assert await store.read(Space.planes["k"].name) == "Larkspur"
+    assert await store.read(nuspace.cell.title(k)) == "Larkspur"
     pricing = pages["doc"]["pricing"]
-    assert (
-        await store.read(Space.planes[pricing].parent) == pages["view"][docs["pricing"]["folder"]]
-    )
-    assert await store.read(Space.planes[pricing].meta.extract()) == {"subject": "pricing"}
-    assert await store.read(kit.base_of(pricing)) == "k"
-    assert await store.read(Space.planes[pricing].icon) == kit.ICONS[docs["pricing"]["kind"]]
+    assert await store.read(parent_of(pricing)) == pages["view"][docs["pricing"]["folder"]]
+    assert await store.read(Space.nodes[pricing].meta.extract()) == {"subject": "pricing"}
+    assert await store.read(kit.base_of(pricing)) == k
+    assert await store.read(Space.nodes[pricing].icon) == kit.ICONS[docs["pricing"]["kind"]]
     # Seeded twice, made once: the root holds its folders and tools, then the checker.
-    kids = await store.read(nu.list(Space.planes["k"].children.keys()))
-    checker = await store.read(kit.job_of("k", "checker"))
+    kids = await store.read(
+        nuspace.plane.children(k)
+        .iter()
+        .filter(lambda n: Space.nodes[nu.Str(n)].kind == A_PLANE)
+        .to_list()
+    )
+    checker = await store.read(kit.job_of(k, "checker"))
     assert kids == [pages["view"][name] for name, _, _ in kit.VIEWS] + [checker]
-    assert await store.read(Space.planes[checker].spec) == "knowledge_checker"
-    assert await store.read(kit.base_of(checker)) == "k"
-    policy = nuspace.system.supervisor.supervised()[checker].policy
+    assert await store.read(Space.nodes[checker].spec) == "knowledge_checker"
+    assert await store.read(kit.base_of(checker)) == k
+    policy = supervisor.supervised()[checker].policy
     assert await store.read(policy) == ON_FAILURE
-    assert await store.read(kit.live("k", "checker")) is False
+    assert await store.read(kit.live(k, "checker")) is False
     # A second start writes the job's prog again, on the same job.
-    await store.run(kit.start_checker(nu.Str("k")))
-    assert await store.read(kit.job_of("k", "checker")) == checker
+    await store.run(kit.start_checker(nu.Str(k)))
+    assert await store.read(kit.job_of(k, "checker")) == checker
 
 
 async def test_a_doc_page_links_the_pages_the_base_made(store) -> None:
@@ -244,8 +256,8 @@ async def test_a_doc_page_links_the_pages_the_base_made(store) -> None:
     import nuspace.specs
     from nudemos.knowledge import PLANE, kit
     from nuspace import Space
-    from nuspace.specs import SpecCells
-    from nuspace.web.env import session_env
+    from nuspace.web.shell import Shell
+    from nuspace.web.utils import CellRoot
     from nustd.ui.core import WsSession
     from nustd.ui.core.session import Session
 
@@ -258,14 +270,16 @@ async def test_a_doc_page_links_the_pages_the_base_made(store) -> None:
             if frame.ref and frame.ref[-1] == "page":
                 self.drawn.append(frame.payload)
 
-    await store.run(nuspace.specs.add_plane(PLANE, "k"))
-    await store.run(kit.seed(nu.Str("k")))
-    pages = await store.read(kit.base_at("k").planes.extract())
+    k = await store.installed(PLANE)
+    await store.run(kit.seed(nu.Str(k)))
+    pages = await store.read(kit.base_at(k).planes.extract())
     pricing = pages["doc"]["pricing"]
-    cell = await store.read(nuspace.at.plane(id=pricing).state(SpecCells).ids["page"])
-    env = session_env(lambda: "127.0.0.1:9")("s1")
-    load = Space.cells[cell].prog.load(scope={"plane": pricing, "cell": cell}, rewrite=env.rewrite)
-    term = nuspace.places.inside(await store.run(nuspace.atomic(load)), plane=pricing, cell=cell)
+    cell = await store.read(Space.indexes.by_name[pricing].ids["page"])
+    rewrite = CellRoot(Shell.viewer, "pane", cell)
+    load = Space.nodes[cell].prog.load(scope={"plane": pricing, "cell": cell}, rewrite=rewrite)
+    term = nuspace.places.inside(
+        await store.run(nuspace.atomic(load)), cell=("root", pricing, cell)
+    )
     browser = Browser()
     task = asyncio.create_task(nu.arun(term, store.ctx.bind(Session, browser)))
     try:
@@ -277,8 +291,8 @@ async def test_a_doc_page_links_the_pages_the_base_made(store) -> None:
         task.cancel()
         await asyncio.gather(task, return_exceptions=True)
     md = str(browser.drawn[-1])
-    assert f"](/p/{pages['doc']['arlo']})" in md
-    assert f"](/p/{pages['view']['facts']})" in md
+    assert f"](/c/~{pages['doc']['arlo']})" in md
+    assert f"](/c/~{pages['view']['facts']})" in md
 
 
 # --- what the cells draw ------------------------------------------------------------------------

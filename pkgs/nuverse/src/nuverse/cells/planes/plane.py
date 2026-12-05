@@ -13,17 +13,15 @@ import nuspace
 import nuspace.web
 import nustd.kv
 import nustd.ui
-from nuspace.places import Here
-from nuspace.specs import EMPTY_PLANE, CellSpec
+from nuspace.places import here_container
+from nuspace.specs import CellSpec
+from nuverse import installs
+from nuverse.planes import empty
 
 from .. import source
 
 
-__all__ = ["CELL", "NAME", "Made", "out"]
-
-
-#: What a new plane is called until it is renamed.
-NAME = "Untitled"
+__all__ = ["CELL", "Made", "out"]
 
 
 class Made(nu.Shape):
@@ -36,12 +34,13 @@ LINK = nustd.ui.PageLinkRef("plane")
 
 
 def _make(held: nu.Ref) -> nu.Nu:
-    """An empty plane under the cell's own, its id into ``held``. Brackets itself."""
+    """An empty plane under the cell's own, named by its id, its id into ``held``. Brackets itself."""
+    spec = empty.PLANE
     return nu.let(
-        lambda parent: nuspace.specs.add_plane(
-            EMPTY_PLANE, parent=nu.Str(parent), name=NAME, into=held
+        lambda parent: spec.install(
+            spec, parent=nu.Str(parent), name=None, id_into=held, name_into=None
         ),
-        parent=nu.Str(Here.plane),
+        parent=nu.Str(here_container()),
     )
 
 
@@ -54,7 +53,7 @@ def _shown(plane: nu.Nu) -> nu.Nu:
 
 def out() -> nu.Nu:
     """Make the plane on the first run, then show the link to it for as long as the cell runs."""
-    held = nuspace.here(Made).plane
+    held = nuspace.at(".").state(Made).plane
     first = nu.let(
         lambda made: nu.IfDo(nu.Str(made) == "", _make(held)),
         made=nuspace.atomic(held.fallback("")),
@@ -65,8 +64,8 @@ def out() -> nu.Nu:
 CELL = CellSpec(
     "plane",
     "Plane",
-    source(__name__),
     description="A new plane under this one, and a link to it here.",
     group="Planes",
     icon="file-plus",
+    install=installs.cell(source(__name__)),
 )

@@ -19,14 +19,13 @@ once a line calls ``page``: :func:`source` hands it over for that.
 
 Here each one is a plane whose one cell is the recipe's whole source, so it
 runs live and Cmd+Enter runs an edit of it. The pages link to each other,
-so their ids have to be known when a page draws, as plain strings: a recipe
-takes its links before it builds a single Ref. A child declared on a
-``PlaneSpec`` mints its id when it is created, so the pages are made the
-way the research desk makes its own: the group's index cell makes each one
-once, under itself, at ``<index id>-<recipe>`` (plane ids are key chars,
-no dots), and a page's cell works its siblings' ids out of its own (``out(plane)`` gets it as a string). The
-index draws a tile per page, titled and marked off the store with
-``nuspace.web.link``.
+so their URLs have to be known when a page draws, as plain strings: a recipe
+takes its links before it builds a single Ref. Ids are minted by the add,
+so a page links its siblings by path, ``/c/~<index id>/<name>``: the
+group's index cell makes each one once, under itself, named by its label,
+with the index's id written into its source (:func:`page_spec`), and keeps
+the ids it made in its own plane state (:class:`Pages`). The index draws a
+tile per page, titled and marked off the store with ``nuspace.web.link``.
 """
 
 from __future__ import annotations
@@ -37,7 +36,10 @@ from typing import TYPE_CHECKING
 
 import nu
 import nuspace
-from nuspace.specs import PlaneSpec, WebOptions
+import nustd.kv
+from nuspace.specs import PlaneSpec
+from nuverse import installs
+from nuverse.progs import parallel
 
 from .. import headless
 
@@ -46,7 +48,18 @@ if TYPE_CHECKING:
     from types import ModuleType
 
 
-__all__ = ["INDEX", "PAGES", "PLANE", "RECIPES", "make_pages", "module", "page_id", "source"]
+__all__ = [
+    "INDEX",
+    "PAGES",
+    "PLANE",
+    "RECIPES",
+    "Pages",
+    "make_pages",
+    "module",
+    "page_of",
+    "page_spec",
+    "source",
+]
 
 
 #: Every recipe by name, in the order they are listed.
@@ -80,34 +93,39 @@ _PAGES = (
     ("landing", "Landing", "rocket"),
 )
 
-_WEB = WebOptions(editable=True, width="board")
+
+class Pages(nu.Shape):
+    """The index's, in its plane state: the id of each page it made, by recipe."""
+
+    ids = nustd.kv.DictRef.slot(str)
 
 
-def page_id(base: str, recipe: str) -> str:
-    """The plane id of ``recipe``'s page under the index ``base``."""
-    return f"{base}-{recipe}"
+def page_of(base: nu.StrArg, recipe: nu.StrArg) -> nu.Str:
+    """The plane id of ``recipe``'s page under the index ``base``, NULL before it is made. A State read, bare."""
+    return nu.Str(nuspace.at.id(base).state(Pages).ids[recipe])
 
 
-def _source(recipe: str) -> str:
+def _source(recipe: str, base: str) -> str:
     """A page cell's source: the recipe as it ships, then an entry that links it to its siblings."""
+    names = {r: label for r, label, _ in _PAGES}
     return (
         source(recipe)
         + f"""
 
 # --- in a space ------------------------------------------------------------------------------
-# The pages are siblings under one index, at ``<index id>-<recipe>``, each
-# opened at its pane URL: this page's own id says where the others are. A
-# recipe takes its links as plain strings, before it builds a Ref, so they
-# come from ``web.url``, the plain python form of ``web.href``.
+# The pages are siblings under one index, each named by its label and opened
+# at its path under the index. A recipe takes its links as plain strings,
+# before it builds a Ref, so they come from ``web.url``, the plain python
+# form of ``web.href``, with the page's name after it. No index: its own links.
 
 import nuspace.web as web
 
-RECIPES = {RECIPES!r}
+BASE = {base!r}
+NAMES = {names!r}
 
 
 def out(plane):
-    base = plane.rsplit("-", 1)[0]
-    links = {{name: web.url(f"{{base}}-{{name}}") for name in RECIPES}}
+    links = {{r: web.url(BASE) + "/" + name for r, name in NAMES.items()}} if BASE else None
     return page(links=links) >> nu.ForeverDo(nu.Delay(3600.0))
 """
     )
@@ -119,32 +137,43 @@ def _summary(recipe: str) -> str:
     return line[:1].upper() + line[1:]
 
 
-#: Each page's spec, by recipe. Made by :func:`make_pages`, not declared as
-#: children, so each one's id is its index's id and its name.
-PAGES = {
-    recipe: PlaneSpec(
+def page_spec(recipe: str, base: str = "") -> PlaneSpec:
+    """``recipe``'s page spec, its cell linked to its siblings under the index ``base`` ("": none)."""
+    label, icon = next((label, icon) for r, label, icon in _PAGES if r == recipe)
+    return PlaneSpec(
         f"recipes_{recipe}",
         label,
         icon=icon,
         description=_summary(recipe),
-        cells=((recipe, _source(recipe)),),
-        web=_WEB,
-        backend="async",
+        # A page held once under its index: it names itself.
+        install=installs.plane(
+            parallel.serve.async_.SOURCE,
+            cells=((recipe, _source(recipe, base)),),
+            width="board",
+            name=label,
+        ),
     )
-    for recipe, label, icon in _PAGES
-}
 
 
-def make_pages(base: nu.StrArg) -> nu.Nu:
-    """Every page under the index ``base``, each made only when no row has its id.
+#: Each page's spec, by recipe, linked to no index. :func:`make_pages` makes
+#: them under an index, not declared as children, so they link to each other.
+PAGES = {recipe: page_spec(recipe) for recipe, _, _ in _PAGES}
+
+
+def make_pages(base: str) -> nu.Nu:
+    """Every page under the index ``base``, each made only when the index keeps no id for it.
 
     Made on every run of the index, so a first run cut short is finished by
-    the next. A page someone removed stays removed: ids are never reused.
+    the next. A page someone removed stays removed: its id stays kept.
     """
     made = []
-    for recipe, spec in PAGES.items():
-        pid = nu.Str(base) + "-" + recipe
-        made.append(headless.once(pid, nuspace.specs.add_plane(spec, pid, parent=base)))
+    for recipe in RECIPES:
+        spec = page_spec(recipe, base)
+
+        def make(into: nu.Ref, spec: PlaneSpec = spec) -> nu.Nu:
+            return spec.install(spec, parent=base, name=None, id_into=into, name_into=None)
+
+        made.append(headless.kept(nuspace.at.id(base).state(Pages).ids[recipe], make))
     return nu.Sequential(*made)
 
 
@@ -172,7 +201,8 @@ def out(plane):
     def tile(name):
         ref = View.pages[name].to(nustd.ui.PageLinkRef.slot(variant="tile"))
         about = recipes.PAGES[name].description
-        return nuspace.atomic(web.link(ref, recipes.page_id(plane, name), description=about))
+        drawn = lambda pid: nuspace.atomic(web.link(ref, nu.Str(pid), description=about))
+        return nu.let(drawn, pid=nuspace.atomic(recipes.page_of(plane, name)))
 
     drawn = View.intro.set(TEXT) >> nu.Sequential(*(tile(name) for name in RECIPES))
     return recipes.make_pages(plane) >> drawn >> nu.ForeverDo(nu.Delay(3600.0))
@@ -182,10 +212,8 @@ def out(plane):
 PLANE = PlaneSpec(
     "recipes",
     "Recipes",
+    group="Recipes",
     icon="compass",
     description="Whole pages from the kit in plain Python: a dashboard, a detail page, a catalog, settings, a landing.",
-    cells=(("index", INDEX),),
-    web=_WEB,
-    group="Recipes",
-    backend="async",
+    install=installs.plane(parallel.serve.async_.SOURCE, cells=(("index", INDEX),), width="board"),
 )

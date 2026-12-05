@@ -11,6 +11,7 @@ import ast
 import asyncio
 
 import pytest
+from _support import fixed
 
 import nu
 import nuspace
@@ -20,12 +21,13 @@ from nudemos import recipes
 from nudemos.recipes import meridian
 from nuspace import Space
 from nuspace.places import inside
-from nuspace.specs import SpecCells
 from nuspace.web import url
-from nuspace.web.env import session_env
+from nuspace.web.shell import Shell
+from nuspace.web.utils import CellRoot
 from nustd.ui.core import Frame, WsSession
 from nustd.ui.core.protocol import OP_INIT
 from nustd.ui.core.session import Session
+from nuverse.progs import parallel
 
 
 class _Browser(WsSession):
@@ -50,14 +52,36 @@ def _drawn(name: str, links: dict | None = None) -> list[dict]:
 
 
 async def _cells(store, plane: str) -> dict:
-    """``{cell name: cell id}`` of a plane made from a spec: what its plane state keeps."""
-    return await store.read(nuspace.at.plane(id=plane).state(SpecCells).ids.extract())
+    """``{name: id}`` of a plane made from a spec: its live entries by name."""
+    return await store.read(Space.indexes.by_name[plane].ids.extract())
+
+
+def _planes(p: str) -> nu.Nu:
+    """A plane's live child planes, in order: a read."""
+    kids = nuspace.plane.children(p).iter()
+    return kids.filter(lambda n: nuspace.Space.nodes[nu.Str(n)].kind == "plane").to_list()
+
+
+def _cell_ids(p: str) -> nu.Nu:
+    """A plane's live cells, in order: a read."""
+    kids = nuspace.plane.children(p).iter()
+    return kids.filter(lambda n: nuspace.Space.nodes[nu.Str(n)].kind == "cell").to_list()
 
 
 async def _load(store, plane: str, cell: str) -> nu.Nu:
-    env = session_env(lambda: "127.0.0.1:9")("s1")
-    load = Space.cells[cell].prog.load(scope={"plane": plane, "cell": cell}, rewrite=env.rewrite)
+    rewrite = CellRoot(Shell.viewer, "pane", cell)
+    load = Space.nodes[cell].prog.load(scope={"plane": plane, "cell": cell}, rewrite=rewrite)
     return await store.read(load)
+
+
+def _made(store, index: str):
+    """A check that every page is made under ``index``: its first run makes them, a compile first."""
+
+    async def made() -> bool:
+        kids = await store.read(nu.List(_planes(index))[:10])
+        return len(kids) == len(recipes.RECIPES)
+
+    return made
 
 
 async def _run_until_drawn(
@@ -68,7 +92,7 @@ async def _run_until_drawn(
     Given ``until``, an async check, it runs until the check holds, then ``settle`` more.
     """
     browser = _Browser()
-    term = inside(await _load(store, plane, cell), plane=plane, cell=cell)
+    term = inside(await _load(store, plane, cell), cell=("root", plane, cell))
     task = asyncio.create_task(nu.arun(term, store.ctx.bind(Session, browser)))
     if until is not None:
         deadline = asyncio.get_running_loop().time() + most
@@ -206,12 +230,16 @@ def test_an_unknown_recipe_says_which_there_are():
 
 def test_the_group_is_registered_with_an_index_cell():
     spec = recipes.PLANE
-    assert (spec.name, spec.group, spec.backend) == ("recipes", "Recipes", "async")
-    assert spec.web is not None
-    assert spec.web.editable is True
-    assert [name for name, _ in spec.cells] == ["index"]
-    # The pages are made by the index, so each one's id is known: not declared children.
-    assert spec.children == ()
+    assert (spec.name, spec.group, spec.install.prog) == (
+        "recipes",
+        "Recipes",
+        parallel.serve.async_.SOURCE,
+    )
+    assert spec.install.web
+    assert spec.install.editable is True
+    assert [c.name for c in spec.install.cells] == ["index"]
+    # The pages are made by the index, so each one's id is known: not declared child planes.
+    assert spec.install.planes == ()
 
 
 def test_a_page_per_recipe_whose_cell_is_the_recipe_source():
@@ -219,8 +247,9 @@ def test_a_page_per_recipe_whose_cell_is_the_recipe_source():
     for name, spec in recipes.PAGES.items():
         assert spec.icon
         assert spec.description
-        ((cell, source),) = spec.cells
-        assert cell == name
+        (cell,) = spec.install.cells
+        source = cell.source
+        assert cell.name == name
         # The whole recipe, as it ships, then the entry that links it.
         assert source.startswith(recipes.source(name))
         assert "def out(plane):" in source[len(recipes.source(name)) :]
@@ -228,11 +257,14 @@ def test_a_page_per_recipe_whose_cell_is_the_recipe_source():
 
 @pytest.mark.parametrize(
     "source",
-    [s for _, s in recipes.PLANE.cells] + [spec.cells[0][1] for spec in recipes.PAGES.values()],
+    [c.source for c in recipes.PLANE.install.cells]
+    + [spec.install.cells[0].source for spec in recipes.PAGES.values()],
     ids=["index", *recipes.PAGES],
 )
 async def test_each_cell_loads_through_the_kernel_rewrites(store, source):
-    await store.do(nuspace.plane.add("p", backend="async") >> nuspace.cell.add("p", source, id="c"))
+    await store.do(
+        fixed.plane("root", parallel.serve.async_.SOURCE, id="p") >> fixed.cell("p", source, id="c")
+    )
     term = await _load(store, "p", "c")
     assert isinstance(term, nu.Nu)
     nu.validate(nu.compile(term))
@@ -241,13 +273,23 @@ async def test_each_cell_loads_through_the_kernel_rewrites(store, source):
 # --- running them ----------------------------------------------------------------------------
 
 
+async def _page_ids(store, r: str) -> list:
+    """The page the index ``r`` keeps for each recipe, in order."""
+    return [await store.read(recipes.page_of(r, name)) for name in recipes.RECIPES]
+
+
+def _paths(r: str) -> set:
+    """Where the pages under the index ``r`` open by path: its permalink, then the page's name."""
+    return {url(r) + "/" + spec.label for spec in recipes.PAGES.values()}
+
+
 async def test_the_index_makes_every_page_once_under_itself(store):
-    await store.run(nuspace.specs.add_plane(recipes.PLANE, "r"))
-    index = (await _cells(store, "r"))["index"]
-    browser = await _run_until_drawn(store, "r", index)
-    kids = await store.read(Space.planes["r"].children.keys(limit=10))
-    assert kids == [recipes.page_id("r", name) for name in recipes.RECIPES]
-    assert [await store.read(Space.planes[k].name) for k in kids] == [
+    r = await store.installed(recipes.PLANE)
+    index = (await _cells(store, r))["index"]
+    browser = await _run_until_drawn(store, r, index, until=_made(store, r))
+    kids = await store.read(nu.List(_planes(r))[:10])
+    assert kids == await _page_ids(store, r)
+    assert [await store.read(nuspace.cell.title(k)) for k in kids] == [
         "Dashboard",
         "Detail",
         "Catalog",
@@ -255,39 +297,36 @@ async def test_the_index_makes_every_page_once_under_itself(store):
         "Landing",
     ]
     # A tile per page, pointing at it.
-    assert _hrefs(browser.frames) == {url(recipes.page_id("r", name)) for name in recipes.RECIPES}
+    assert _hrefs(browser.frames) == {url(k) for k in kids}
     # Run again: nothing made twice.
-    await _run_until_drawn(store, "r", index, settle=0.5)
-    assert await store.read(Space.planes["r"].children.keys(limit=10)) == kids
+    await _run_until_drawn(store, r, index, settle=0.5)
+    assert await store.read(nu.List(_planes(r))[:10]) == kids
 
 
 async def test_a_removed_page_stays_removed(store):
-    await store.run(nuspace.specs.add_plane(recipes.PLANE, "r"))
-    index = (await _cells(store, "r"))["index"]
-
-    async def made() -> bool:
-        kids = await store.read(Space.planes["r"].children.keys(limit=10))
-        return len(kids) == len(recipes.RECIPES)
-
-    await _run_until_drawn(store, "r", index, settle=0.1, until=made)
-    await store.do(nuspace.plane.remove(recipes.page_id("r", "detail")))
-    await _run_until_drawn(store, "r", index, settle=0.5)
-    kids = await store.read(Space.planes["r"].children.keys(limit=10))
-    assert recipes.page_id("r", "detail") not in kids
+    r = await store.installed(recipes.PLANE)
+    index = (await _cells(store, r))["index"]
+    await _run_until_drawn(store, r, index, settle=0.1, until=_made(store, r))
+    detail = await store.read(recipes.page_of(r, "detail"))
+    await store.do(nuspace.cell.remove(detail))
+    await _run_until_drawn(store, r, index, settle=0.5)
+    kids = await store.read(nu.List(_planes(r))[:10])
+    assert detail not in kids
     assert len(kids) == len(recipes.RECIPES) - 1
 
 
 async def test_a_page_draws_its_recipe_linked_to_its_siblings(store):
-    await store.run(nuspace.specs.add_plane(recipes.PLANE, "r"))
-    await _run_until_drawn(store, "r", (await _cells(store, "r"))["index"])
-    page = recipes.page_id("r", "catalog")
+    r = await store.installed(recipes.PLANE)
+    index = (await _cells(store, r))["index"]
+    await _run_until_drawn(store, r, index, until=_made(store, r))
+    page = await store.read(recipes.page_of(r, "catalog"))
     browser = await _run_until_drawn(store, page, (await _cells(store, page))["catalog"])
     inits = [f for f in browser.frames if f.op == OP_INIT]
     assert inits
     # The recipe's root lands under the cell, everything else under it.
     roots = {f.ref.index("catalog") for f in inits}
     assert len(roots) == 1
-    siblings = {url(recipes.page_id("r", name)) for name in recipes.RECIPES}
+    siblings = _paths(r)
     hrefs = _hrefs(browser.frames)
     assert hrefs
     assert hrefs <= siblings

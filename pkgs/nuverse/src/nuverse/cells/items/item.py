@@ -18,6 +18,7 @@ import nuspace
 import nustd.ui
 from nuspace.shapes.content import entries
 from nuspace.specs import CellSpec
+from nuverse import installs
 
 from .. import source
 from .._editing import (
@@ -90,9 +91,9 @@ WHICH = FRAME.config["which"].to(Which.slot(gap=ROWS))
 KINDS = WHICH.kind.control.to(KIND)
 
 
-def _drawn(kind: type[Content[Any]], level: str, scope_id: str, key: str) -> nu.Nu:
+def _drawn(kind: type[Content[Any]], node: str, key: str) -> nu.Nu:
     """One item drawn by its kind's ``render``, and again whenever it changes, for as long as it is shown."""
-    item = entries(kind, level, scope_id)[key]
+    item = entries(kind, node)[key]
     drawn = kind.render(item)
     # The item's own subtree: a write to any of its fields draws it again.
     return drawn >> nu.ReactEvery(item.on_change(), drawn)
@@ -102,8 +103,9 @@ def _shown(held: nu.Nu) -> nu.Nu:
     """The item a target names, drawn, or why it cannot be."""
     kind = kind_of(held)
 
-    def draw(level: str, scope_id: nu.Str, key: nu.Str) -> nu.Nu:
-        built = nu.Eval(ForKind(kind, BODY.item, level, scope_id, key, build=_drawn))
+    def draw(level: str, node: nu.Str, key: nu.Str) -> nu.Nu:
+        del level
+        built = nu.Eval(ForKind(kind, BODY.item, node, key, build=_drawn))
 
         def failed(err: nu.Nu) -> nu.Nu:
             return BODY.note.set(nu.Str("Cannot draw this item: ") + nu.str(err))
@@ -129,8 +131,8 @@ def out() -> nu.Nu:
 CELL = CellSpec(
     "item",
     "Item",
-    source(__name__),
     description="Any one item of any kind, drawn in full, picked under Config.",
     group="Items",
     icon="file-text",
+    install=installs.cell(source(__name__)),
 )
