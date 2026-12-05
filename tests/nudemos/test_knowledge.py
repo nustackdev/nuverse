@@ -213,7 +213,7 @@ async def test_the_first_open_makes_every_page_once_and_the_checker(store) -> No
     from nuverse.system_planes import supervisor
     from nuverse.system_planes.supervisor import ON_FAILURE
 
-    await store.run(nuspace.plane.add("root", spec=PLANE, id="k"))
+    await store.run(nuspace.specs.install(PLANE, parent="root", id="k"))
     await store.run(kit.seed(nu.Str("k")))
     await store.run(kit.seed(nu.Str("k")))
     b = kit.base_at("k")
@@ -269,7 +269,7 @@ async def test_a_doc_page_links_the_pages_the_base_made(store) -> None:
             if frame.ref and frame.ref[-1] == "page":
                 self.drawn.append(frame.payload)
 
-    await store.run(nuspace.plane.add("root", spec=PLANE, id="k"))
+    await store.run(nuspace.specs.install(PLANE, parent="root", id="k"))
     await store.run(kit.seed(nu.Str("k")))
     pages = await store.read(kit.base_at("k").planes.extract())
     pricing = pages["doc"]["pricing"]

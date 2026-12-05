@@ -21,7 +21,8 @@ The pad is ``nustd.ui.SketchRef``.
 
 from __future__ import annotations
 
-from nuspace.specs import CellSpec, PlaneSpec, WebOptions
+from nuspace.specs import PlaneSpec
+from nuverse import installs
 from nuverse.progs.parallel import async_
 
 
@@ -205,7 +206,5 @@ PLANE = PlaneSpec(
     "Read",
     icon="pencil",
     description="Pick a trained MNIST model, draw a digit, and watch it read.",
-    web=WebOptions(editable=True, width="board"),
-    cells=(CellSpec("read", "Read", READ, classes=("web",)),),
-    prog=async_.SOURCE,
+    install=installs.plane(async_.SOURCE, cells=(("read", READ),), width="board"),
 )

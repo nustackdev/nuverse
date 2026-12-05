@@ -10,6 +10,7 @@ from __future__ import annotations
 import nu
 import nustd.ui
 from nuspace.specs import CellSpec
+from nuverse import installs
 
 from ...contents.date import Date, DateContent, iso
 from .. import source
@@ -41,9 +42,8 @@ def out() -> nu.Nu:
 CELL = CellSpec(
     "date_picker",
     "Date picker",
-    source(__name__),
     description="A date kept as date content, picked from a calendar.",
     group="Inputs",
     icon="calendar",
-    classes=("web",),
+    install=installs.cell(source(__name__)),
 )

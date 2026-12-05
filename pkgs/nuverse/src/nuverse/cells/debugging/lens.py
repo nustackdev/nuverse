@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING
 
 import nustd.ui.lens
 from nuspace.specs import CellSpec
+from nuverse import installs
 
 
 if TYPE_CHECKING:
@@ -54,9 +55,8 @@ out = lens(SHAPE, PREFIX)
 CELL = CellSpec(
     "lens",
     "Lens",
-    _SOURCE,
     description="Browses the whole space, or any shape in it, as cascading columns.",
     group="Debugging",
     icon="scan-search",
-    classes=("web",),
+    install=installs.cell(_SOURCE),
 )

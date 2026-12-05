@@ -13,6 +13,7 @@ import nuspace
 import nustd.kv
 import nustd.ui
 from nuspace.specs import CellSpec
+from nuverse import installs
 
 from ...contents.number import Number, NumberContent
 from .. import source
@@ -52,9 +53,8 @@ def out() -> nu.Nu:
 CELL = CellSpec(
     "slider",
     "Slider",
-    source(__name__),
     description="A number on a slider kept as number content, its range under Config.",
     group="Inputs",
     icon="gauge",
-    classes=("web",),
+    install=installs.cell(source(__name__)),
 )

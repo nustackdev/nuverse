@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from nuspace.specs import CellSpec
+from nuverse import installs
 
 
 __all__ = ["CELL"]
@@ -25,9 +26,8 @@ out = lens(nuspace.shapes.Node, nuspace.Space.nodes[here_container()])
 CELL = CellSpec(
     "plane_lens",
     "Plane lens",
-    _SOURCE,
     description="Browses the plane the cell sits on as cascading columns.",
     group="Debugging",
     icon="layers",
-    classes=("web",),
+    install=installs.cell(_SOURCE),
 )

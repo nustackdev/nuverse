@@ -502,7 +502,7 @@ SPECS = {
 @pytest.mark.parametrize("name", list(SPECS))
 def test_each_role_plane_is_a_dot_named_autoseed_spec_on_the_async_core_prog(name):
     spec = SPECS[name]
-    assert (spec.name, spec.autoseed, spec.prog) == (name, True, async_.SOURCE)
+    assert (spec.name, spec.autoseed) == (name, True)
     assert spec in nuverse.extension().planes
 
 

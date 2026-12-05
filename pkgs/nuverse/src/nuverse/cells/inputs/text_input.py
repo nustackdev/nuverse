@@ -11,6 +11,7 @@ from __future__ import annotations
 import nu
 import nustd.ui
 from nuspace.specs import CellSpec
+from nuverse import installs
 
 from ...contents.text import Text, TextContent
 from .. import source
@@ -41,9 +42,8 @@ def out() -> nu.Nu:
 CELL = CellSpec(
     "text_input",
     "Text input",
-    source(__name__),
     description="A line of text kept as text content, the cell's own or any other.",
     group="Inputs",
     icon="pen-tool",
-    classes=("web",),
+    install=installs.cell(source(__name__)),
 )

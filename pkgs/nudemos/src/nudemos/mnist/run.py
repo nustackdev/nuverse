@@ -13,7 +13,8 @@ the job's state from there: the page holds nothing else.
 
 from __future__ import annotations
 
-from nuspace.specs import CellSpec, PlaneSpec, WebOptions
+from nuspace.specs import PlaneSpec
+from nuverse import installs
 from nuverse.progs.parallel import async_
 
 
@@ -273,13 +274,15 @@ PAGE = PlaneSpec(
     "Run",
     icon="activity",
     description="One MNIST training run: live curves, digits and distributions, steered from here.",
-    web=WebOptions(editable=True, width="board"),
-    cells=(
-        CellSpec("status", "Status", STATUS, classes=("web",)),
-        CellSpec("steer", "Steer", STEER, classes=("web",)),
-        CellSpec("curves", "Curves", CURVES, classes=("web",)),
-        CellSpec("digits", "Digits", DIGITS, classes=("web",)),
-        CellSpec("dists", "Dists", DISTS, classes=("web",)),
+    install=installs.plane(
+        async_.SOURCE,
+        cells=(
+            ("status", STATUS),
+            ("steer", STEER),
+            ("curves", CURVES),
+            ("digits", DIGITS),
+            ("dists", DISTS),
+        ),
+        width="board",
     ),
-    prog=async_.SOURCE,
 )

@@ -15,6 +15,7 @@ import nuspace
 import nustd.kv
 import nustd.ui
 from nuspace.specs import CellSpec
+from nuverse import installs
 
 from .. import source
 
@@ -124,9 +125,8 @@ def out() -> nu.Nu:
 CELL = CellSpec(
     "password",
     "Password generator",
-    source(__name__),
     description="A strong password, drawn again whenever its length or characters change.",
     group="Examples",
     icon="key",
-    classes=("web",),
+    install=installs.cell(source(__name__)),
 )

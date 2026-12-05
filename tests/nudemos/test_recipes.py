@@ -229,12 +229,12 @@ def test_an_unknown_recipe_says_which_there_are():
 
 def test_the_group_is_registered_with_an_index_cell():
     spec = recipes.PLANE
-    assert (spec.name, spec.group, spec.prog) == ("recipes", "Recipes", async_.SOURCE)
-    assert spec.web is not None
-    assert spec.web.editable is True
-    assert [c.name for c in spec.cells] == ["index"]
+    assert (spec.name, spec.group, spec.install.prog) == ("recipes", "Recipes", async_.SOURCE)
+    assert spec.install.web
+    assert spec.install.editable is True
+    assert [c.name for c in spec.install.cells] == ["index"]
     # The pages are made by the index, so each one's id is known: not declared child planes.
-    assert spec.planes == ()
+    assert spec.install.planes == ()
 
 
 def test_a_page_per_recipe_whose_cell_is_the_recipe_source():
@@ -242,7 +242,7 @@ def test_a_page_per_recipe_whose_cell_is_the_recipe_source():
     for name, spec in recipes.PAGES.items():
         assert spec.icon
         assert spec.description
-        (cell,) = spec.cells
+        (cell,) = spec.install.cells
         source = cell.source
         assert cell.name == name
         # The whole recipe, as it ships, then the entry that links it.
@@ -252,8 +252,8 @@ def test_a_page_per_recipe_whose_cell_is_the_recipe_source():
 
 @pytest.mark.parametrize(
     "source",
-    [c.source for c in recipes.PLANE.cells]
-    + [spec.cells[0].source for spec in recipes.PAGES.values()],
+    [c.source for c in recipes.PLANE.install.cells]
+    + [spec.install.cells[0].source for spec in recipes.PAGES.values()],
     ids=["index", *recipes.PAGES],
 )
 async def test_each_cell_loads_through_the_kernel_rewrites(store, source):
@@ -269,7 +269,7 @@ async def test_each_cell_loads_through_the_kernel_rewrites(store, source):
 
 
 async def test_the_index_makes_every_page_once_under_itself(store):
-    await store.run(nuspace.plane.add("root", spec=recipes.PLANE, id="r"))
+    await store.run(nuspace.specs.install(recipes.PLANE, parent="root", id="r"))
     index = (await _cells(store, "r"))["index"]
     browser = await _run_until_drawn(store, "r", index, until=_made(store, "r"))
     kids = await store.read(nu.List(_planes("r"))[:10])
@@ -289,7 +289,7 @@ async def test_the_index_makes_every_page_once_under_itself(store):
 
 
 async def test_a_removed_page_stays_removed(store):
-    await store.run(nuspace.plane.add("root", spec=recipes.PLANE, id="r"))
+    await store.run(nuspace.specs.install(recipes.PLANE, parent="root", id="r"))
     index = (await _cells(store, "r"))["index"]
     await _run_until_drawn(store, "r", index, settle=0.1, until=_made(store, "r"))
     await store.do(nuspace.cell.remove(recipes.page_id("r", "detail")))
@@ -300,7 +300,7 @@ async def test_a_removed_page_stays_removed(store):
 
 
 async def test_a_page_draws_its_recipe_linked_to_its_siblings(store):
-    await store.run(nuspace.plane.add("root", spec=recipes.PLANE, id="r"))
+    await store.run(nuspace.specs.install(recipes.PLANE, parent="root", id="r"))
     index = (await _cells(store, "r"))["index"]
     await _run_until_drawn(store, "r", index, until=_made(store, "r"))
     page = recipes.page_id("r", "catalog")

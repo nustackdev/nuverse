@@ -5,7 +5,6 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from nuspace.specs import PlaneSpec, registered_name
-from nuverse.progs.parallel import async_
 
 from .. import roles
 from . import CELLS, ICON, NAME
@@ -42,5 +41,4 @@ PLANE = PlaneSpec(
     description="A live pulse of the space, where / lands.",
     autoseed=True,
     install=install,
-    prog=async_.SOURCE,
 )

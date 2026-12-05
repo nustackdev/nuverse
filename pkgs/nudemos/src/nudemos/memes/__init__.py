@@ -21,7 +21,8 @@ extra brings it, ``pip install "nudemos[memes]"``.
 
 from __future__ import annotations
 
-from nuspace.specs import PlaneSpec, WebOptions
+from nuspace.specs import PlaneSpec
+from nuverse import installs
 from nuverse.progs.parallel import async_
 
 from . import cells, monitor, overview, sync
@@ -33,11 +34,13 @@ __all__ = ["PLANE"]
 PLANE = PlaneSpec(
     "memes",
     "Memes",
+    group="Demos",
     icon="flame",
     description="A live terminal over meme launches, synced from Solana.",
-    web=WebOptions(editable=True, width="board"),
-    cells=cells.ROOT,
-    planes=(overview.PLANE, monitor.PLANE, sync.PLANE),
-    group="Demos",
-    prog=async_.SOURCE,
+    install=installs.plane(
+        async_.SOURCE,
+        cells=cells.ROOT,
+        planes=(overview.PLANE, monitor.PLANE, sync.PLANE),
+        width="board",
+    ),
 )

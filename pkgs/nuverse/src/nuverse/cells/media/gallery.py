@@ -25,6 +25,7 @@ from nuspace.places import here_id
 from nuspace.shapes.content import entries
 from nuspace.specs import CellSpec
 from nuspace.utils import MintId
+from nuverse import installs
 
 from ...contents.file import FileContent, draw, slots
 from .. import source
@@ -190,9 +191,8 @@ def out() -> nu.Nu:
 CELL = CellSpec(
     "gallery",
     "Gallery",
-    source(__name__),
     description="Images, videos and sound dropped in a grid, kept as file content.",
     group="Media",
     icon="images",
-    classes=("web",),
+    install=installs.cell(source(__name__)),
 )

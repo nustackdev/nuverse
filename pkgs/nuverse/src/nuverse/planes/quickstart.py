@@ -28,7 +28,8 @@ import nustd.ui
 from nuspace._telemetry.usage import track
 from nuspace.ops.interactions import Fabrics
 from nuspace.shapes import Space
-from nuspace.specs import CellSpec, PlaneSpec, WebOptions
+from nuspace.specs import PlaneSpec
+from nuverse import installs
 from nuverse.progs.parallel import async_
 
 
@@ -324,7 +325,7 @@ def open_made(spec):
     def go(pid):
         gone = nuspace.cell.exists(nu.Str(pid)).not_()
         return (pid.set(nuspace.atomic(newest))
-                >> nu.IfDo(nuspace.atomic(gone), nuspace.plane.add(ROOT, spec=spec, into=pid))
+                >> nu.IfDo(nuspace.atomic(gone), nuspace.specs.install(spec, parent=ROOT, into=pid))
                 >> track("quickstart_demo_opened") >> View.history.push(web.href(nu.Str(pid))))
     return nu.let(go, pid="")
 
@@ -332,7 +333,7 @@ def open_made(spec):
 def make_page(plane):
     def go(pid):
         named = free_name(plane, "My first page")
-        return (nuspace.plane.add(plane, spec=empty.PLANE, name=named, into=pid)
+        return (nuspace.specs.install(empty.PLANE, parent=plane, name=named, into=pid)
                 >> track("quickstart_page_made") >> View.history.push(web.href(nu.Str(pid))))
     return nu.let(go, pid="")
 
@@ -349,20 +350,22 @@ def out(plane):
 
 
 PLANE = PlaneSpec(
-    "quickstart",  # nuverse.quickstart, what --with quickstart resolves to
+    "quickstart",
     "Quickstart",
+    group="Quickstart",
     icon="emoji:👋",
     description="Your first page: what a space is, one live cell to change, where to go next.",
-    cells=(
-        CellSpec("welcome", "Welcome", WELCOME, classes=("web",)),
-        CellSpec("dial", "Dial", DIAL, classes=("web",)),
-        CellSpec("meter", "Meter", METER, classes=("web",)),
-        CellSpec("agent", "Agent", AGENT, classes=("web",)),
-        CellSpec("next", "Next", NEXT, classes=("web",)),
+    install=installs.plane(
+        async_.SOURCE,
+        cells=(
+            ("welcome", WELCOME),
+            ("dial", DIAL),
+            ("meter", METER),
+            ("agent", AGENT),
+            ("next", NEXT),
+        ),
+        name="Quickstart",
     ),
-    group="Quickstart",
-    web=WebOptions(editable=True),
-    prog=async_.SOURCE,
 )
 
 

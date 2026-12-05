@@ -29,8 +29,9 @@ import nuspace.web as web
 import nustd.ui
 from nuspace import shapes
 from nuspace.shapes import ROOT
-from nuspace.specs import CellSpec, PlaneSpec, WebOptions
+from nuspace.specs import PlaneSpec
 from nuspace.utils.tree import stamped
+from nuverse import installs
 from nuverse.planes import shim
 from nuverse.planes.runs import count_column, id_column, ids
 from nuverse.progs.parallel import async_
@@ -219,13 +220,8 @@ TABLE = shim("planes", "listing")
 PLANE = PlaneSpec(
     "planes",
     "Planes",
+    group="System",
     icon="layers",
     description="The planes by spec, and the planes at the top, kept live.",
-    cells=(
-        CellSpec("by_spec", "By spec", BY_SPEC, classes=("web",)),
-        CellSpec("planes", "Planes", TABLE, classes=("web",)),
-    ),
-    group="System",
-    web=WebOptions(editable=True),
-    prog=async_.SOURCE,
+    install=installs.plane(async_.SOURCE, cells=(("by_spec", BY_SPEC), ("planes", TABLE))),
 )

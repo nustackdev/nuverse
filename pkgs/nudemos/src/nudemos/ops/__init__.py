@@ -25,7 +25,8 @@ an incident, the status page turns, the runbook rolls it back.
 
 from __future__ import annotations
 
-from nuspace.specs import PlaneSpec, WebOptions
+from nuspace.specs import PlaneSpec
+from nuverse import installs
 from nuverse.progs.parallel import async_
 
 from .. import bases
@@ -38,11 +39,10 @@ __all__ = ["PLANE"]
 PLANE = PlaneSpec(
     "ops",
     "Ops",
+    group="Demos",
     icon="server",
     description="A small team's ops space: jobs, logs, deploys and incidents, all running live.",
-    cells=cells.ROOT,
-    group="Demos",
-    web=WebOptions(editable=True, width="board"),
-    prog=async_.SOURCE,
-    install=bases.once("nudemos.ops"),
+    install=bases.once(
+        "nudemos.ops", installs.plane(async_.SOURCE, cells=cells.ROOT, width="board", name="Ops")
+    ),
 )

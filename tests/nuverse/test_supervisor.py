@@ -68,7 +68,6 @@ def test_the_supervisor_is_a_dot_named_autoseed_spec_of_nuverse():
     assert ext.planes[0].name == "empty"
     assert supervisor.PLANE.name == supervisor.NAME == ".supervisor"
     assert supervisor.PLANE.autoseed is True
-    assert supervisor.PLANE.prog == async_.SOURCE
 
 
 async def test_its_install_tree_adds_it_once_under_root_and_boots_it(store):

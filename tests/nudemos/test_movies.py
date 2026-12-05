@@ -144,7 +144,7 @@ async def _made(store, base: str, kind: str, key: str, n: int) -> bool:
 @pytest.fixture
 async def seeded(store):
     """A cinematheque at ``m``, its ``add`` cell run once: the films, their pages, the people."""
-    await store.run(nuspace.plane.add("root", spec=PLANE, id="m"))
+    await store.run(nuspace.specs.install(PLANE, parent="root", id="m"))
     tab = _Browser()
     task = await _run(store, "m", (await _cells(store, "m"))["add"], tab)
     try:
@@ -160,8 +160,8 @@ async def seeded(store):
 
 
 def test_the_root_holds_the_cinematheque_cells():
-    assert [c.name for c in PLANE.cells] == ["welcome", "stats", "add", "films", "wall"]
-    assert PLANE.planes == ()
+    assert [c.name for c in PLANE.install.cells] == ["welcome", "stats", "add", "films", "wall"]
+    assert PLANE.install.planes == ()
 
 
 def test_the_opening_films_connect():

@@ -231,5 +231,4 @@ PLANE = PlaneSpec(
     description="Takes removed planes off every desk.",
     autoseed=True,
     install=install,
-    prog=async_.SOURCE,
 )

@@ -34,8 +34,9 @@ import nustd.ui
 from nuspace import Space, web
 from nuspace.ops import node
 from nuspace.shapes import PLANE
-from nuspace.specs import PlaneSpec, WebOptions
+from nuspace.specs import PlaneSpec
 from nuspace.utils import MintId
+from nuverse import installs
 from nuverse.progs.parallel import async_, multiproc
 
 from .. import bases, headless
@@ -473,16 +474,13 @@ def open_customer(
 
     Its id is minted and kept in the store first, so a second open finds it.
     """
-    from .cells import specs
     from .pages import CUSTOMER_CELLS
 
     spec = PlaneSpec(
         CUSTOMER,
         "Customer",
         icon="user",
-        cells=specs(CUSTOMER_CELLS),
-        web=WebOptions(editable=True, width="board"),
-        prog=async_.SOURCE,
+        install=installs.plane(async_.SOURCE, cells=CUSTOMER_CELLS, width="board"),
     )
     held = SHOP.customers[cid]
 
@@ -490,7 +488,7 @@ def open_customer(
         pid = nu.Str(page)
         about = nuspace.atomic(nuspace.cell.set_meta(pid, nu.Dict.of(customer=cid)))
         named = node.free_name(under, name)
-        make = nuspace.plane.add(under, spec=spec, id=pid, name=named) >> about
+        make = nuspace.specs.install(spec, parent=under, id=pid, name=named) >> about
         return headless.once(pid, make) >> history.push(web.href(pid))
 
     claimed = nuspace.atomic(held.init(MintId("p")))

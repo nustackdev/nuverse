@@ -2,6 +2,7 @@
 
 The full commit stream, every package. Newest first.
 
+- Add install builders so plane and cell specs stay short under the new shape
 - Follow nuspace moving init and system plane installs into the kernel
 - Plane progs live under progs, named by policy and placement, with system planes beside
 - Spec cells that draw carry the web class, so pages draw in tabs again

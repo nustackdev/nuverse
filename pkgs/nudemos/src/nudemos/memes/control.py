@@ -22,6 +22,7 @@ import nuspace.specs
 import nuspace.web
 import nuverse.system_planes.supervisor
 from nuspace.ops import node
+from nuverse import installs
 from nuverse.progs.parallel import async_, multiproc
 
 from .. import bases
@@ -104,9 +105,7 @@ def make_token(root: nu.StrArg, mint: nu.StrArg, name: nu.StrArg | None = None) 
         TOKEN,
         "Token",
         icon="coins",
-        cells=CELLS,
-        web=nuspace.specs.WebOptions(editable=True, width="board"),
-        prog=async_.SOURCE,
+        install=installs.plane(async_.SOURCE, cells=CELLS, width="board"),
     )
     held = made_at(root).token_planes[mint]
 
@@ -114,9 +113,9 @@ def make_token(root: nu.StrArg, mint: nu.StrArg, name: nu.StrArg | None = None) 
         pid = nu.Str(page)
         meta = nu.Dict.of(mint=mint)
         return (
-            nuspace.plane.add(
-                nu.Str(under),
-                spec=spec,
+            nuspace.specs.install(
+                spec,
+                parent=nu.Str(under),
                 name=node.free_name(nu.Str(under), mint if name is None else name),
                 into=page,
             )

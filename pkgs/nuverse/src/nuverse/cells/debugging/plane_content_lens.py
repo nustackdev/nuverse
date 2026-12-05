@@ -11,6 +11,7 @@ import nu
 import nuspace
 from nuspace.places import here_container
 from nuspace.specs import CellSpec, content_specs
+from nuverse import installs
 
 from .. import source
 from ._content_lens import picked
@@ -30,9 +31,8 @@ def out() -> nu.Nu:
 CELL = CellSpec(
     "plane_content_lens",
     "Plane content lens",
-    source(__name__),
     description="Browses one plane's own content items by kind, raw and rendered. This plane first.",
     group="Debugging",
     icon="folder-open",
-    classes=("web",),
+    install=installs.cell(source(__name__)),
 )

@@ -31,8 +31,9 @@ import nustd.kv
 import nustd.time
 from nuspace import Space
 from nuspace.ops import node
-from nuspace.specs import CellSpec, PlaneSpec, WebOptions
+from nuspace.specs import PlaneSpec
 from nuspace.utils import MintId
+from nuverse import installs
 from nuverse.progs.parallel import async_, multiproc
 
 from .. import bases, headless
@@ -65,7 +66,6 @@ __all__ = [
     "seed",
     "set_status",
     "source_plane",
-    "specs",
     "whole",
 ]
 
@@ -82,14 +82,6 @@ SPEC = "nudemos.research"
 
 #: The desk plane's id, one index read. NULL while the space has no desk.
 BASE_ID = bases.newest(SPEC)
-
-
-def specs(cells: tuple[tuple[str, str], ...]) -> tuple[CellSpec, ...]:
-    """``(name, source)`` per cell as the CellSpecs a PlaneSpec nests, each named ``name``."""
-    return tuple(
-        CellSpec(name, name.replace("_", " ").capitalize(), src, classes=("web",))
-        for name, src in cells
-    )
 
 
 class Planes(nu.Shape):
@@ -236,9 +228,7 @@ def _page(
     spec = PlaneSpec(
         f"{ROOT}_{kind}",
         kind.title(),
-        cells=specs(cells),
-        web=WebOptions(editable=True, width="board"),
-        prog=async_.SOURCE,
+        install=installs.plane(async_.SOURCE, cells=cells, width="board"),
     )
 
     def make(made: nu.ObjectRef, under: nu.ObjectRef) -> nu.Nu:
@@ -248,7 +238,7 @@ def _page(
         )
         parent = nu.Str(under)
         return (
-            nuspace.plane.add(parent, spec=spec, name=node.free_name(parent, name), into=made)
+            nuspace.specs.install(spec, parent=parent, name=node.free_name(parent, name), into=made)
             >> nuspace.atomic(marked)
             >> nuspace.atomic(held.set(pid))
         )

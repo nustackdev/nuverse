@@ -13,6 +13,7 @@ import nuspace
 import nustd.ui
 import nustd.ui.lens
 from nuspace.specs import CellSpec
+from nuverse import installs
 
 from ._options import cell_options, cell_page
 
@@ -79,9 +80,8 @@ out = lens(
 CELL = CellSpec(
     "cell_lens",
     "Cell lens",
-    _SOURCE,
     description="Browses one cell of this plane, picked from a dropdown.",
     group="Debugging",
     icon="box",
-    classes=("web",),
+    install=installs.cell(_SOURCE),
 )

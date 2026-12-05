@@ -37,7 +37,8 @@ from typing import TYPE_CHECKING
 
 import nu
 import nuspace
-from nuspace.specs import CellSpec, PlaneSpec, WebOptions
+from nuspace.specs import PlaneSpec
+from nuverse import installs
 from nuverse.progs.parallel import async_
 
 from .. import headless
@@ -80,8 +81,6 @@ _PAGES = (
     ("settings", "Settings", "wrench"),
     ("landing", "Landing", "rocket"),
 )
-
-_WEB = WebOptions(editable=True, width="board")
 
 
 def page_id(base: str, recipe: str) -> str:
@@ -128,9 +127,10 @@ PAGES = {
         label,
         icon=icon,
         description=_summary(recipe),
-        cells=(CellSpec(recipe, label, _source(recipe), classes=("web",)),),
-        web=_WEB,
-        prog=async_.SOURCE,
+        # A page held once under its index (its id is the index's): it names itself.
+        install=installs.plane(
+            async_.SOURCE, cells=((recipe, _source(recipe)),), width="board", name=label
+        ),
     )
     for recipe, label, icon in _PAGES
 }
@@ -145,7 +145,7 @@ def make_pages(base: nu.StrArg) -> nu.Nu:
     made = []
     for recipe, spec in PAGES.items():
         pid = nu.Str(base) + "-" + recipe
-        made.append(headless.once(pid, nuspace.plane.add(base, spec=spec, id=pid)))
+        made.append(headless.once(pid, nuspace.specs.install(spec, parent=base, id=pid)))
     return nu.Sequential(*made)
 
 
@@ -183,10 +183,8 @@ def out(plane):
 PLANE = PlaneSpec(
     "recipes",
     "Recipes",
+    group="Recipes",
     icon="compass",
     description="Whole pages from the kit in plain Python: a dashboard, a detail page, a catalog, settings, a landing.",
-    cells=(CellSpec("index", "Index", INDEX, classes=("web",)),),
-    web=_WEB,
-    group="Recipes",
-    prog=async_.SOURCE,
+    install=installs.plane(async_.SOURCE, cells=(("index", INDEX),), width="board"),
 )

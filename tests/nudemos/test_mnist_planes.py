@@ -19,7 +19,7 @@ from nuverse.progs.parallel import async_
 
 
 SPECS = [PLANE, launch.PLANE, compare.PLANE, read.PLANE, run.PAGE]
-SOURCES = {f"{spec.name}.{c.name}": c.source for spec in SPECS for c in spec.cells}
+SOURCES = {f"{spec.name}.{c.name}": c.source for spec in SPECS for c in spec.install.cells}
 SOURCES["job.train"] = job_source({})
 
 
@@ -52,25 +52,27 @@ def test_discovery_finds_the_mnist_plane():
 
 def test_the_mnist_plane_nests_launch_compare_and_read():
     assert PLANE.group == "Demos"
-    assert PLANE.planes == (launch.PLANE, compare.PLANE, read.PLANE)
-    assert all(spec.prog == async_.SOURCE and spec.icon and spec.description for spec in SPECS)
+    assert PLANE.install.planes == (launch.PLANE, compare.PLANE, read.PLANE)
+    assert all(
+        spec.install.prog == async_.SOURCE and spec.icon and spec.description for spec in SPECS
+    )
 
 
 async def test_the_mnist_plane_is_created_with_its_children(store):
-    await store.run(nuspace.plane.add("root", spec=PLANE, id="m"))
+    await store.run(nuspace.specs.install(PLANE, parent="root", id="m"))
     kids = await store.read(_planes("m"))
     assert [await store.read(Space.nodes[k].spec) for k in kids] == [
         "mnist_launch",
         "mnist_compare",
         "mnist_read",
     ]
-    for kid, spec in zip(kids, PLANE.planes, strict=True):
+    for kid, spec in zip(kids, PLANE.install.planes, strict=True):
         ids = await store.read(_cells(kid))
         cells = [
             (await store.read(nuspace.cell.title(c)), await store.read(Space.nodes[c].prog))
             for c in ids
         ]
-        assert cells == [(c.name, c.source) for c in spec.cells]
+        assert cells == [(c.name, c.source) for c in spec.install.cells]
 
 
 @pytest.mark.parametrize("name", list(SOURCES))
@@ -99,7 +101,7 @@ def test_lr_text_reads_like_people_write_it():
 async def test_compare_ticks_are_made_once_and_kept(store):
     from nudemos.mnist.state import Pick, picks_made
 
-    await store.run(nuspace.plane.add("root", spec=PLANE, id="m"))
+    await store.run(nuspace.specs.install(PLANE, parent="root", id="m"))
     kids = await store.read(_planes("m"))
     specs = [await store.read(Space.nodes[k].spec) for k in kids]
     c = kids[specs.index("mnist_compare")]
@@ -117,7 +119,7 @@ async def test_compare_ticks_are_made_once_and_kept(store):
 
 @pytest.mark.parametrize("cell", ["table", "overlay"])
 def test_compare_makes_its_ticks_before_reading_them(cell):
-    source = {c.name: c.source for c in compare.PLANE.cells}[cell]
+    source = {c.name: c.source for c in compare.PLANE.install.cells}[cell]
     assert "return TICKS >> " in source
 
 

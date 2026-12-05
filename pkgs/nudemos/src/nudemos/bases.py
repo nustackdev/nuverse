@@ -12,11 +12,12 @@ since raises ``Removed``.
 
 A demo a space holds once (data, research, ops) finds its root as the
 newest plane made from its spec (:func:`newest`), wherever the asking cell
-sits, and keeps it once through its spec's install tree (:func:`once`).
+sits, and keeps it once through its spec's install (:func:`once`).
 """
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 import nu
@@ -24,9 +25,7 @@ import nuspace
 import nustd.kv
 from nuspace import Space
 from nuspace.errors import Exists, Missing, Removed
-from nuspace.shapes import ROOT
 from nuspace.specs import PlaneSpec, registered_name
-from nuspace.specs.ops import add_plane
 from nuspace.utils import Require
 from nuspace.utils.checks import refuse
 
@@ -35,7 +34,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
 
-__all__ = ["Belongs", "base_of", "belongs", "newest", "once", "recorded"]
+__all__ = ["Belongs", "Once", "base_of", "belongs", "newest", "once", "recorded"]
 
 
 class Belongs(nu.Shape):
@@ -60,38 +59,44 @@ def _held(spec: str) -> nu.Bool:
     return nu.Bool(nu.If(nu.IsNull(last), False, nuspace.cell.exists(last)))
 
 
-def once(spec: str) -> Callable[..., nu.Nu]:
-    """The install tree of a demo a space holds once: its plane made only while the space has none.
+@dataclass(frozen=True)
+class Once:
+    """The install of a demo a space holds once, from :func:`once`. Plain data, called as an install."""
 
-    For ``PlaneSpec(install=once("nudemos.data"))``, called as a spec's install
-    is (``install(spec, id=, parent=, name=)``). Seeding (no placement) makes
-    it under root, named by its label when free (else a generated name),
-    told to telemetry as made by the system, and does nothing when the
-    space holds one already: safe to run again. The web's ``+`` (a
-    placement) makes it where asked, and is refused while the space holds
-    one, as the old reserved key refused a second. One removed does not
-    count: a new one can be made. Runs on its own (its add brackets itself).
+    spec: str
+    inner: Callable[..., nu.Nu]
 
-    Args:
-        spec: The name the spec registers under, the same :func:`newest` reads.
-    """
-
-    def install(
+    def __call__(
+        self,
         found: PlaneSpec,
         *,
         id: nu.StrArg | None = None,
         parent: nu.StrArg | None = None,
         name: nu.StrArg | None = None,
     ) -> nu.Nu:
-        held = nuspace.atomic(_held(spec))
+        """``inner``, while the space holds none: skipped when seeding, refused when placed."""
+        held = nuspace.atomic(_held(self.spec))
         if id is None and parent is None and name is None:
-            seeded = add_plane(found, parent=ROOT, origin="system")
-            return nu.IfDo(nu.Bool(held).not_(), seeded)
+            return nu.IfDo(nu.Bool(held).not_(), self.inner(found))
         taken = refuse(held, Exists, "the space holds a ", found.label, " already: one per space")
-        made = add_plane(found, id, parent=ROOT if parent is None else parent, name=name)
-        return taken >> made
+        return taken >> self.inner(found, id=id, parent=parent, name=name)
 
-    return install
+
+def once(spec: str, inner: Callable[..., nu.Nu]) -> Once:
+    """The install of a demo a space holds once: ``inner`` run only while the space has none.
+
+    For ``PlaneSpec(install=once("nudemos.data", installs.plane(...)))``,
+    called as a spec's install is (``install(spec, id=, parent=, name=)``).
+    Seeding (no placement) runs ``inner`` with no placement too, and does
+    nothing when the space holds one already: safe to run again. The web's
+    ``+`` (a placement) runs it where asked, and is refused while the space
+    holds one. One removed does not count: a new one can be made.
+
+    Args:
+        spec: The name the spec registers under, the same :func:`newest` reads.
+        inner: The install that makes the plane (eg :func:`nuverse.installs.plane`).
+    """
+    return Once(spec, inner)
 
 
 def belongs(plane: nu.StrArg, base: nu.StrArg) -> nu.Nu:

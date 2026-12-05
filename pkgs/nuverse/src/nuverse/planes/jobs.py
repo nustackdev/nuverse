@@ -29,7 +29,8 @@ import nustd.ui
 from nuspace.kernel import init
 from nuspace.ops.interactions import Fabrics
 from nuspace.ops.node import free_name
-from nuspace.specs import CellSpec, PlaneSpec, WebOptions
+from nuspace.specs import PlaneSpec
+from nuverse import installs
 from nuverse.planes import shim
 from nuverse.progs.parallel import async_, multiproc
 from nuverse.system_planes import supervisor
@@ -104,8 +105,7 @@ JOB = PlaneSpec(
     "nuverse.job",
     "New job",
     description="A headless plane that runs code.",
-    cells=(CellSpec("main", "Main", MAIN),),
-    prog=multiproc.SOURCE,
+    install=installs.plane(multiproc.SOURCE, cells=(installs.Cell("main", MAIN, ()),), web=False),
 )
 
 
@@ -259,7 +259,7 @@ def create(plane: nu.StrArg, name: nu.StrArg) -> nu.Nu:
     def make(into: nu.ObjectRef) -> nu.Nu:
         job = nu.Str(into)
         called = free_name(plane, name)
-        return nuspace.plane.add(plane, spec=JOB, name=called, into=into) >> nuspace.atomic(
+        return nuspace.specs.install(JOB, parent=plane, name=called, into=into) >> nuspace.atomic(
             JOBS.made.set_item(job, True) >> JOBS.selected.set(job)
         )
 
@@ -449,14 +449,8 @@ DETAIL = shim("jobs", "detail")
 PLANE = PlaneSpec(
     "jobs",
     "Jobs",
+    group="System",
     icon="briefcase",
     description="Headless planes that run code: make them, boot them, restart them.",
-    cells=(
-        CellSpec("jobs", "Jobs", TABLE, classes=("web",)),
-        CellSpec("new", "New", NEW, classes=("web",)),
-        CellSpec("job", "Job", DETAIL, classes=("web",)),
-    ),
-    group="System",
-    web=WebOptions(editable=True),
-    prog=async_.SOURCE,
+    install=installs.plane(async_.SOURCE, cells=(("jobs", TABLE), ("new", NEW), ("job", DETAIL))),
 )

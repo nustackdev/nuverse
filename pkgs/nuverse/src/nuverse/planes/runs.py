@@ -17,7 +17,8 @@ import nu
 import nuspace
 import nuspace.web as web
 import nustd.ui
-from nuspace.specs import CellSpec, PlaneSpec, WebOptions
+from nuspace.specs import PlaneSpec
+from nuverse import installs
 from nuverse.planes import shim
 from nuverse.progs.parallel import async_
 
@@ -302,14 +303,10 @@ CELLS = shim("runs", "cells")
 PLANE = PlaneSpec(
     "runs",
     "Runs",
+    group="System",
     icon="activity",
     description="Live runs and the cells executing in them, kept live.",
-    cells=(
-        CellSpec("counts", "Counts", COUNTS, classes=("web",)),
-        CellSpec("live", "Live", LIVE, classes=("web",)),
-        CellSpec("cells", "Cells", CELLS, classes=("web",)),
+    install=installs.plane(
+        async_.SOURCE, cells=(("counts", COUNTS), ("live", LIVE), ("cells", CELLS))
     ),
-    group="System",
-    web=WebOptions(editable=True),
-    prog=async_.SOURCE,
 )

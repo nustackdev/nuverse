@@ -360,5 +360,4 @@ PLANE = PlaneSpec(
     description="Counts the planes and cells added to the space, by day, for Home.",
     autoseed=True,
     install=install,
-    prog=async_.SOURCE,
 )

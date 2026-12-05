@@ -18,8 +18,6 @@ tables take rows from :mod:`.views`, a page column turned into a link by
 
 from __future__ import annotations
 
-from nuspace.specs import CellSpec
-
 
 __all__ = ["FOLDERS", "INCIDENT_CELLS", "JOB", "ROOT"]
 
@@ -173,10 +171,10 @@ def out(plane):
 
 
 ROOT = (
-    CellSpec("welcome", "Welcome", WELCOME, classes=("web",)),
-    CellSpec("pulse", "Pulse", PULSE, classes=("web",)),
-    CellSpec("live", "Live", LIVE, classes=("web",)),
-    CellSpec("feed", "Feed", FEED, classes=("web",)),
+    ("welcome", WELCOME),
+    ("pulse", PULSE),
+    ("live", LIVE),
+    ("feed", FEED),
 )
 
 

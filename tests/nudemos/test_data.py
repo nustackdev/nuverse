@@ -141,7 +141,7 @@ async def test_the_first_open_writes_the_history_and_starts_the_jobs_once(store)
     from nuspace import Space
     from nuverse.system_planes import supervisor
 
-    await store.run(nuspace.plane.add("root", spec=data.PLANE, id="o"))
+    await store.run(nuspace.specs.install(data.PLANE, parent="root", id="o"))
     assert await store.read(kit.ROOT_ID) == "o"
     await store.run(kit.seed(nu.Str("o")))
     await store.run(kit.seed(nu.Str("o")))

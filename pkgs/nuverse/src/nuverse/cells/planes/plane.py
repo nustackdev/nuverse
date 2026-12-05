@@ -16,6 +16,7 @@ import nustd.ui
 from nuspace.ops.node import free_name
 from nuspace.places import here_container
 from nuspace.specs import CellSpec
+from nuverse import installs
 from nuverse.planes import empty
 
 from .. import source
@@ -40,8 +41,8 @@ LINK = nustd.ui.PageLinkRef("plane")
 def _make(held: nu.Ref) -> nu.Nu:
     """An empty plane under the cell's own, its id into ``held``. Brackets itself."""
     return nu.let(
-        lambda parent: nuspace.plane.add(
-            nu.Str(parent), spec=empty.PLANE, name=free_name(nu.Str(parent), NAME), into=held
+        lambda parent: nuspace.specs.install(
+            empty.PLANE, parent=nu.Str(parent), name=free_name(nu.Str(parent), NAME), into=held
         ),
         parent=nu.Str(here_container()),
     )
@@ -67,9 +68,8 @@ def out() -> nu.Nu:
 CELL = CellSpec(
     "plane",
     "Plane",
-    source(__name__),
     description="A new plane under this one, and a link to it here.",
     group="Planes",
     icon="file-plus",
-    classes=("web",),
+    install=installs.cell(source(__name__)),
 )

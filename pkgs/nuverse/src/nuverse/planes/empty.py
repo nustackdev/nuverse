@@ -10,7 +10,8 @@ entry of the ``+`` list, and what the planes made from it record as spec.
 
 from __future__ import annotations
 
-from nuspace.specs import PlaneSpec, WebOptions
+from nuspace.specs import PlaneSpec
+from nuverse import installs
 from nuverse.progs.parallel import async_
 
 
@@ -21,6 +22,5 @@ PLANE = PlaneSpec(
     "empty",
     "Empty",
     description="An empty plane. Add cells with /, or nest planes under it.",
-    web=WebOptions(editable=True),
-    prog=async_.SOURCE,
+    install=installs.plane(async_.SOURCE),
 )

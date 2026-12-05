@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING
 
 from nuspace.shapes.node import ROOT
 from nuspace.specs import CellSpec
+from nuverse import installs
 
 from .. import source
 from ._content_lens import browse
@@ -26,9 +27,8 @@ def out() -> nu.Nu:
 CELL = CellSpec(
     "space_content_lens",
     "Space content lens",
-    source(__name__),
     description="Browses the space's own content items by kind, raw and rendered.",
     group="Debugging",
     icon="library",
-    classes=("web",),
+    install=installs.cell(source(__name__)),
 )

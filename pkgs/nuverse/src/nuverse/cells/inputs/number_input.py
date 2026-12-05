@@ -14,6 +14,7 @@ import nuspace
 import nustd.kv
 import nustd.ui
 from nuspace.specs import CellSpec
+from nuverse import installs
 
 from ...contents.number import Number, NumberContent
 from .. import source
@@ -58,9 +59,8 @@ def out() -> nu.Nu:
 CELL = CellSpec(
     "number_input",
     "Number input",
-    source(__name__),
     description="A number kept as number content, with its bounds and step under Config.",
     group="Inputs",
     icon="hash",
-    classes=("web",),
+    install=installs.cell(source(__name__)),
 )

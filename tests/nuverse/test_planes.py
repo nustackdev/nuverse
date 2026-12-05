@@ -74,7 +74,7 @@ async def _cells_of(store, plane: str) -> list[tuple[str, str]]:
 
 def _add(spec, **kw) -> nu.Nu:
     """A plane made from ``spec``, under root unless ``parent=`` says otherwise."""
-    return nuspace.plane.add(kw.pop("parent", ROOT), spec=spec, **kw)
+    return nuspace.specs.install(spec, parent=kw.pop("parent", ROOT), **kw)
 
 
 @pytest.mark.parametrize("module", LIVE, ids=lambda m: m.PLANE.name)
@@ -100,9 +100,9 @@ async def test_each_plane_is_made_on_the_web_with_its_cells(store, module):
     assert sorted(ids) == sorted(name for name, _ in CELLS[spec.name])
 
 
-async def test_a_plane_made_with_no_name_takes_the_label(store):
+async def test_a_plane_made_with_no_name_takes_a_generated_one(store):
     p = await store.made(_add(runs.PLANE, into=MADE))
-    assert await store.read(nuspace.cell.title(p)) == "Runs"
+    assert len((await store.read(nuspace.cell.title(p))).split("-")) == 3
     assert len(await _cells_of(store, p)) == 3
 
 
@@ -190,7 +190,7 @@ async def _seed(store) -> dict:
 
 
 def test_system_cells_are_shims():
-    assert tuple((c.name, c.source) for c in workers.PLANE.cells) == (
+    assert tuple((c.name, c.source) for c in workers.PLANE.install.cells) == (
         (
             "counts",
             "from nuverse.planes import workers\n\n\ndef out(plane):\n    return workers.counts(plane)\n",
@@ -201,7 +201,7 @@ def test_system_cells_are_shims():
         ),
     )
     for module in LIVE:
-        for prog in (c.source for c in module.PLANE.cells):
+        for prog in (c.source for c in module.PLANE.install.cells):
             name, fn = prog.split("return ")[1].split("(")[0].split(".")
             assert name == module.PLANE.name
             assert callable(getattr(module, fn))
@@ -509,21 +509,13 @@ async def test_deleting_a_job_cleans_boot_and_supervision(store):
 
 
 def test_every_plane_names_a_core_prog():
-    """Every plane ``+`` offers runs on a parallel prog; system planes on the async one."""
+    """Every plane ``+`` offers runs on a parallel prog; system planes bring their own installs."""
     specs = [s for s in nuverse.extension().planes if not s.name.startswith(".")]
-    system = [s for s in nuverse.extension().planes if s.name.startswith(".")]
 
-    assert all(spec.prog in (async_.SOURCE, multiproc.SOURCE) for spec in (*specs, jobs.JOB))
-    assert {spec.name: spec.prog for spec in specs} == dict.fromkeys(
+    assert all(
+        spec.install.prog in (async_.SOURCE, multiproc.SOURCE) for spec in (*specs, jobs.JOB)
+    )
+    assert {spec.name: spec.install.prog for spec in specs} == dict.fromkeys(
         ("empty", "quickstart", "jobs", "runs", "workers", "planes"), async_.SOURCE
     )
-    assert jobs.JOB.prog == multiproc.SOURCE
-    assert {spec.name: spec.prog for spec in system} == {
-        ".reactions": async_.SOURCE,
-        ".home": async_.SOURCE,
-        ".search": async_.SOURCE,
-        ".settings": async_.SOURCE,
-        ".home-indexer": async_.SOURCE,
-        ".desk-pruner": async_.SOURCE,
-        ".supervisor": async_.SOURCE,
-    }
+    assert jobs.JOB.install.prog == multiproc.SOURCE

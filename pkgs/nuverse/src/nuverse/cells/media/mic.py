@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING
 import nu
 import nustd.ui
 from nuspace.specs import CellSpec
+from nuverse import installs
 
 from ...contents.file import FileContent, draw
 from .. import source
@@ -48,9 +49,8 @@ def out() -> nu.Nu:
 CELL = CellSpec(
     "mic",
     "Microphone",
-    source(__name__),
     description="A sound recorded in place, kept as file content in the blob store.",
     group="Media",
     icon="mic",
-    classes=("web",),
+    install=installs.cell(source(__name__)),
 )

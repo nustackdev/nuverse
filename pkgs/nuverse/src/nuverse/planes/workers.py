@@ -18,7 +18,8 @@ import nu
 import nuspace
 import nuspace.web as web
 import nustd.ui
-from nuspace.specs import CellSpec, PlaneSpec, WebOptions
+from nuspace.specs import PlaneSpec
+from nuverse import installs
 from nuverse.planes import shim
 from nuverse.planes.runs import (
     LIVE_INDEX,
@@ -157,13 +158,8 @@ TABLE = shim("workers", "listing")
 PLANE = PlaneSpec(
     "workers",
     "Workers",
+    group="System",
     icon="cpu",
     description="The carriers the kernel's runs sit on, kept live.",
-    cells=(
-        CellSpec("counts", "Counts", COUNTS, classes=("web",)),
-        CellSpec("workers", "Workers", TABLE, classes=("web",)),
-    ),
-    group="System",
-    web=WebOptions(editable=True),
-    prog=async_.SOURCE,
+    install=installs.plane(async_.SOURCE, cells=(("counts", COUNTS), ("workers", TABLE))),
 )

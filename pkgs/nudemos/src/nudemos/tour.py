@@ -6,7 +6,8 @@ creates one by one, each running its own prog, with its own cells and state.
 
 from __future__ import annotations
 
-from nuspace.specs import CellSpec, PlaneSpec, WebOptions
+from nuspace.specs import PlaneSpec
+from nuverse import installs
 from nuverse.progs.parallel import async_
 
 from . import counter, sampled
@@ -37,11 +38,10 @@ out = nustd.ui.MarkdownRef("intro").set(TEXT) >> nu.ForeverDo(nu.Delay(3600.0))
 PLANE = PlaneSpec(
     "tour",
     "Nu demos",
+    group="Demos",
     icon="compass",
     description="A counter and a sampled series, nested under one plane.",
-    web=WebOptions(editable=True),
-    cells=(CellSpec("intro", "Intro", INTRO, classes=("web",)),),
-    planes=(counter.PLANE, sampled.PLANE),
-    group="Demos",
-    prog=async_.SOURCE,
+    install=installs.plane(
+        async_.SOURCE, cells=(("intro", INTRO),), planes=(counter.PLANE, sampled.PLANE)
+    ),
 )

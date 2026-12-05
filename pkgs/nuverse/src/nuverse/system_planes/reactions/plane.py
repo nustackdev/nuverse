@@ -124,5 +124,4 @@ PLANE = PlaneSpec(
     description="Runs a plane when something it watches changes.",
     autoseed=True,
     install=install,
-    prog=async_.SOURCE,
 )

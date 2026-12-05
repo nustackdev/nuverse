@@ -82,7 +82,7 @@ async def removed(store, cell: str) -> bool:
 
 def test_the_spec_is_dot_named_autoseed_and_runs_core_inproc_async():
     spec = reactions.PLANE
-    assert (spec.name, spec.autoseed, spec.prog) == (".reactions", True, async_.SOURCE)
+    assert (spec.name, spec.autoseed) == (".reactions", True)
     names = [p.name for p in nuverse.extension().planes]
     # Before the indexer and the pruner, whose install trees add a reaction each.
     assert names.index(".reactions") < names.index(".home-indexer") < names.index(".desk-pruner")

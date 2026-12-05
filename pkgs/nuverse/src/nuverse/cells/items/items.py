@@ -26,6 +26,7 @@ import nustd.ui
 from nuspace.shapes.content import entries
 from nuspace.specs import CellSpec
 from nuspace.utils import MintId
+from nuverse import installs
 
 from .. import source
 from .._editing import (
@@ -225,9 +226,8 @@ def out() -> nu.Nu:
 CELL = CellSpec(
     "items",
     "Items",
-    source(__name__),
     description="Every item of one kind in one scope: open, add and remove them.",
     group="Items",
     icon="list-checks",
-    classes=("web",),
+    install=installs.cell(source(__name__)),
 )

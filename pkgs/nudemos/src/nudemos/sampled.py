@@ -16,7 +16,8 @@ time holds them to one batch per half second between them.
 
 from __future__ import annotations
 
-from nuspace.specs import CellSpec, PlaneSpec, WebOptions
+from nuspace.specs import PlaneSpec
+from nuverse import installs
 from nuverse.progs.parallel import async_
 
 
@@ -135,14 +136,10 @@ out = nustd.ui.MarkdownRef("about").set(TEXT) >> nu.ForeverDo(nu.Delay(3600.0))
 PLANE = PlaneSpec(
     "sampled",
     "Sampled",
+    group="Demos",
     icon="chart-line",
     description="A series that grows forever, charted from a reservoir sample.",
-    web=WebOptions(editable=True, width="board"),
-    cells=(
-        CellSpec("feed", "Feed", FEED, classes=("web",)),
-        CellSpec("chart", "Chart", CHART, classes=("web",)),
-        CellSpec("about", "About", ABOUT, classes=("web",)),
+    install=installs.plane(
+        async_.SOURCE, cells=(("feed", FEED), ("chart", CHART), ("about", ABOUT)), width="board"
     ),
-    group="Demos",
-    prog=async_.SOURCE,
 )

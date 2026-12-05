@@ -9,7 +9,8 @@ kept beside the count, holds them to one tick a second between them.
 
 from __future__ import annotations
 
-from nuspace.specs import CellSpec, PlaneSpec, WebOptions
+from nuspace.specs import PlaneSpec
+from nuverse import installs
 from nuverse.progs.parallel import async_
 
 
@@ -77,13 +78,8 @@ out = nustd.ui.MarkdownRef("about").set(TEXT) >> nu.ForeverDo(nu.Delay(3600.0))
 PLANE = PlaneSpec(
     "counter",
     "Counter",
+    group="Demos",
     icon="hash",
     description="A count ticking once a second, kept in its cell's state.",
-    web=WebOptions(editable=True),
-    cells=(
-        CellSpec("count", "Count", COUNT, classes=("web",)),
-        CellSpec("about", "About", ABOUT, classes=("web",)),
-    ),
-    group="Demos",
-    prog=async_.SOURCE,
+    install=installs.plane(async_.SOURCE, cells=(("count", COUNT), ("about", ABOUT))),
 )

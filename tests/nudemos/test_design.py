@@ -117,8 +117,8 @@ def _sources() -> dict[str, str]:
     from nudemos.design import PLANE, cells
 
     def walk(spec):
-        yield from ((f"{spec.name}.{c.name}", c.source) for c in spec.cells)
-        for child in spec.planes:
+        yield from ((f"{spec.name}.{c.name}", c.source) for c in spec.install.cells)
+        for child in spec.install.planes:
             yield from walk(child)
 
     found = dict(walk(PLANE))
@@ -148,7 +148,7 @@ async def _design(store) -> None:
     import nuspace
     from nudemos.design import PLANE
 
-    await store.run(nuspace.plane.add("root", spec=PLANE, id="d"))
+    await store.run(nuspace.specs.install(PLANE, parent="root", id="d"))
 
 
 def _planes(plane: str):

@@ -20,6 +20,7 @@ import nustd.ui
 import nustd.ui.table
 from nuspace.places import here_id
 from nuspace.specs import CellSpec, kind_name
+from nuverse import installs
 
 from ...contents.row import Row, RowContent
 from .. import source
@@ -101,9 +102,8 @@ def out() -> nu.Nu:
 CELL = CellSpec(
     "table",
     "Table",
-    source(__name__),
     description="An editable data table, each row kept as row content of the cell.",
     group="Text",
     icon="table",
-    classes=("web",),
+    install=installs.cell(source(__name__)),
 )

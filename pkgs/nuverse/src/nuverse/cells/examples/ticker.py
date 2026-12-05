@@ -7,6 +7,7 @@ import nuspace
 import nustd.kv
 import nustd.ui
 from nuspace.specs import CellSpec
+from nuverse import installs
 
 from .. import source
 
@@ -31,9 +32,8 @@ def out() -> nu.Nu:
 CELL = CellSpec(
     "ticker",
     "Ticker",
-    source(__name__),
     description="A stat tile counting the seconds its plane was open.",
     group="Examples",
     icon="timer",
-    classes=("web",),
+    install=installs.cell(source(__name__)),
 )

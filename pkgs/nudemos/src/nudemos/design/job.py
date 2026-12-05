@@ -24,7 +24,7 @@ import nustd.kv
 import nuverse.system_planes.supervisor
 from nuspace import Space
 from nuspace.ops import node
-from nuspace.specs import CellSpec
+from nuverse import installs
 from nuverse.progs.parallel import async_, multiproc
 
 from .. import bases
@@ -134,12 +134,7 @@ def cut(base: nu.StrArg, export: nu.StrArg, version: nu.StrArg, spec: nu.Nu) -> 
         PAGE,
         "Release",
         icon="tag",
-        cells=tuple(
-            CellSpec(n, n.replace("_", " ").capitalize(), src, classes=("web",))
-            for n, src in RELEASE
-        ),
-        web=nuspace.specs.WebOptions(editable=True, width="board"),
-        prog=async_.SOURCE,
+        install=installs.plane(async_.SOURCE, cells=RELEASE, width="board"),
     )
     held = system(base).release_planes[_slug(version)]
     source = build_source(version, spec)
@@ -160,8 +155,8 @@ def cut(base: nu.StrArg, export: nu.StrArg, version: nu.StrArg, spec: nu.Nu) -> 
             >> nuverse.system_planes.supervisor.supervise(j, policy=policy, exists_ok=True)
         )
         return (
-            nuspace.plane.add(
-                export, spec=page_spec, name=node.free_name(export, version), into=page
+            nuspace.specs.install(
+                page_spec, parent=export, name=node.free_name(export, version), into=page
             )
             >> nuspace.atomic(nuspace.cell.set_meta(p, meta) >> add)
             >> nuspace.atomic(kept)

@@ -141,7 +141,7 @@ def add(
     def made(pid: nu.ObjectRef) -> nu.Nu:
         plane = nu.Str(pid)
         called = None if name is None else free_name(parent, name)
-        steps = nuspace.plane.add(parent, spec=PLANE, name=called, into=pid) >> _seed(
+        steps = nuspace.specs.install(PLANE, parent=parent, name=called, into=pid) >> _seed(
             plane, agent, cwd, system_prompt
         )
         return steps if into is None else steps >> nuspace.atomic(into.set(plane))

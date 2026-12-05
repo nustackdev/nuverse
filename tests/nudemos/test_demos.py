@@ -42,19 +42,21 @@ from nuverse.progs.parallel import async_
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from nuspace.specs import CellSpec, PlaneSpec
+    from nuspace.specs import PlaneSpec
+    from nuverse.installs import Cell
 
 
 DEMOS = [counter, sampled]
 MOVIES = [movies]
 SPECS = [tour.PLANE, *(m.PLANE for m in (*DEMOS, *MOVIES))]
 #: Each source once: specs that share a cell source share its test id.
-SOURCES = list(dict.fromkeys(c.source for spec in SPECS for c in spec.cells))
+SOURCES = list(dict.fromkeys(c.source for spec in SPECS for c in spec.install.cells))
 
 
-def _every_cell(spec: PlaneSpec) -> list[CellSpec]:
-    """Every cell a spec and its child planes seed."""
-    return [*spec.cells, *(c for child in spec.planes for c in _every_cell(child))]
+def _every_cell(spec: PlaneSpec) -> list[Cell]:
+    """Every cell a spec and its child planes seed: a demo held once, through its inner install."""
+    made = spec.install.inner if isinstance(spec.install, bases.Once) else spec.install
+    return [*made.cells, *(c for child in made.planes for c in _every_cell(child))]
 
 
 #: The demos held once per space, and every cell the bigger demos' roots seed, each source once:
@@ -189,17 +191,17 @@ def test_each_spec_is_a_demo(spec: PlaneSpec):
     assert spec.group == "Demos"
     assert spec.icon
     assert spec.description
-    assert spec.prog == async_.SOURCE
-    assert spec.web is not None
-    assert spec.web.editable is True
-    names = [c.name for c in spec.cells]
+    assert spec.install.prog == async_.SOURCE
+    assert spec.install.web
+    assert spec.install.editable is True
+    names = [c.name for c in spec.install.cells]
     assert names
     assert len(set(names)) == len(names)
 
 
 def test_the_tour_nests_the_demos():
-    assert tour.PLANE.planes == tuple(m.PLANE for m in DEMOS)
-    assert all(not m.PLANE.planes for m in DEMOS)
+    assert tour.PLANE.install.planes == tuple(m.PLANE for m in DEMOS)
+    assert all(not m.PLANE.install.planes for m in DEMOS)
 
 
 def test_demos_meant_once_per_space_find_their_root_by_their_registered_spec():
@@ -215,19 +217,20 @@ def test_demos_meant_once_per_space_find_their_root_by_their_registered_spec():
 @pytest.mark.parametrize("module", [*DEMOS, *MOVIES], ids=lambda m: m.PLANE.name)
 async def test_each_demo_is_created_with_its_cells(store, module):
     spec = module.PLANE
-    await store.run(nuspace.plane.add("root", spec=spec, id="p1"))
+    await store.run(nuspace.specs.install(spec, parent="root", id="p1"))
     row = await store.read(Space.nodes["p1"].extract())
-    assert await store.read(nuspace.cell.title("p1")) == spec.label
+    # A repeatable plane names nothing itself: a generated name.
+    assert len((await store.read(nuspace.cell.title("p1"))).split("-")) == 3
     assert row["spec"] == f"nudemos.{spec.name}"
     assert row["prog"] == async_.SOURCE
     assert row["icon"] == f"lucide:{spec.icon}"
     shown = await store.read(view("p1"))
-    assert shown == {"editable": True, "width": spec.web.width}
+    assert shown == {"editable": True, "width": spec.install.width}
     ids = await _cells(store, "p1")
     # In the spec's order on the plane, each found by its name in the plane.
     placed = await store.read(nu.List(_cell_ids("p1"))[:20])
-    assert placed == [ids[c.name] for c in spec.cells]
-    for c in spec.cells:
+    assert placed == [ids[c.name] for c in spec.install.cells]
+    for c in spec.install.cells:
         cell = await store.read(Space.nodes[ids[c.name]].extract())
         assert await store.read(nuspace.cell.title(ids[c.name])) == c.name
         assert cell["prog"] == c.source
@@ -236,21 +239,21 @@ async def test_each_demo_is_created_with_its_cells(store, module):
 
 
 async def test_the_tour_is_created_with_the_demos_under_it(store):
-    await store.run(nuspace.plane.add("root", spec=tour.PLANE, id="t"))
+    await store.run(nuspace.specs.install(tour.PLANE, parent="root", id="t"))
     assert set(await _cells(store, "t")) == {"intro"}
     kids = await store.read(nu.List(_planes("t"))[:10])
     specs = [await store.read(Space.nodes[k].spec) for k in kids]
     assert specs == ["nudemos.counter", "nudemos.sampled"]
     for kid, module in zip(kids, DEMOS, strict=True):
         assert await store.read(nuspace.utils.tree.parent_of(kid)) == "t"
-        assert set(await _cells(store, kid)) == {c.name for c in module.PLANE.cells}
+        assert set(await _cells(store, kid)) == {c.name for c in module.PLANE.install.cells}
 
 
 async def test_a_demo_held_once_is_found_as_the_newest_of_its_spec(store):
-    # No key refuses a second one any more: the root cells read is the newest made.
-    await store.run(nuspace.plane.add("root", spec=ops.PLANE, id="o1"))
+    # No key: the root cells read is the newest plane recording the spec.
+    await store.run(nuspace.specs.install(ops.PLANE, parent="root", id="o1"))
     assert await store.read(bases.newest("nudemos.ops")) == "o1"
-    await store.run(nuspace.plane.add("root", spec=ops.PLANE, id="o2"))
+    await store.do(nuspace.plane.add("root", async_.SOURCE, id="o2", spec="nudemos.ops"))
     assert await store.read(bases.newest("nudemos.ops")) == "o2"
 
 
@@ -276,7 +279,7 @@ def test_each_root_cell_of_the_bigger_demos_builds(source):
 
 
 async def test_the_counter_ticks_once_a_second_however_many_tabs(store):
-    await store.run(nuspace.plane.add("root", spec=counter.PLANE, id="p"))
+    await store.run(nuspace.specs.install(counter.PLANE, parent="root", id="p"))
     cid = (await _cells(store, "p"))["count"]
     one, two = _Browser(), _Browser()
     tabs = [await _run(store, "p", cid, one), await _run(store, "p", cid, two)]
@@ -293,7 +296,7 @@ async def test_the_counter_ticks_once_a_second_however_many_tabs(store):
 
 
 async def test_the_counter_carries_on_from_its_state(store):
-    await store.run(nuspace.plane.add("root", spec=counter.PLANE, id="p"))
+    await store.run(nuspace.specs.install(counter.PLANE, parent="root", id="p"))
     cid = (await _cells(store, "p"))["count"]
     await store.do(nuspace.at.id(cid).state(_Counter).value.set(41))
     tab = _Browser()
@@ -305,7 +308,7 @@ async def test_the_counter_carries_on_from_its_state(store):
 
 
 async def test_sampled_feeds_in_batches_and_charts_a_sample(store):
-    await store.run(nuspace.plane.add("root", spec=sampled.PLANE, id="p"))
+    await store.run(nuspace.specs.install(sampled.PLANE, parent="root", id="p"))
     ids = await _cells(store, "p")
     feed, chart = _Browser(), _Browser()
     tasks = [await _run(store, "p", ids["feed"], feed), await _run(store, "p", ids["chart"], chart)]

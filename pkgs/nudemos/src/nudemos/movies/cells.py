@@ -14,8 +14,6 @@ page's meta.
 
 from __future__ import annotations
 
-from nuspace.specs import CellSpec
-
 
 __all__ = ["ATLAS", "FILM", "PEOPLE", "PERSON", "ROOT", "TIMELINE"]
 
@@ -236,11 +234,11 @@ def out(plane):
 
 
 ROOT = (
-    CellSpec("welcome", "Welcome", WELCOME, classes=("web",)),
-    CellSpec("stats", "Stats", STATS, classes=("web",)),
-    CellSpec("add", "Add", ADD, classes=("web",)),
-    CellSpec("films", "Films", FILMS, classes=("web",)),
-    CellSpec("wall", "Wall", WALL, classes=("web",)),
+    ("welcome", WELCOME),
+    ("stats", STATS),
+    ("add", ADD),
+    ("films", FILMS),
+    ("wall", WALL),
 )
 
 
@@ -479,11 +477,11 @@ def out(plane):
 
 
 FILM = (
-    CellSpec("poster", "Poster", POSTER, classes=("web",)),
-    CellSpec("ours", "Ours", OURS, classes=("web",)),
-    CellSpec("notes", "Notes", NOTES, classes=("web",)),
-    CellSpec("connected", "Connected", CONNECTED, classes=("web",)),
-    CellSpec("facts", "Facts", FACTS, classes=("web",)),
+    ("poster", POSTER),
+    ("ours", OURS),
+    ("notes", NOTES),
+    ("connected", CONNECTED),
+    ("facts", FACTS),
 )
 
 
@@ -584,8 +582,8 @@ def out(plane):
 
 
 PERSON = (
-    CellSpec("profile", "Profile", PROFILE, classes=("web",)),
-    CellSpec("circle", "Circle", CIRCLE, classes=("web",)),
+    ("profile", PROFILE),
+    ("circle", CIRCLE),
 )
 
 
@@ -649,7 +647,7 @@ def out(plane):
 """
 
 
-PEOPLE = (CellSpec("people", "People", PEOPLE_GRID, classes=("web",)),)
+PEOPLE = (("people", PEOPLE_GRID),)
 
 
 CHART = """\
@@ -734,8 +732,8 @@ def out(plane):
 
 
 TIMELINE = (
-    CellSpec("chart", "Chart", CHART, classes=("web",)),
-    CellSpec("decades", "Decades", DECADES, classes=("web",)),
+    ("chart", CHART),
+    ("decades", DECADES),
 )
 
 
@@ -788,6 +786,6 @@ def out(plane):
 
 
 ATLAS = (
-    CellSpec("flows", "Flows", FLOWS, classes=("web",)),
-    CellSpec("store", "Store", LENS, classes=("web",)),
+    ("flows", FLOWS),
+    ("store", LENS),
 )

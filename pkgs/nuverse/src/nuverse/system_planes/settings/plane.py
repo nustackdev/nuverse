@@ -30,7 +30,6 @@ from nuspace.shapes import Space
 from nuspace.specs import PlaneSpec, registered_name
 from nuspace.web.ops import plane_link
 from nuspace.web.shapes import Web
-from nuverse.progs.parallel import async_
 
 from .. import roles
 from ..home import common
@@ -252,5 +251,4 @@ PLANE = PlaneSpec(
     description="The space's own settings.",
     autoseed=True,
     install=install,
-    prog=async_.SOURCE,
 )

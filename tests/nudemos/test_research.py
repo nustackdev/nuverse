@@ -306,7 +306,7 @@ async def test_the_first_open_fills_the_desk_and_makes_its_pages_once(store):
     from nuspace.utils.tree import parent_of
     from nuverse.system_planes import supervisor
 
-    await store.run(nuspace.plane.add("root", spec=PLANE, id="d"))
+    await store.run(nuspace.specs.install(PLANE, parent="root", id="d"))
     assert await store.read(kit.BASE_ID) == "d"
     await store.run(kit.seed(nu.Str("d")))
     await store.run(kit.seed(nu.Str("d")))
@@ -347,7 +347,7 @@ async def test_a_run_is_a_page_and_a_job_under_it(store):
     from nuspace.utils.tree import parent_of
     from nuverse.system_planes import supervisor
 
-    await store.run(nuspace.plane.add("root", spec=PLANE, id="d"))
+    await store.run(nuspace.specs.install(PLANE, parent="root", id="d"))
     await store.run(kit.seed(nu.Str("d")))
     run = {
         "key": "rk",

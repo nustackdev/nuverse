@@ -40,7 +40,7 @@ class _Browser(WsSession):
         self.frames.append(frame)
 
 
-SOURCES = {c.name: c.source for c in quickstart.PLANE.cells}
+SOURCES = {c.name: c.source for c in quickstart.PLANE.install.cells}
 
 
 class _Page(nu.Shape):
@@ -64,7 +64,7 @@ async def _cells(store, plane: str) -> dict:
 
 
 async def _plane(store) -> dict:
-    await store.run(nuspace.plane.add("root", spec=quickstart.PLANE, id="s"))
+    await store.run(nuspace.specs.install(quickstart.PLANE, parent="root", id="s"))
     return await _cells(store, "s")
 
 
@@ -131,15 +131,16 @@ def _texts(frames: list[dict]) -> str:
 def test_quickstart_registers_after_the_empty_plane_with_its_five_cells():
     spec = nuverse.extension().planes[1]
     assert spec is quickstart.PLANE
-    assert (spec.name, spec.label, spec.icon, spec.group, spec.prog) == (
+    assert (spec.name, spec.label, spec.icon, spec.group, spec.install.prog) == (
         "quickstart",
         "Quickstart",
         "emoji:👋",
         "Quickstart",
         async_.SOURCE,
     )
-    assert spec.meta == {}
-    assert (spec.web.editable, spec.web.width) == (True, "doc")
+    assert spec.install.meta == {}
+    assert spec.install.name == "Quickstart"
+    assert (spec.install.editable, spec.install.width) == (True, "doc")
     assert list(SOURCES) == ["welcome", "dial", "meter", "agent", "next"]
 
 

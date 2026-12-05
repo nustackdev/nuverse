@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING
 import nuspace
 from nuspace.places import here_container, here_id
 from nuspace.specs import CellSpec
+from nuverse import installs
 
 from .. import source
 from ._content_lens import picked
@@ -34,9 +35,8 @@ def out() -> nu.Nu:
 CELL = CellSpec(
     "cell_content_lens",
     "Cell content lens",
-    source(__name__),
     description="Browses one cell's content items by kind, raw and rendered. This cell first.",
     group="Debugging",
     icon="package",
-    classes=("web",),
+    install=installs.cell(source(__name__)),
 )

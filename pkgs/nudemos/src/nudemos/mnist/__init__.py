@@ -19,7 +19,8 @@ first step. It comes with the ``mnist`` extra: ``pip install "nudemos[mnist]"``.
 
 from __future__ import annotations
 
-from nuspace.specs import CellSpec, PlaneSpec, WebOptions
+from nuspace.specs import PlaneSpec
+from nuverse import installs
 from nuverse.progs.parallel import async_
 
 from . import compare, launch, read
@@ -78,14 +79,13 @@ def out(plane):
 PLANE = PlaneSpec(
     "mnist",
     "MNIST",
+    group="Demos",
     icon="network",
     description="Train a CNN on MNIST, steer it live, track the runs, and read digits you draw.",
-    web=WebOptions(editable=True, width="board"),
-    cells=(
-        CellSpec("intro", "Intro", INTRO, classes=("web",)),
-        CellSpec("leader", "Leader", compare.LEADER, classes=("web",)),
+    install=installs.plane(
+        async_.SOURCE,
+        cells=(("intro", INTRO), ("leader", compare.LEADER)),
+        planes=(launch.PLANE, compare.PLANE, read.PLANE),
+        width="board",
     ),
-    planes=(launch.PLANE, compare.PLANE, read.PLANE),
-    group="Demos",
-    prog=async_.SOURCE,
 )

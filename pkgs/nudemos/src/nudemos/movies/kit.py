@@ -35,6 +35,7 @@ import nustd.kv
 import nustd.ui
 from nuspace import Space
 from nuspace.ops import node
+from nuverse import installs
 from nuverse.progs.parallel import async_
 
 from .. import bases
@@ -43,8 +44,6 @@ from .data import FILMS, slug
 
 if TYPE_CHECKING:
     from collections.abc import Callable
-
-    from nuspace.specs import CellSpec
 
 
 __all__ = [
@@ -276,30 +275,28 @@ def _page(
     kind: str,
     subject: nu.Nu,
     icon: nu.StrArg,
-    cells: tuple[CellSpec, ...],
+    cells: tuple[tuple[str, str], ...],
     wide: bool = False,
 ) -> nu.Nu:
     """A page under ``parent`` with its cells, made once: a page the catalog holds already is left alone.
 
     ``held`` is the catalog's slot for the page's id (eg
     ``catalog(base).planes.film[key]``). Made in a row of commits: the plane
-    with every cell and its web row (``nuspace.plane.add(spec=)``), then its
+    with every cell and its web row (``nuspace.specs.install``), then its
     meta and icon (what it is about), then its id into ``held`` with its
     cinematheque recorded in its own state (:func:`nudemos.bases.belongs`).
     """
     spec = nuspace.specs.PlaneSpec(
         f"{ROOT}_{kind}",
         kind.title(),
-        cells=tuple(cells),
-        web=nuspace.specs.WebOptions(editable=True, width="board" if wide else "doc"),
-        prog=async_.SOURCE,
+        install=installs.plane(async_.SOURCE, cells=cells, width="board" if wide else "doc"),
     )
     meta = nu.Dict.of(**{kind: subject})
 
     def make(made: nu.ObjectRef) -> nu.Nu:
         pid = nu.Str(made)
         return (
-            nuspace.plane.add(parent, spec=spec, name=node.free_name(parent, name), into=made)
+            nuspace.specs.install(spec, parent=parent, name=node.free_name(parent, name), into=made)
             >> nuspace.atomic(nuspace.cell.set_meta(pid, meta) >> nuspace.cell.set_icon(pid, icon))
             >> nuspace.atomic(held.set(pid) >> bases.belongs(pid, base))
         )
@@ -366,7 +363,7 @@ def seed(base: nu.Str) -> nu.Nu:
 
     cat = catalog(base)
 
-    def browsing(name: str, label: str, icon: str, cells: tuple[CellSpec, ...]) -> nu.Nu:
+    def browsing(name: str, label: str, icon: str, cells: tuple[tuple[str, str], ...]) -> nu.Nu:
         held = cat.planes.folder[name]
         return _page(held, base, base, label, "view", name, icon, cells, wide=True)
 

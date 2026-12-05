@@ -14,8 +14,6 @@ sync, and redraw on every wake.
 
 from __future__ import annotations
 
-from nuspace.specs import CellSpec
-
 
 __all__ = ["BAR", "IMPORTS", "INTRO", "LAUNCHES", "PULSE", "ROOT", "TILES", "cell"]
 
@@ -274,9 +272,9 @@ def out(plane):
 
 
 ROOT = (
-    CellSpec("intro", "Intro", INTRO, classes=("web",)),
-    CellSpec("sync", "Sync", BAR, classes=("web",)),
-    CellSpec("tiles", "Tiles", TILES, classes=("web",)),
-    CellSpec("pulse", "Pulse", PULSE, classes=("web",)),
-    CellSpec("launches", "Launches", LAUNCHES, classes=("web",)),
+    ("intro", INTRO),
+    ("sync", BAR),
+    ("tiles", TILES),
+    ("pulse", PULSE),
+    ("launches", LAUNCHES),
 )

@@ -18,6 +18,7 @@ import nuspace
 import nustd.ui
 from nuspace.shapes.content import entries
 from nuspace.specs import CellSpec
+from nuverse import installs
 
 from .. import source
 from .._editing import (
@@ -130,9 +131,8 @@ def out() -> nu.Nu:
 CELL = CellSpec(
     "item",
     "Item",
-    source(__name__),
     description="Any one item of any kind, drawn in full, picked under Config.",
     group="Items",
     icon="file-text",
-    classes=("web",),
+    install=installs.cell(source(__name__)),
 )

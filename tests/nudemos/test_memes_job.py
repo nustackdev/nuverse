@@ -129,7 +129,7 @@ M, C = memes_at("m"), control_at("m")
 
 
 async def test_starting_makes_the_job_once_under_the_root(store):
-    await store.run(nuspace.plane.add("root", spec=PLANE, id="m"))
+    await store.run(nuspace.specs.install(PLANE, parent="root", id="m"))
     await store.run(control.start("m") >> control.start("m"))
     job = await store.read(made_at("m").job)
     kids = await store.read(_planes("m"))
@@ -149,7 +149,7 @@ async def test_starting_makes_the_job_once_under_the_root(store):
 
 
 async def test_the_job_follows_the_chain_backs_off_and_stops(store, chain):
-    await store.run(nuspace.plane.add("root", spec=PLANE, id="m") >> control.start("m"))
+    await store.run(nuspace.specs.install(PLANE, parent="root", id="m") >> control.start("m"))
     task = await _run_job(store)
 
     async def launched():
@@ -205,7 +205,7 @@ async def _points(store) -> bool:
 
 
 async def test_starting_over_from_a_slot_reads_from_there(store, chain):
-    await store.run(nuspace.plane.add("root", spec=PLANE, id="m"))
+    await store.run(nuspace.specs.install(PLANE, parent="root", id="m"))
     await store.run(control.restart("m", 998))
     assert await store.read(C.epoch) == 1
     chain.limited = True

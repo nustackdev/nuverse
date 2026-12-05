@@ -13,6 +13,7 @@ import nuspace
 import nustd.kv
 import nustd.ui
 from nuspace.specs import CellSpec
+from nuverse import installs
 
 from .. import source
 
@@ -175,9 +176,8 @@ def out() -> nu.Nu:
 CELL = CellSpec(
     "converter",
     "Unit converter",
-    source(__name__),
     description="Length, mass, temperature and time: type on either side, the other follows.",
     group="Examples",
     icon="calculator",
-    classes=("web",),
+    install=installs.cell(source(__name__)),
 )

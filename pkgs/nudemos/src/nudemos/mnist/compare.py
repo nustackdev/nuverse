@@ -12,7 +12,8 @@ every tab overlays the same runs.
 
 from __future__ import annotations
 
-from nuspace.specs import CellSpec, PlaneSpec, WebOptions
+from nuspace.specs import PlaneSpec
+from nuverse import installs
 from nuverse.progs.parallel import async_
 
 
@@ -142,11 +143,9 @@ PLANE = PlaneSpec(
     "Compare",
     icon="trophy",
     description="Every MNIST run side by side: a table, overlaid curves, the best one.",
-    web=WebOptions(editable=True, width="board"),
-    cells=(
-        CellSpec("leader", "Leader", LEADER, classes=("web",)),
-        CellSpec("table", "Table", TABLE, classes=("web",)),
-        CellSpec("overlay", "Overlay", OVERLAY, classes=("web",)),
+    install=installs.plane(
+        async_.SOURCE,
+        cells=(("leader", LEADER), ("table", TABLE), ("overlay", OVERLAY)),
+        width="board",
     ),
-    prog=async_.SOURCE,
 )

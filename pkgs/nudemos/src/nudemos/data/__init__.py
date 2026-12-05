@@ -17,7 +17,8 @@ what-ifs, a cell per metric, a million web events queried as you type.
 
 from __future__ import annotations
 
-from nuspace.specs import PlaneSpec, WebOptions
+from nuspace.specs import PlaneSpec
+from nuverse import installs
 from nuverse.progs.parallel import async_
 
 from .. import bases
@@ -37,12 +38,13 @@ SPEC = "nudemos.data"
 PLANE = PlaneSpec(
     "data",
     "Owlbridge",
+    group="Demos",
     icon="chart-line",
     description="Owlbridge Coffee Roasters: a shop's numbers, live, every chart a cell.",
-    cells=cells.specs(cells.ROOT),
-    planes=pages.PAGES,
-    group="Demos",
-    web=WebOptions(editable=True, width="board"),
-    prog=async_.SOURCE,
-    install=bases.once(SPEC),
+    install=bases.once(
+        SPEC,
+        installs.plane(
+            async_.SOURCE, cells=cells.ROOT, planes=pages.PAGES, width="board", name="Owlbridge"
+        ),
+    ),
 )

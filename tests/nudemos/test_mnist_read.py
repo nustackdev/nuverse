@@ -153,8 +153,8 @@ async def test_the_shelf_lists_runs_with_their_models_and_no_bytes(store):
     from nudemos.mnist.run import PAGE
 
     await store.run(
-        nuspace.plane.add("root", spec=PLANE, id="m")
-        >> nuspace.plane.add("m", spec=PAGE, id="r", name="Run 1")
+        nuspace.specs.install(PLANE, parent="root", id="m")
+        >> nuspace.specs.install(PAGE, parent="m", id="r", name="Run 1")
     )
     await _trained(store, parent="r")
     # What Launch keeps: the run in the MNIST plane's list, its job on the page.

@@ -12,7 +12,8 @@
 
 from __future__ import annotations
 
-from nuspace.specs import CellSpec, PlaneSpec, WebOptions
+from nuspace.specs import PlaneSpec
+from nuverse import installs
 from nuverse.progs.parallel import async_
 
 
@@ -93,7 +94,7 @@ def launch(root, hp, name):
         policy = nuverse.system_planes.supervisor.ON_FAILURE
         up = nuverse.system_planes.supervisor.supervise(j, policy=policy, exists_ok=True)
         return (
-            nuspace.plane.add(root, spec=PAGE, name=nuspace.ops.node.free_name(root, name), into=page)
+            nuspace.specs.install(PAGE, parent=root, name=nuspace.ops.node.free_name(root, name), into=page)
             >> nuspace.atomic(add)
             >> nuspace.atomic(kept >> listed >> up)
         )
@@ -170,10 +171,5 @@ PLANE = PlaneSpec(
     "Launch",
     icon="rocket",
     description="Start MNIST training runs from a form.",
-    web=WebOptions(editable=True, width="board"),
-    cells=(
-        CellSpec("form", "Form", FORM, classes=("web",)),
-        CellSpec("runs", "Runs", RUNS, classes=("web",)),
-    ),
-    prog=async_.SOURCE,
+    install=installs.plane(async_.SOURCE, cells=(("form", FORM), ("runs", RUNS)), width="board"),
 )

@@ -224,5 +224,4 @@ PLANE = PlaneSpec(
     description="Restarts the planes it supervises when their runs end.",
     autoseed=True,
     install=install,
-    prog=async_.SOURCE,
 )

@@ -32,7 +32,8 @@ themselves from the base.
 
 from __future__ import annotations
 
-from nuspace.specs import CellSpec, PlaneSpec, WebOptions
+from nuspace.specs import PlaneSpec
+from nuverse import installs
 from nuverse.progs.parallel import async_
 
 from . import cells
@@ -44,13 +45,8 @@ __all__ = ["PLANE"]
 PLANE = PlaneSpec(
     "knowledge",
     "Knowledge",
+    group="Demos",
     icon="sprout",
     description="Larkspur's wiki, handbook and notes: every page live, every fact cited once.",
-    web=WebOptions(editable=True, width="board"),
-    cells=tuple(
-        CellSpec(n, n.replace("_", " ").capitalize(), src, classes=("web",))
-        for n, src in cells.ROOT
-    ),
-    group="Demos",
-    prog=async_.SOURCE,
+    install=installs.plane(async_.SOURCE, cells=cells.ROOT, width="board"),
 )

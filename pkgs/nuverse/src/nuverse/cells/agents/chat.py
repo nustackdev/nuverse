@@ -37,7 +37,7 @@ import nustd.kv
 import nustd.ui
 from nuspace.places import here_container, here_id
 from nuspace.specs import CellSpec
-from nuverse import agents
+from nuverse import agents, installs
 
 from .. import source
 
@@ -693,9 +693,8 @@ def out() -> nu.Nu:
 CELL = CellSpec(
     "chat",
     "Agent chat",
-    source(__name__),
     description="Chat with a coding agent, Claude Code or Codex, run on a plane of its own.",
     group="Agents",
     icon="bot",
-    classes=("web",),
+    install=installs.cell(source(__name__)),
 )

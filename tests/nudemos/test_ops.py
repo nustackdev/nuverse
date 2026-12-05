@@ -332,7 +332,7 @@ async def test_the_first_open_makes_the_pages_and_the_jobs_once(store, tmp_path)
     from nuspace.web import Web
     from nuverse.system_planes import supervisor
 
-    await store.run(nuspace.plane.add("root", spec=ops.PLANE, id="o"))
+    await store.run(nuspace.specs.install(ops.PLANE, parent="root", id="o"))
     await store.do(Space.info.path.set(str(tmp_path)))
     assert await store.read(state.ROOT_ID) == "o"
     await store.run(kit.seed(nu.Str("o")))
@@ -366,7 +366,7 @@ async def test_pausing_a_job_takes_it_off_its_schedule_and_resuming_puts_it_back
     from nudemos.ops import kit, state
     from nuverse.system_planes import supervisor
 
-    await store.run(nuspace.plane.add("root", spec=ops.PLANE, id="o"))
+    await store.run(nuspace.specs.install(ops.PLANE, parent="root", id="o"))
     await store.run(kit.seed(nu.Str("o")))
     await store.run(kit.pause("o", "offsite"))
     offsite = await store.read(state.worker_of("offsite"))

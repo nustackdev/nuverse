@@ -15,6 +15,7 @@ import nu
 import nuspace
 import nustd.ui
 from nuspace.specs import CellSpec
+from nuverse import installs
 
 from ...contents.text import Text, TextContent
 from .. import source
@@ -52,10 +53,9 @@ def out() -> nu.Nu:
 CELL = CellSpec(
     "text",
     "Prose",
-    source(__name__),
     description="Text a person reads and edits, markdown kept as text content.",
     group="Text",
     icon="type",
-    classes=("prose", "web"),
-    default_for=("prose",),
+    tags=("default-for-prose",),
+    install=installs.cell(source(__name__), classes=("prose", "web")),
 )

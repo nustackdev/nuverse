@@ -14,6 +14,7 @@ import nuspace
 import nustd.kv
 import nustd.ui
 from nuspace.specs import CellSpec
+from nuverse import installs
 
 from ...contents.text import Text, TextContent
 from .. import source
@@ -76,9 +77,8 @@ def out() -> nu.Nu:
 CELL = CellSpec(
     "select",
     "Select",
-    source(__name__),
     description="One option of a list kept as text content, its options under Config.",
     group="Inputs",
     icon="list",
-    classes=("web",),
+    install=installs.cell(source(__name__)),
 )

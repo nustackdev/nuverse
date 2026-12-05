@@ -54,7 +54,7 @@ from nuspace.shapes.content import address
 from nuspace.shapes.node import NOOP
 from nuspace.specs import PlaneSpec, content_spec, content_specs, registered_name, short_name
 from nuspace.utils import MintId
-from nuverse.progs.parallel import async_, multiproc
+from nuverse.progs.parallel import multiproc
 
 from .. import roles
 
@@ -826,5 +826,4 @@ PLANE = PlaneSpec(
     description="Find content across the space.",
     autoseed=True,
     install=install,
-    prog=async_.SOURCE,
 )

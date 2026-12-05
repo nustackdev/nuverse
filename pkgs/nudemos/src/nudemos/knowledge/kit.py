@@ -30,7 +30,7 @@ import nustd.time
 import nuverse.system_planes.supervisor
 from nuspace import Space
 from nuspace.ops import node
-from nuspace.specs import CellSpec
+from nuverse import installs
 from nuverse.progs.parallel import async_, multiproc
 
 from .. import bases
@@ -73,7 +73,6 @@ __all__ = [
     "seed",
     "set_fact",
     "set_status",
-    "specs",
     "start_checker",
     "start_import",
     "tick",
@@ -156,14 +155,6 @@ def base_of(plane: nu.StrArg) -> nu.Str:
     from . import PLANE
 
     return bases.base_of(plane, PLANE)
-
-
-def specs(cells: tuple[tuple[str, str], ...]) -> tuple[CellSpec, ...]:
-    """``(name, source)`` per cell as the CellSpecs a PlaneSpec nests, each named ``name``."""
-    return tuple(
-        CellSpec(name, name.replace("_", " ").capitalize(), src, classes=("web",))
-        for name, src in cells
-    )
 
 
 def about(plane: nu.StrArg) -> nu.Str:
@@ -343,23 +334,21 @@ def _page(
     ``held`` is the base's slot for the page's id (eg ``b.planes.doc[slug]``).
     ``parent`` is read in a snapshot of its own first. Made in a row of
     commits: the plane with every cell and its web row
-    (``nuspace.plane.add(spec=...)``), then its meta and icon, then its id into
+    (``nuspace.specs.install``), then its meta and icon, then its id into
     ``held`` with its base recorded in its own state
     (:func:`nudemos.bases.belongs`).
     """
     spec = nuspace.specs.PlaneSpec(
         f"{ROOT}_{kind}",
         kind.title(),
-        cells=specs(cells),
-        web=nuspace.specs.WebOptions(editable=True, width="board"),
-        prog=async_.SOURCE,
+        install=installs.plane(async_.SOURCE, cells=cells, width="board"),
     )
     meta = nu.Dict.of(subject=subject)
 
     def make(made: nu.ObjectRef, under: nu.ObjectRef) -> nu.Nu:
         pid, parent = nu.Str(made), nu.Str(under)
         return (
-            nuspace.plane.add(parent, spec=spec, name=node.free_name(parent, name), into=made)
+            nuspace.specs.install(spec, parent=parent, name=node.free_name(parent, name), into=made)
             >> nuspace.atomic(nuspace.cell.set_meta(pid, meta) >> nuspace.cell.set_icon(pid, icon))
             >> nuspace.atomic(held.set(pid) >> bases.belongs(pid, base))
         )

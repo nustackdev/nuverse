@@ -29,8 +29,9 @@ import nuspace
 import nustd.itertools
 import nustd.time
 from nuspace import Space
-from nuspace.specs import CellSpec, PlaneSpec, WebOptions
+from nuspace.specs import PlaneSpec
 from nuspace.utils import MintId
+from nuverse import installs
 from nuverse.progs.parallel import async_
 from nuverse.system_planes.supervisor import ALWAYS, ON_FAILURE
 
@@ -552,13 +553,11 @@ def _page(
     page = PlaneSpec(
         spec,
         kind.title(),
-        cells=tuple(CellSpec(n, n.title(), source, classes=("web",)) for n, source in cells),
-        web=WebOptions(editable=True, width="board" if wide else "doc"),
-        prog=async_.SOURCE,
+        install=installs.plane(async_.SOURCE, cells=cells, width="board" if wide else "doc"),
     )
     about = nu.Dict.of(**{kind: subject})
     marked = nuspace.cell.set_icon(pid_, icon) >> nuspace.cell.set_meta(pid_, about)
-    make = nuspace.plane.add(parent, spec=page, id=pid_, name=name) >> nuspace.atomic(marked)
+    make = nuspace.specs.install(page, id=pid_, parent=parent, name=name) >> nuspace.atomic(marked)
     return headless.once(pid_, make)
 
 

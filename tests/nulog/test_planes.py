@@ -144,12 +144,12 @@ def _write(path: Path, n: int = 5) -> str:
 
 async def _seed(store, path: str = "", root: str = ROOT) -> dict:
     """The Log tree under ``root``, pointed at ``path``; its planes' ids by spec name."""
-    await store.run(nuspace.plane.add("root", spec=planes.PLANE, id=root))
+    await store.run(nuspace.specs.install(planes.PLANE, parent="root", id=root))
     if path:
         await store.run(state.point(root, path))
     children = await store.read(nuspace.plane.children(root))
     kids = [k for k in children if await store.read(Space.nodes[k].kind) == "plane"]
-    names = [c.name for c in planes.PLANE.planes]
+    names = [c.name for c in planes.PLANE.install.planes]
     return {planes.PLANE.name: root, **dict(zip(names, kids, strict=True))}
 
 
@@ -198,9 +198,13 @@ def test_the_extension_registers_the_log_plane():
     reg = specs.registry
     assert list(reg.planes) == ["nulog.log"]
     spec = reg.planes["nulog.log"]
-    assert [c.name for c in spec.planes] == ["nulog_messages", "nulog_metrics", "nulog_config"]
-    assert spec.prog == async_.SOURCE
-    assert all(c.prog == async_.SOURCE for c in spec.planes)
+    assert [c.name for c in spec.install.planes] == [
+        "nulog_messages",
+        "nulog_metrics",
+        "nulog_config",
+    ]
+    assert spec.install.prog == async_.SOURCE
+    assert all(c.install.prog == async_.SOURCE for c in spec.install.planes)
 
 
 def test_the_entry_point_finds_it():
@@ -210,13 +214,13 @@ def test_the_entry_point_finds_it():
 
 
 def test_every_plane_opens_with_the_bar():
-    for spec in (planes.PLANE, *planes.PLANE.planes):
-        assert {c.name: c.source for c in spec.cells}["bar"] == planes.BAR, spec.name
+    for spec in (planes.PLANE, *planes.PLANE.install.planes):
+        assert {c.name: c.source for c in spec.install.cells}["bar"] == planes.BAR, spec.name
 
 
 def test_every_cell_is_a_shim_over_package_code():
-    for spec in (planes.PLANE, *planes.PLANE.planes):
-        for name, prog in ((c.name, c.source) for c in spec.cells):
+    for spec in (planes.PLANE, *planes.PLANE.install.planes):
+        for name, prog in ((c.name, c.source) for c in spec.install.cells):
             scope: dict = {}
             exec(prog, scope)  # noqa: S102 (the package's own prog)
             module = next(v for k, v in scope.items() if k != "out" and not k.startswith("__"))
@@ -230,12 +234,12 @@ def test_every_cell_is_a_shim_over_package_code():
 
 async def test_every_cell_runs_and_draws(store, tmp_path):
     ids = await _seed(store, _write(tmp_path / "logs.db"))
-    specs = [planes.PLANE, *planes.PLANE.planes]
+    specs = [planes.PLANE, *planes.PLANE.install.planes]
     drawn: dict[str, _Browser] = {}
     tasks = []
     for spec in specs:
         cells = await _cells(store, ids[spec.name])
-        for name in (c.name for c in spec.cells):
+        for name in (c.name for c in spec.install.cells):
             browser = drawn[f"{spec.name}.{name}"] = _Browser()
             tasks.append(_run(store, ids[spec.name], cells[name], browser))
     try:
@@ -264,7 +268,7 @@ async def test_every_cell_runs_and_draws(store, tmp_path):
 
     # The intro: a tile per child plane, linked to it, titled off it.
     pages = drawn["log.intro"].pages()
-    assert [p["href"] for p in pages] == [web.url(ids[c.name]) for c in planes.PLANE.planes]
+    assert [p["href"] for p in pages] == [web.url(ids[c.name]) for c in planes.PLANE.install.planes]
     assert [p["title"] for p in pages] == ["Messages", "Metrics", "Config"]
 
     # Messages: the first stream picked, its newest entry first, the tiles over it.

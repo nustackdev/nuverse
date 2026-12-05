@@ -16,8 +16,6 @@ root's state, as the sync rewrites them.
 
 from __future__ import annotations
 
-from nuspace.specs import CellSpec
-
 from .cells import cell
 
 
@@ -214,8 +212,8 @@ def out(plane):
 
 
 CELLS = (
-    CellSpec("head", "Head", HEAD, classes=("web",)),
-    CellSpec("numbers", "Numbers", NUMBERS, classes=("web",)),
-    CellSpec("chart", "Chart", CHART, classes=("web",)),
-    CellSpec("trades", "Trades", TRADES, classes=("web",)),
+    ("head", HEAD),
+    ("numbers", NUMBERS),
+    ("chart", CHART),
+    ("trades", TRADES),
 )
