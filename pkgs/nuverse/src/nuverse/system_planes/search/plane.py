@@ -38,6 +38,7 @@ Workers import this module: nothing here may pull in a server.
 from __future__ import annotations
 
 import inspect
+import re
 from dataclasses import asdict
 from typing import TYPE_CHECKING, Any
 
@@ -53,7 +54,6 @@ from nuspace.shapes import content
 from nuspace.shapes.content import address
 from nuspace.shapes.node import NOOP
 from nuspace.specs import PlaneSpec, content_spec, content_specs, registered_name, short_name
-from nuspace.utils import MintId
 from nuverse.progs.parallel import multiproc
 
 from .. import roles
@@ -240,12 +240,13 @@ def source(request: Mapping[str, Mapping[str, Any]]) -> str:
 
 
 def describe(request: Mapping[str, Mapping[str, Any]]) -> str:
-    """What a search is called: each kind, short, and what was asked of it.
+    """What a search is called, a name: each kind, short, and what was asked of it.
 
-    ``{"nuverse.Text": {"text": "tomato"}}`` reads ``Text: tomato``: the
+    ``{"nuverse.Text": {"text": "tomato"}}`` reads ``Text-tomato``: the
     kind's label, off its spec (the name's last part for a kind not
-    installed), a number or another value as ``min 10``, a switch on as its
-    keyword, and a kind asked nothing as ``all``.
+    installed), a number or another value as ``min-10``, a switch on as its
+    keyword, and a kind asked nothing as ``all``. Every run of characters a
+    name cannot hold is one ``-``.
     """
 
     def said(key: str, value: object) -> str:
@@ -261,7 +262,8 @@ def describe(request: Mapping[str, Mapping[str, Any]]) -> str:
             short = short_name(name)
         asked = ", ".join(said(k, v) for k, v in keywords.items()) or "all"
         parts.append(f"{short}: {asked}")
-    return "; ".join(parts) or "Nothing asked"
+    said_all = "; ".join(parts) or "Nothing asked"
+    return re.sub(r"[^A-Za-z0-9_.-]+", "-", said_all).strip("-.") or "search"
 
 
 def kinds() -> dict[str, dict[str, Any]]:
@@ -301,7 +303,7 @@ def search(
     run (Space). The run does the searching. The new search is the newest
     child of :data:`SEARCHES`, where the viewer finds it. Its prog is
     ``parallel.multiproc`` (its walk is sync work); its name is ``name`` when free
-    among the searches, else a generated one.
+    among the searches, else its id.
 
     Args:
         request: Per kind name, the ``match`` keywords given, plain data: a
@@ -322,25 +324,30 @@ def search(
         prog = source(asked)
         called = describe(asked) if name is None else name
 
-    def made(minted: nu.ObjectRef, cell: nu.ObjectRef, text: nu.ObjectRef) -> nu.Nu:
-        pid, cid = nu.Str(minted), nu.Str(cell)
+    def made(text: nu.ObjectRef) -> nu.Nu:
+        pid = nu.Str(_Made.id)
         holder = folder()
-        plane = nuspace.plane.add(holder, multiproc.SOURCE, id=pid, name=free_name(holder, called))
-        made_cell = nuspace.cell.add(pid, nu.Str(text), id=cid, name=CELL, fabrics=[])
+        plane = nuspace.plane.add(
+            holder, multiproc.SOURCE, name=free_name(holder, called), id_into=_Made.id
+        )
+        made_cell = nuspace.cell.add(pid, nu.Str(text), name=CELL, fabrics=[])
         state = nuspace.at.id(pid).state(Search)
         steps = (
             atomic(plane >> made_cell)
             >> atomic(state.request.set(asked) >> state.started_at.set(nustd.time.time()))
             >> atomic(nuspace.run.add(pid, by=BY))
         )
-        return steps if into is None else steps >> atomic(into.set(pid))
+        if into is not None:
+            steps = steps >> atomic(into.set(pid))
+        return nu.let(_Made, steps, id="")
 
-    return nu.let(
-        lambda pid: nu.let(
-            lambda cid: nu.let(lambda text: made(pid, cid, text), text=prog), cid=MintId("c")
-        ),
-        pid=MintId("p"),
-    )
+    return nu.let(made, text=prog)
+
+
+class _Made(nu.Shape):
+    """The id a search plane's add hands back, for its cell, its state and its run."""
+
+    id = nu.ObjectRef.slot()
 
 
 # --- The viewer ---------------------------------------------------------------------------

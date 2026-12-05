@@ -27,7 +27,7 @@ def _page(name: str, label: str, icon: str, description: str, cells: tuple) -> P
         label,
         icon=icon,
         description=description,
-        install=installs.plane(async_.SOURCE, cells=cells, width="board"),
+        install=installs.plane(async_.SOURCE, cells=cells, width="board", name=label),
     )
 
 

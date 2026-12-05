@@ -149,5 +149,6 @@ PLANE = PlaneSpec(
             ("launches", LAUNCHES),
         ),
         width="board",
+        name="Overview",
     ),
 )

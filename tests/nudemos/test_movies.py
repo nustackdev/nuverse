@@ -7,6 +7,7 @@ import inspect
 from typing import TYPE_CHECKING
 
 import pytest
+from _support import fixed
 
 import nu
 import nuspace
@@ -143,17 +144,17 @@ async def _made(store, base: str, kind: str, key: str, n: int) -> bool:
 
 @pytest.fixture
 async def seeded(store):
-    """A cinematheque at ``m``, its ``add`` cell run once: the films, their pages, the people."""
-    await store.run(nuspace.specs.install(PLANE, parent="root", id="m"))
+    """A cinematheque, its ``add`` cell run once: the films, their pages, the people. The store and its id."""
+    m = await store.installed(PLANE)
     tab = _Browser()
-    task = await _run(store, "m", (await _cells(store, "m"))["add"], tab)
+    task = await _run(store, m, (await _cells(store, m))["add"], tab)
     try:
         # The last page the first run makes, with its cells.
         last = slug("Samuel L. Jackson")
-        await _until(lambda: _made(store, "m", "person", last, len(cells.PERSON)), timeout=60.0)
+        await _until(lambda: _made(store, m, "person", last, len(cells.PERSON)), timeout=60.0)
     finally:
         await _stop(task)
-    return store
+    return store, m
 
 
 # --- the spec --------------------------------------------------------------------------------
@@ -186,13 +187,13 @@ def test_the_opening_films_connect():
             cells.TIMELINE,
             cells.ATLAS,
         )
-        for s in (c.source for c in group)
+        for _, s in group
     ],
     ids=lambda s: s.split("class ", 1)[-1][:12],
 )
 async def test_every_page_cell_loads_and_draws(store, source):
-    await store.do(nuspace.plane.add("root", async_.SOURCE, id="p"))
-    await store.do(nuspace.cell.add("p", source, id="c"))
+    await store.do(fixed.plane("root", async_.SOURCE, id="p"))
+    await store.do(fixed.cell("p", source, id="c"))
     assert await store.read(Space.nodes["c"].fabrics) == ["ui"]
     load = Space.nodes["c"].prog.load(scope={"plane": "p", "cell": "c"})
     nu.validate(nu.compile(await store.run(nuspace.atomic(load))))
@@ -216,12 +217,12 @@ def test_every_film_gets_a_poster():
 
 
 async def test_the_first_run_builds_the_tree(seeded):
-    store = seeded
-    films = await _films(store, "m")
+    store, m = seeded
+    films = await _films(store, m)
     assert len(films) == 20
     assert films["dune"]["director"] == "Denis Villeneuve"
-    pages = await _pages(store, "m")
-    kids = await store.read(_planes("m"))
+    pages = await _pages(store, m)
+    kids = await store.read(_planes(m))
     folders = pages["folder"]
     assert kids[:3] == [folders["people"], folders["timeline"], folders["atlas"]]
     assert set(pages["film"]) == {slug(f["title"]) for f in FILMS}
@@ -232,41 +233,41 @@ async def test_the_first_run_builds_the_tree(seeded):
     dune, caine = pages["film"]["dune"], pages["person"]["michael-caine"]
     assert await store.read(Space.nodes[dune].meta.extract()) == {"film": "dune"}
     # Each page records its cinematheque in its own plane state, read back checked.
-    assert await store.read(kit.base_of(dune)) == "m"
-    assert await store.read(kit.base_of(folders["people"])) == "m"
-    assert await store.read(kit.base_of("m")) == "m"
+    assert await store.read(kit.base_of(dune)) == m
+    assert await store.read(kit.base_of(folders["people"])) == m
+    assert await store.read(kit.base_of(m)) == m
     assert await store.read(Space.nodes[caine].meta["person"]) == "Michael Caine"
     assert await store.read(Space.nodes[dune].icon) == "emoji:🚀"
     assert await store.read(nuspace.web.Web.views[dune].width) == "doc"
     for page, spec in ((dune, cells.FILM), (caine, cells.PERSON)):
-        assert await _names(store, page) == [c.name for c in spec]
+        assert await _names(store, page) == [n for n, _ in spec]
         for c in (await _cells(store, page)).values():
             assert await store.read(Space.nodes[c].fabrics) == ["ui"]
 
 
 async def test_a_page_of_a_removed_cinematheque_raises_never_reads_another(seeded):
-    store = seeded
-    dune = (await _pages(store, "m"))["film"]["dune"]
+    store, m = seeded
+    dune = (await _pages(store, m))["film"]["dune"]
     # A plane the cinematheque never made recorded no base.
-    await store.do(nuspace.plane.add("root", async_.SOURCE, id="stray"))
+    await store.do(fixed.plane("root", async_.SOURCE, id="stray"))
     with pytest.raises(nuspace.errors.Missing):
         await store.read(kit.base_of("stray"))
-    await store.do(nuspace.cell.remove("m"))
+    await store.do(nuspace.cell.remove(m))
     with pytest.raises(nuspace.errors.Removed):
         await store.read(kit.base_of(dune))
 
 
 async def test_the_first_run_happens_once(seeded):
-    store = seeded
+    store, m = seeded
     tab = _Browser()
-    task = await _run(store, "m", (await _cells(store, "m"))["add"], tab)
+    task = await _run(store, m, (await _cells(store, m))["add"], tab)
     try:
         await _until(lambda: tab.drawn("add"))
         await asyncio.sleep(0.3)
     finally:
         await _stop(task)
-    assert len(await store.read(_planes("m"))) == 23
-    dune = (await _pages(store, "m"))["film"]["dune"]
+    assert len(await store.read(_planes(m))) == 23
+    dune = (await _pages(store, m))["film"]["dune"]
     assert len(await store.read(_cell_ids(dune))) == len(cells.FILM)
 
 
@@ -274,15 +275,15 @@ async def test_the_first_run_happens_once(seeded):
 
 
 async def test_a_rating_on_a_film_page_moves_the_shelf(seeded):
-    store = seeded
+    store, m = seeded
     page, shelf = _Browser(), _Browser()
-    parasite = (await _pages(store, "m"))["film"]["parasite"]
+    parasite = (await _pages(store, m))["film"]["parasite"]
     film = await _cells(store, parasite)
-    root = await _cells(store, "m")
+    root = await _cells(store, m)
     tasks = [
         await _run(store, parasite, film["ours"], page),
-        await _run(store, "m", root["films"], shelf),
-        await _run(store, "m", root["stats"], shelf),
+        await _run(store, m, root["films"], shelf),
+        await _run(store, m, root["stats"], shelf),
     ]
     try:
         await _until(lambda: page.drawn("rating") and shelf.drawn("table") and shelf.tile("best"))
@@ -298,17 +299,17 @@ async def test_a_rating_on_a_film_page_moves_the_shelf(seeded):
         await _until(lambda: page.drawn("rank")[-1]["value"] == "#1 of 20")
     finally:
         await _stop(*tasks)
-    assert (await _films(store, "m"))["parasite"]["rating"] == 10.0
+    assert (await _films(store, m))["parasite"]["rating"] == 10.0
 
 
 async def test_an_edit_in_the_table_moves_the_film_page(seeded):
-    store = seeded
+    store, m = seeded
     page, shelf = _Browser(), _Browser()
-    root = await _cells(store, "m")
-    heat = (await _pages(store, "m"))["film"]["heat"]
+    root = await _cells(store, m)
+    heat = (await _pages(store, m))["film"]["heat"]
     film = await _cells(store, heat)
     tasks = [
-        await _run(store, "m", root["films"], shelf),
+        await _run(store, m, root["films"], shelf),
         await _run(store, heat, film["ours"], page),
     ]
     try:
@@ -328,9 +329,9 @@ async def test_an_edit_in_the_table_moves_the_film_page(seeded):
 
 
 async def test_notes_are_kept_as_typed(seeded):
-    store = seeded
+    store, m = seeded
     page = _Browser()
-    alien = (await _pages(store, "m"))["film"]["alien"]
+    alien = (await _pages(store, m))["film"]["alien"]
     film = await _cells(store, alien)
     task = await _run(store, alien, film["notes"], page)
     try:
@@ -339,7 +340,7 @@ async def test_notes_are_kept_as_typed(seeded):
         page.touch("notes", text)
 
         async def kept() -> bool:
-            return (await _films(store, "m"))["alien"]["notes"] == text
+            return (await _films(store, m))["alien"]["notes"] == text
 
         await _until(kept)
     finally:
@@ -347,25 +348,25 @@ async def test_notes_are_kept_as_typed(seeded):
 
 
 async def test_adding_a_film_makes_its_page(seeded):
-    store = seeded
+    store, m = seeded
     tab = _Browser()
-    task = await _run(store, "m", (await _cells(store, "m"))["add"], tab)
+    task = await _run(store, m, (await _cells(store, m))["add"], tab)
     try:
         await _until(lambda: tab.drawn("add"))
         tab.submit("title", {"line": {"title": "Oppenheimer (2023)"}}, "add")
-        await _until(lambda: _made(store, "m", "film", "oppenheimer", len(cells.FILM)))
+        await _until(lambda: _made(store, m, "film", "oppenheimer", len(cells.FILM)))
     finally:
         await _stop(task)
-    film = (await _films(store, "m"))["oppenheimer"]
+    film = (await _films(store, m))["oppenheimer"]
     assert (film["title"], film["year"]) == ("Oppenheimer", 2023)
-    page = (await _pages(store, "m"))["film"]["oppenheimer"]
-    assert await _names(store, page) == [c.name for c in cells.FILM]
+    page = (await _pages(store, m))["film"]["oppenheimer"]
+    assert await _names(store, page) == [n for n, _ in cells.FILM]
 
 
 async def test_facts_saved_credit_a_new_person(seeded):
-    store = seeded
+    store, m = seeded
     page = _Browser()
-    parasite = (await _pages(store, "m"))["film"]["parasite"]
+    parasite = (await _pages(store, m))["film"]["parasite"]
     film = await _cells(store, parasite)
     task = await _run(store, parasite, film["facts"], page)
     try:
@@ -380,7 +381,7 @@ async def test_facts_saved_credit_a_new_person(seeded):
         page.touch("save", None, {"event": "click"})
 
         async def saved() -> bool:
-            return (await _films(store, "m"))["parasite"]["cast"] == [
+            return (await _films(store, m))["parasite"]["cast"] == [
                 "Song Kang-ho",
                 "Lee Sun-kyun",
             ]
@@ -388,9 +389,9 @@ async def test_facts_saved_credit_a_new_person(seeded):
         await _until(saved)
     finally:
         await _stop(task)
-    assert (await _films(store, "m"))["parasite"]["genres"] == ["Thriller"]
+    assert (await _films(store, m))["parasite"]["genres"] == ["Thriller"]
     # Song Kang-ho is in one film only: no page. Bong Joon-ho directs: a page, already there.
-    people = (await _pages(store, "m"))["person"]
+    people = (await _pages(store, m))["person"]
     assert "song-kang-ho" not in people
     assert await store.read(nuspace.cell.exists(people["bong-joon-ho"]))
     # The genre picked the page's icon.

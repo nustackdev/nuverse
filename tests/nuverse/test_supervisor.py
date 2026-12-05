@@ -21,7 +21,6 @@ from _support.made import MADE
 import nu
 import nuspace
 import nuverse
-from nuspace import specs
 from nuspace.errors import Exists, Missing, Refused, Removed
 from nuspace.kernel import init
 from nuspace.shapes import EXIT_FAILED, EXIT_INTERRUPTED, EXIT_KILLED, EXIT_OK, ROOT, Space
@@ -40,7 +39,7 @@ SLOW = 20.0
 FAILS_LATE = prog('return nu.Delay(0.6) >> nu.Raise(nu.Str("boom"))')
 
 #: What a space's init runs for the supervisor: ``/.init`` seeded, then its spec's install tree.
-INSTALLED = init.ensure() >> specs.install(supervisor.PLANE)
+INSTALLED = init.ensure() >> supervisor.PLANE.install(supervisor.PLANE)
 
 module_loop = pytest.mark.asyncio(loop_scope="module")
 
@@ -52,7 +51,7 @@ def version(v: str) -> str:
 
 
 async def made_plane(store, **kwargs) -> str:
-    return await store.made(nuspace.atomic(nuspace.plane.add(ROOT, PROG, into=MADE, **kwargs)))
+    return await store.made(nuspace.atomic(nuspace.plane.add(ROOT, PROG, id_into=MADE, **kwargs)))
 
 
 async def installed(store) -> None:
@@ -73,7 +72,7 @@ def test_the_supervisor_is_a_dot_named_autoseed_spec_of_nuverse():
 async def test_its_install_tree_adds_it_once_under_root_and_boots_it(store):
     await installed(store)
     pid = await store.read(init.plane_named(supervisor.NAME))
-    assert pid.startswith("p_")
+    assert await store.read(Space.nodes[pid].kind) == "plane"
     node = await store.read(Space.nodes[pid].extract())
     assert (node["system"], node["prog"], node["spec"]) == (
         True,
@@ -87,7 +86,7 @@ async def test_its_install_tree_adds_it_once_under_root_and_boots_it(store):
     assert await store.read(supervisor.plane_id()) == pid
     # Safe to run again, and a placement asked of it changes nothing: one per space, under root.
     await installed(store)
-    await store.run(specs.install(supervisor.PLANE, parent=ROOT, name="elsewhere"))
+    await store.run(supervisor.PLANE.install(supervisor.PLANE, parent=ROOT, name="elsewhere"))
     assert await store.read(init.plane_named(supervisor.NAME)) == pid
     assert await store.read(nuspace.plane.children(pid)) == [main]
     # A system plane: not removable.

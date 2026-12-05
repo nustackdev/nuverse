@@ -155,5 +155,6 @@ PLANE = PlaneSpec(
         async_.SOURCE,
         cells=(("sync", BAR), ("settings", SETTINGS), ("state", STATE), ("about", ABOUT)),
         width="board",
+        name="Sync",
     ),
 )

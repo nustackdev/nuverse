@@ -10,6 +10,7 @@ from __future__ import annotations
 import asyncio
 
 import pytest
+from _support import fixed
 from _support.contents import NoteContent, PlainContent, registered, write
 from _support.made import MADE
 from _support.system import install_favorites, install_roles, install_searches
@@ -19,7 +20,6 @@ import nuspace
 import nuspace.web as web
 import nustd.kv
 import nuverse
-from nuspace import specs
 from nuspace.places import inside
 from nuspace.shapes import ROOT, Space
 from nuspace.shapes.content import address
@@ -53,7 +53,7 @@ def testing_kinds(monkeypatch):
 def plane(pid: str, parent: str = ROOT, **kw):
     """``nuspace.plane.add`` of plane ``pid`` under ``parent``, named after its id unless told otherwise."""
     kw.setdefault("name", pid)
-    return nuspace.plane.add(parent, PROG, id=pid, **kw)
+    return fixed.plane(parent, PROG, id=pid, **kw)
 
 
 def ensure() -> nu.Nu:
@@ -200,7 +200,7 @@ async def _garden(store) -> None:
     """Notes in two cells, on a plane and at root (the space's), and plain items beside them."""
     await do(store, plane("p1"))
     for c in ("c1", "c2"):
-        await do(store, nuspace.cell.add("p1", "x = 1", id=c, fabrics=[]))
+        await do(store, fixed.cell("p1", "x = 1", id=c, fabrics=[]))
     await store.run(
         write(NoteContent, "c1", "a", body="Tomato needs sun", stars=4.0)
         >> write(NoteContent, "c1", "b", body="Basil", stars=1.0, done=True)
@@ -233,10 +233,10 @@ async def _run(store, pid: str) -> None:
 
 def test_describe_says_what_was_asked():
     assert search.describe({NOTE: {"text": "tomato", "min_stars": 3.0, "done": True}}) == (
-        "Note: tomato, min_stars 3.0, done"
+        "Note-tomato-min_stars-3.0-done"
     )
-    assert search.describe({NOTE: {}, PLAIN: {}}) == "Note: all; Plain note: all"
-    assert search.describe({}) == "Nothing asked"
+    assert search.describe({NOTE: {}, PLAIN: {}}) == "Note-all-Plain-note-all"
+    assert search.describe({}) == "Nothing-asked"
 
 
 async def test_search_makes_a_plane_under_searches_its_state_and_its_run(store):
@@ -244,7 +244,7 @@ async def test_search_makes_a_plane_under_searches_its_state_and_its_run(store):
     pid = await _searched(store, request)
     folder = await store.read(search.folder())
     assert await store.read(parent_of(pid)) == folder
-    assert await store.read(entry(folder, pid).name) == "Note: tomato"
+    assert await store.read(entry(folder, pid).name) == "Note-tomato"
     assert await store.read(Space.nodes[pid].prog) == multiproc.SOURCE
     assert await store.read(web.Web.views.contains(pid)) is False
     (cell,) = await store.read(nuspace.plane.children(pid))
@@ -389,7 +389,7 @@ async def test_the_forms_button_makes_a_search_of_what_was_filled_in(store):
     (pid,) = await store.read(kids)
     state = nuspace.at.id(pid).state(search.Search)
     assert await store.read(state.request) == {NOTE: {"text": "tomato", "done": True}}
-    assert await store.read(nuspace.cell.title(pid)) == "Note: tomato, done"
+    assert await store.read(nuspace.cell.title(pid)) == "Note-tomato-done"
     stars = {
         **values,
         (*FORM_MAIN, "0"): "",
@@ -517,11 +517,11 @@ async def test_the_role_planes_record_their_spec_and_run_the_async_core_prog(sto
 
 
 async def test_the_search_install_tree_makes_the_viewer_and_the_folder_once(store):
-    await store.run(specs.install(search.PLANE))
+    await store.run(search.PLANE.install(search.PLANE))
     held = await store.read(web.Web.roles["search"])
     folder = await store.read(search.folder())
     assert (held != "", folder != "") == (True, True)
-    await store.run(specs.install(search.PLANE, parent=ROOT, name="again"))
+    await store.run(search.PLANE.install(search.PLANE, parent=ROOT, name="again"))
     assert await store.read(web.Web.roles["search"]) == held
     assert await store.read(search.folder()) == folder
 
@@ -545,7 +545,7 @@ async def test_install_roles_without_roles_mints_a_system_plane_per_role(store):
     assert set(held) == set(web.ROLES)
     assert len(set(held.values())) == 3
     for pid in held.values():
-        assert pid.startswith("p_")
+        assert await store.read(Space.nodes[pid].kind) == "plane"
         assert await store.read(Space.nodes[pid].system) is True
         assert await store.read(web.view(pid)) == {"editable": True, "width": "doc"}
     await store.run(install_roles())
@@ -561,7 +561,8 @@ async def test_install_roles_leaves_a_role_that_is_set_alone(store):
     assert await name_of(store, "mine") == "Mine"
     assert await store.read(nuspace.plane.children("mine")) == []
     # The other two were made.
-    assert held["search"].startswith("p_") and held["settings"].startswith("p_")
+    for pid in (held["search"], held["settings"]):
+        assert await store.read(Space.nodes[pid].kind) == "plane"
 
 
 async def test_install_roles_remakes_a_role_whose_plane_has_no_node(store):
@@ -570,7 +571,7 @@ async def test_install_roles_remakes_a_role_whose_plane_has_no_node(store):
     await store.run(install_roles())
     held = await roles(store)
     assert held["settings"] not in ("gone", "")
-    assert held["settings"].startswith("p_")
+    assert await store.read(Space.nodes[held["settings"]].kind) == "plane"
     assert await store.read(Space.nodes[held["settings"]].system) is True
     # The first Settings plane is still there under its name: the new one takes another.
     assert await name_of(store, held["settings"]) != ""
@@ -580,7 +581,7 @@ async def test_install_roles_mints_a_role_plane_even_with_a_plane_named_like_the
     await do(store, plane("home", name=home.NAME))
     await store.run(install_roles())
     held = (await roles(store))["home"]
-    assert held.startswith("p_")
+    assert await store.read(Space.nodes[held].kind) == "plane"
     # The name is taken: the role plane gets another, the role finds it all the same.
     assert await name_of(store, held) != home.NAME
     assert await name_of(store, "home") == home.NAME
@@ -591,14 +592,14 @@ async def test_install_makes_the_web_planes_once(store):
     roles = await store.read(web.Web.roles.extract())
     assert set(roles) == {"home", "search", "settings"}
     home = roles["home"]
-    await do(store, nuspace.cell.rename(home, "My home"))
+    await do(store, nuspace.cell.rename(home, "my-home"))
     await store.run(ensure_all())
     assert await store.read(web.Web.roles.extract()) == roles
     folder = await store.read(search.folder())
     assert folder != ""
     for pid in (*roles.values(), folder):
         assert await store.read(Space.nodes[pid].system) is True
-    assert await store.read(entry(ROOT, home).name) == "My home"
+    assert await store.read(entry(ROOT, home).name) == "my-home"
     assert await store.read(web.Web.views.contains(home)) is True
     assert await store.read(web.Web.views.contains(folder)) is False
     cells = await store.read(nuspace.plane.children(home))
@@ -630,9 +631,9 @@ async def test_a_search_walks_only_the_live_holders_of_its_kind(store, monkeypat
     monkeypatch.setattr(container_ops, "_strict_child_scan", counted(strict))
     monkeypatch.setattr(container_ops, "scan_or_absent", counted(absent))
 
-    ops = nuspace.plane.add(ROOT, "s", id="p", name="p")
+    ops = fixed.plane(ROOT, "s", id="p", name="p")
     for c in ("c1", "c2", *(f"o{i}" for i in range(30))):
-        ops = ops >> nuspace.cell.add("p", "s", id=c, name=c)
+        ops = ops >> fixed.cell("p", "s", id=c, name=c)
     await store.run(nuspace.atomic(ops))
     await store.run(
         write(NoteContent, "c1", "a", body="tomato in a cell")
@@ -644,7 +645,7 @@ async def test_a_search_walks_only_the_live_holders_of_its_kind(store, monkeypat
     )
 
     async def searched(finder: str) -> tuple[list, int]:
-        await store.run(nuspace.atomic(nuspace.plane.add(ROOT, "s", id=finder, name=finder)))
+        await store.run(nuspace.atomic(fixed.plane(ROOT, "s", id=finder, name=finder)))
         scanned.clear()
         await store.run(inside(search.run({NOTE: {"text": "tomato"}}), cell=(ROOT, finder, "x")))
         reads = len(scanned)

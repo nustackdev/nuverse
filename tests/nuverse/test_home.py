@@ -10,6 +10,7 @@ from __future__ import annotations
 import asyncio
 
 import pytest
+from _support import fixed
 from _support.made import MADE
 from _support.system import catch_up, install_indexer
 
@@ -146,11 +147,11 @@ async def _quiet(session: _Recording, seconds: float = 1.0) -> int:
 
 
 async def plane(store, parent: str = ROOT, **kwargs) -> str:
-    return await store.made(nuspace.atomic(nuspace.plane.add(parent, PROG, into=MADE, **kwargs)))
+    return await store.made(nuspace.atomic(nuspace.plane.add(parent, PROG, id_into=MADE, **kwargs)))
 
 
 async def cell(store, p: str) -> str:
-    return await store.made(nuspace.atomic(nuspace.cell.add(p, "x = 1", into=MADE, fabrics=[])))
+    return await store.made(nuspace.atomic(nuspace.cell.add(p, "x = 1", id_into=MADE, fabrics=[])))
 
 
 async def run(store, p: str, **kwargs) -> str:
@@ -159,7 +160,7 @@ async def run(store, p: str, **kwargs) -> str:
 
 async def system_plane(store, p: str, name: str = "") -> str:
     """A system plane ``p``, named ``name``, else after its id."""
-    await do(store, nuspace.plane.add(ROOT, PROG, id=p, name=name or p, system=True))
+    await do(store, fixed.plane(ROOT, PROG, id=p, name=name or p, system=True))
     return p
 
 
@@ -296,7 +297,7 @@ async def test_history_recent_shows_the_newest_eight_still_there_icon_and_title_
     tiles = _tiles((await _draw(store, history.draw())).drawn())
     assert [t["title"] for t in tiles] == [f"R{i}" for i in range(10, 2, -1)]
     assert set(tiles[0]) == {"href", "title", "icon"}
-    assert tiles[0]["icon"] == "rocket"
+    assert tiles[0]["icon"] == "lucide:rocket"
 
 
 async def test_history_redraws_on_a_visit_and_a_shown_rename_only(store):
@@ -337,8 +338,8 @@ async def test_history_tiles_never_redraw_on_cells_written_under_their_planes(st
         await _until(lambda: (session.last(_tile(a)) or {}).get("title") == "Alpha")
         idle = await _quiet(session, 0.5)
         # A cell added, edited and moved in a shown plane: no tile drawn again.
-        await do(store, nuspace.cell.add(a, "x = 1", id="c_one", name="one"))
-        await do(store, nuspace.cell.add(a, "y = 1", id="c_two", name="two"))
+        await do(store, fixed.cell(a, "x = 1", id="c_one", name="one"))
+        await do(store, fixed.cell(a, "y = 1", id="c_two", name="two"))
         await do(store, nuspace.cell.set_prog("c_one", "x = 2"))
         await do(store, nuspace.cell.move("c_two", before="c_one"))
         assert await _quiet(session, 0.5) == idle

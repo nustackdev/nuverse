@@ -70,23 +70,25 @@ class Once:
         self,
         found: PlaneSpec,
         *,
-        id: nu.StrArg | None = None,
         parent: nu.StrArg | None = None,
         name: nu.StrArg | None = None,
+        id_into: nu.Ref | None = None,
+        name_into: nu.Ref | None = None,
     ) -> nu.Nu:
         """``inner``, while the space holds none: skipped when seeding, refused when placed."""
         held = nuspace.atomic(_held(self.spec))
-        if id is None and parent is None and name is None:
-            return nu.IfDo(nu.Bool(held).not_(), self.inner(found))
+        made = self.inner(found, parent=parent, name=name, id_into=id_into, name_into=name_into)
+        if parent is None:
+            return nu.IfDo(nu.Bool(held).not_(), made)
         taken = refuse(held, Exists, "the space holds a ", found.label, " already: one per space")
-        return taken >> self.inner(found, id=id, parent=parent, name=name)
+        return taken >> made
 
 
 def once(spec: str, inner: Callable[..., nu.Nu]) -> Once:
     """The install of a demo a space holds once: ``inner`` run only while the space has none.
 
     For ``PlaneSpec(install=once("nudemos.data", installs.plane(...)))``,
-    called as a spec's install is (``install(spec, id=, parent=, name=)``).
+    called as a spec's install is (``install(spec, parent=, name=, id_into=, name_into=)``).
     Seeding (no placement) runs ``inner`` with no placement too, and does
     nothing when the space holds one already: safe to run again. The web's
     ``+`` (a placement) runs it where asked, and is refused while the space

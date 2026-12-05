@@ -1,7 +1,7 @@
 """The role planes' shared install tree: home, search and settings, each found through its role.
 
-A role plane has a minted id, its name when free under root (else a
-generated one: the role finds it, never the name), is system (remove
+A role plane has a minted id, its name when free under root (else its
+id: the role finds it, never the name), is system (remove
 refuses it), runs ``parallel.async`` and is made with fixed cells that
 draw. The sidebar draws it in its nav section, out of the tree. The tree
 makes it where missing and leaves one that is there exactly as it is:
@@ -20,7 +20,6 @@ from nuspace.ops import node
 from nuspace.ops.brackets import atomic
 from nuspace.shapes.node import ROOT
 from nuspace.shapes.space import Space
-from nuspace.utils import MintId
 from nuspace.web import ops as web
 from nuspace.web.shapes import Web
 from nuverse.progs.parallel import async_
@@ -31,6 +30,12 @@ if TYPE_CHECKING:
 
 
 __all__ = ["install", "role_plane"]
+
+
+class _Made(nu.Shape):
+    """The id a role plane's add hands back, for its cells and its view."""
+
+    id = nu.ObjectRef.slot()
 
 
 def role_plane(role: nu.StrArg) -> nu.Str:
@@ -66,19 +71,17 @@ def install(
     held = role_plane(role)
     there = (held != "").and_(Space.nodes.contains(held))
 
-    def made(minted: nu.ObjectRef) -> nu.Nu:
-        plane = nu.Str(minted)
-        adds = nuspace.plane.add(
-            ROOT,
-            async_.SOURCE,
-            id=plane,
-            name=node.free_name(ROOT, name),
-            icon=icon,
-            system=True,
-            spec=spec,
-            origin="system",
-        )
-        on_web = web.set_view(plane, editable=True) >> web.set_role(role, plane)
-        return atomic(adds >> _cells(plane, cells, ["ui"])) >> atomic(on_web)
-
-    return nu.IfDo(nu.Bool(atomic(there)).not_(), nu.let(made, minted=MintId("p")))
+    plane = nu.Str(_Made.id)
+    adds = nuspace.plane.add(
+        ROOT,
+        async_.SOURCE,
+        name=node.free_name(ROOT, name),
+        icon=icon,
+        system=True,
+        spec=spec,
+        origin="system",
+        id_into=_Made.id,
+    )
+    on_web = web.set_view(plane, editable=True) >> web.set_role(role, plane)
+    made = atomic(adds >> _cells(plane, cells, ["ui"])) >> atomic(on_web)
+    return nu.IfDo(nu.Bool(atomic(there)).not_(), nu.let(_Made, made, id=""))

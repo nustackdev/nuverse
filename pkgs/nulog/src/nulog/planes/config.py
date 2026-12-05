@@ -168,6 +168,9 @@ PLANE = PlaneSpec(
     icon="cog",
     description="Which nulog store this Log plane reads, and how often.",
     install=installs.plane(
-        async_.SOURCE, cells=(("bar", BAR), ("config", CONFIG), ("about", ABOUT)), width="board"
+        async_.SOURCE,
+        cells=(("bar", BAR), ("config", CONFIG), ("about", ABOUT)),
+        width="board",
+        name="Config",
     ),
 )

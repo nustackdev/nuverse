@@ -189,6 +189,6 @@ PLANE = PlaneSpec(
     icon="chart-line",
     description="One metric series over a window, charted from a sample, live.",
     install=installs.plane(
-        async_.SOURCE, cells=(("bar", BAR), ("metrics", METRICS)), width="board"
+        async_.SOURCE, cells=(("bar", BAR), ("metrics", METRICS)), width="board", name="Metrics"
     ),
 )

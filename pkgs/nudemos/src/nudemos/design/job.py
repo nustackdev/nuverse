@@ -28,6 +28,7 @@ from nuverse import installs
 from nuverse.progs.parallel import async_, multiproc
 
 from .. import bases
+from ..names import Slug
 from . import logo, raster
 from . import spec as specs
 from .draw import tokens_css
@@ -143,7 +144,7 @@ def cut(base: nu.StrArg, export: nu.StrArg, version: nu.StrArg, spec: nu.Nu) -> 
         p, j = nu.Str(page), nu.Str(job)
         meta = nu.Dict.of(version=version)
         add = nuspace.plane.add(
-            p, multiproc.SOURCE, spec=JOB, name="build", into=job
+            p, multiproc.SOURCE, spec=JOB, name="build", id_into=job
         ) >> nuspace.cell.add(j, source, name="build", fabrics=[])
         ids = nuspace.at.id(p).state(Made)
         policy = nuverse.system_planes.supervisor.ON_FAILURE
@@ -155,8 +156,12 @@ def cut(base: nu.StrArg, export: nu.StrArg, version: nu.StrArg, spec: nu.Nu) -> 
             >> nuverse.system_planes.supervisor.supervise(j, policy=policy, exists_ok=True)
         )
         return (
-            nuspace.specs.install(
-                page_spec, parent=export, name=node.free_name(export, version), into=page
+            page_spec.install(
+                page_spec,
+                parent=export,
+                name=node.free_name(export, Slug(version)),
+                id_into=page,
+                name_into=None,
             )
             >> nuspace.atomic(nuspace.cell.set_meta(p, meta) >> add)
             >> nuspace.atomic(kept)

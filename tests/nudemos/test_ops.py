@@ -7,6 +7,7 @@ import tarfile
 from collections.abc import Iterator, Mapping
 
 import pytest
+from _support import fixed
 
 import nu
 import nuspace
@@ -253,7 +254,7 @@ def test_a_timeline_keeps_exact_clock_times() -> None:
 CELLS = {
     f"{page}.{name}": source
     for page, group in (
-        ("root", tuple((c.name, c.source) for c in cells.ROOT)),
+        ("root", cells.ROOT),
         *((key, group) for key, _, _, group in cells.FOLDERS),
         ("job", cells.JOB),
         ("incident", cells.INCIDENT_CELLS),
@@ -266,8 +267,8 @@ CELLS = {
 async def test_every_ops_cell_loads(store, source) -> None:
     from nuspace import Space
 
-    await store.do(nuspace.plane.add("root", async_.SOURCE, id="p"))
-    await store.do(nuspace.cell.add("p", source, id="c"))
+    await store.do(fixed.plane("root", async_.SOURCE, id="p"))
+    await store.do(fixed.cell("p", source, id="c"))
     assert await store.read(Space.nodes["c"].fabrics) == ["ui"]
     load = Space.nodes["c"].prog.load(scope={"plane": "p", "cell": "c"})
     nu.validate(nu.compile(await store.run(nuspace.atomic(load))))
@@ -332,13 +333,13 @@ async def test_the_first_open_makes_the_pages_and_the_jobs_once(store, tmp_path)
     from nuspace.web import Web
     from nuverse.system_planes import supervisor
 
-    await store.run(nuspace.specs.install(ops.PLANE, parent="root", id="o"))
+    o = await store.installed(ops.PLANE)
     await store.do(Space.info.path.set(str(tmp_path)))
-    assert await store.read(state.ROOT_ID) == "o"
-    await store.run(kit.seed(nu.Str("o")))
-    await store.run(kit.seed(nu.Str("o")))
-    kids = await store.read(nu.List(_planes("o"))[:50])
-    # Every plane at an id minted at the first open, kept in the root's state.
+    assert await store.read(state.ROOT_ID) == o
+    await store.run(kit.seed(nu.Str(o)))
+    await store.run(kit.seed(nu.Str(o)))
+    kids = await store.read(nu.List(_planes(o))[:50])
+    # Every plane made at the first open, its id kept in the root's state.
     made = await store.read(state.OPS.made.extract())
     folders = made["folders"]
     assert {folders[k] for k in ("jobs", "deploys", "incidents", "status")} <= set(kids)
@@ -366,14 +367,14 @@ async def test_pausing_a_job_takes_it_off_its_schedule_and_resuming_puts_it_back
     from nudemos.ops import kit, state
     from nuverse.system_planes import supervisor
 
-    await store.run(nuspace.specs.install(ops.PLANE, parent="root", id="o"))
-    await store.run(kit.seed(nu.Str("o")))
-    await store.run(kit.pause("o", "offsite"))
+    o = await store.installed(ops.PLANE)
+    await store.run(kit.seed(nu.Str(o)))
+    await store.run(kit.pause(o, "offsite"))
     offsite = await store.read(state.worker_of("offsite"))
     gateway = await store.read(state.worker_of("gateway"))
     assert await store.read(supervisor.supervised().contains(offsite)) is False
     assert await store.read(state.OPS.jobs["offsite"]["paused"]) is True
-    await store.run(kit.resume("o", "offsite"))
+    await store.run(kit.resume(o, "offsite"))
     assert await store.read(supervisor.supervised()[offsite].policy) == supervisor.ALWAYS
-    await store.run(kit.restart("o", "gateway"))
+    await store.run(kit.restart(o, "gateway"))
     assert await store.read(supervisor.supervised()[gateway].policy) == supervisor.ON_FAILURE

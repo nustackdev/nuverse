@@ -23,7 +23,7 @@ from nuspace.errors import Missing
 from nuspace.ops.brackets import atomic
 from nuspace.places import at
 from nuspace.shapes import ROOT, Space
-from nuspace.utils import MintId, keys_of
+from nuspace.utils import keys_of
 from nuspace.utils.checks import node_live, refuse
 from nuspace.utils.tree import stamped
 
@@ -37,11 +37,18 @@ if TYPE_CHECKING:
 __all__ = ["add", "clear", "remove", "source"]
 
 
+class _Added(nu.Shape):
+    """The id a reaction's cell add hands back, for the State commit after it."""
+
+    id = nu.ObjectRef.slot()
+
+
 _HEAD = """\
 import nu
 import nustd.kv
 import nuspace
 from nuspace import Space, State
+from nuspace.places import here_id
 from nuverse.system_planes.reactions import react
 """
 
@@ -55,7 +62,6 @@ def _imports(imports: Sequence[str] | str) -> str:
 def source(
     change: nu.StrArg,
     plane: nu.StrArg,
-    reaction: nu.StrArg,
     *,
     imports: Sequence[str] | str = (),
 ) -> nu.Str:
@@ -64,21 +70,20 @@ def source(
     The composition lives in :func:`~.plane.react`, so stored progs name one
     public entry and stay valid when the code behind it moves. ``nu``,
     ``nustd``, ``nuspace``, ``Space`` and ``State`` are in scope for
-    ``change``; ``imports`` adds more.
+    ``change``; ``imports`` adds more. ``REACTION`` is the cell's own id,
+    read from its run (the id is minted by the add, after the prog is made).
 
     Args:
         change: Source of an expression yielding a subscription, eg
             ``'nuspace.at.id("chat").state(Inbox).messages.on_change()'``.
         plane: The plane it runs.
-        reaction: The reaction's id, what its runs are recorded ``by``.
         imports: Import lines put after the standard ones.
     """
     head = _HEAD + _imports(imports)
     return (
         nu.Str(head + "\n#: The plane this reaction runs.\nPLANE = ")
         + nu.Repr(plane)
-        + nu.Str("\n#: This reaction's id, what its runs are recorded by.\nREACTION = ")
-        + nu.Repr(reaction)
+        + nu.Str("\n#: This reaction's id, what its runs are recorded by.\nREACTION = here_id()")
         + nu.Str("\n\n\ndef out():\n    return react(\n        ")
         + nu.Str(change)
         + nu.Str(",\n        PLANE,\n        REACTION,\n    )\n")
@@ -98,12 +103,14 @@ def add(
     that wants one keeps the id in its own state and adds only when it has
     none. The plane runs to completion (see :mod:`.plane`).
 
-    In a row: the id minted and the source loaded, as the kernel will load
-    it, before anything is written; then State, one commit: the target
-    plane checked, the plane in the reaction's own cell state and the id in
-    ``by_plane[plane]``; then Space, one commit: the cell, at the end of the
-    reactions plane; then ``into``. The live run of the reactions plane
-    gives it a first run (its reconcile). Cost: O(1), about 25 keys.
+    In a row: the source loaded, as the kernel will load it, before
+    anything is written; then Space, one commit: the target plane checked
+    and the cell, at the end of the reactions plane (its id minted there);
+    then State, one commit: the plane in the reaction's own cell state and
+    the id in ``by_plane[plane]``; then ``into``. The live run of the
+    reactions plane gives it a first run (its reconcile). A crash between
+    the two commits leaves a reaction cell no ``by_plane`` lists. Cost:
+    O(1), about 25 keys.
 
     Args:
         change: Source of an expression yielding a subscription. See
@@ -119,24 +126,19 @@ def add(
         nu.prog.ConstructionError: The source does not load (a bad change, a
             bad import). Nothing is written.
     """
+    src = source(change, plane, imports=imports)
+    cell = node_live(plane, "plane") >> ops.cell.add(at(PATH), src, fabrics=[], id_into=_Added.id)
 
-    def made(minted: nu.ObjectRef) -> nu.Nu:
-        reaction = nu.Str(minted)
-        src = source(change, plane, reaction, imports=imports)
-        kept = (
-            node_live(plane, "plane")
-            >> at.id(reaction).state(Reaction).plane.set(plane)
-            >> registry().by_plane[plane].ids.set_item(reaction, True)
-        )
-        cell = ops.cell.add(at(PATH), src, id=reaction, name=reaction, fabrics=[])
-        steps = atomic(kept) >> atomic(cell)
-        if into is not None:
-            steps = steps >> atomic(into.set(reaction))
-        # Loaded first and held only for that: source that does not load
-        # raises here, before anything is written.
-        return nu.let(lambda _: steps, _=nu.prog.LoadNu(src))
+    def kept(reaction: nu.Str) -> nu.Nu:
+        state = at.id(reaction).state(Reaction).plane.set(plane)
+        return atomic(state >> registry().by_plane[plane].ids.set_item(reaction, True))
 
-    return nu.let(made, minted=MintId("c"))
+    steps = atomic(cell) >> kept(nu.Str(_Added.id))
+    if into is not None:
+        steps = steps >> atomic(into.set(nu.Str(_Added.id)))
+    # Loaded first and held only for that: source that does not load
+    # raises here, before anything is written.
+    return nu.let(lambda _: nu.let(_Added, steps, id=""), _=nu.prog.LoadNu(src))
 
 
 def _known(reaction: nu.StrArg) -> nu.Bool:

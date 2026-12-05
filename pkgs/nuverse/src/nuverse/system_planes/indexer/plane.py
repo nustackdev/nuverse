@@ -9,26 +9,23 @@ any node added. Runs never do.
 Its install tree also boots it through ``/.init``, so it runs once at
 every open and Home never waits for an add. Each run is one catch up pass, then it ends:
 nothing stays resident. The
-pass walks ``Space.nodes`` in key order past its two cursors, one over
-the plane ids, one over the cell ids. Minted ids are time ordered
-(``p_<12 hex ms>_...``, ``c_...``, see
-:func:`~nuspace.utils.interactions.mint_ordered_id`), so within each prefix
-key order is creation order and each range reads as a creation log.
-Root's id carries no prefix and is skipped.
+pass reads the creation logs ``Space.indexes.planes`` and
+``Space.indexes.cells`` oldest first past its two cursors, one in each:
+every add appends its id there, so each reads as a creation log. Root is
+in neither.
 
 Counts are created only: a removed row still counts, a restore adds
-nothing. System planes are not counted (home, search and settings have
-minted ids), nor are the cells whose canonical plane is system (the
+nothing. System planes are not counted, nor are the cells whose canonical plane is system (the
 reactions plane's cells are reactions, the indexer's own among them). Misses are
 accepted, this feeds a status page: a row added mid run waits for the next
-add, and an id minted long before its row landed sorts behind the cursor.
+add.
 
 State, in its plane's state (:class:`Index`, via :func:`index`); only indexer runs write it, except :func:`ensure` keeping
 the reaction ids:
 
 - ``calendar[day]``: ``{planes, cells}`` added that day, ``day`` the
   ``YYYY-MM-DD`` local date of ``created_at``;
-- ``cursor``: ``{plane, cell}``, the last ids read, ``""`` before the first
+- ``cursor``: ``{plane, cell}``, the last ids read from each log, ``""`` before the first
   pass (Home shows "counting" while ``cursor.cell == ""``);
 - ``totals``: ``{planes, cells}`` summed over the calendar on every page, so
   they never drift from it; ``from_specs`` the planes made from a spec;
@@ -107,12 +104,10 @@ CELLS = (("main", PROG),)
 #: The most keys one page reads from each dict.
 PAGE = 1000
 
-#: The prefix of a minted plane id and of a minted cell id.
-PLANE_PREFIX = "p_"
-CELL_PREFIX = "c_"
-
-#: The reaction's change, as source (``Space`` is in a reaction's scope): a node added.
-NODES_ADDED = "Space.nodes.on_children_change()"
+#: The reaction's change, as source (``nu`` and ``Space`` are in a reaction's scope): a node added.
+NODES_ADDED = (
+    "nu.OnAny(Space.indexes.planes.on_children_change(), Space.indexes.cells.on_children_change())"
+)
 
 
 class Day(nu.Shape):
@@ -123,7 +118,7 @@ class Day(nu.Shape):
 
 
 class Cursor(nu.Shape):
-    """The last plane id and cell id a pass read, ``""`` (or absent) before the first."""
+    """The last plane id and cell id a pass read from the creation logs, ``""`` (or absent) before the first."""
 
     plane = nustd.kv.StrRef.slot()
     cell = nustd.kv.StrRef.slot()
@@ -179,16 +174,9 @@ def specs_installed() -> int:
 # --- The pass ---------------------------------------------------------------------------
 
 
-def _after(rows: nu.Nu, cursor: nu.Str, prefix: str, limit: int) -> nu.List:
-    """Up to ``limit`` minted ids of ``rows`` past ``cursor``, in key order.
-
-    Minted ids share a prefix and sort together, so the page starts at the
-    prefix when there is no cursor yet, and anything past the minted range
-    (a fixed id) is dropped.
-    """
-    start = nu.Str(nu.If(cursor == "", prefix, cursor))
-    page = rows.keys(after=start, limit=limit)
-    return page.iter().filter(lambda k: nu.Str(k).startswith(prefix)).to_list()
+def _after(log: nustd.kv.LogDictRef, cursor: nu.Str, limit: int) -> nu.List:
+    """Up to ``limit`` ids of the creation ``log`` past ``cursor``, oldest first. From the oldest when ``cursor`` is ``""``."""
+    return nu.List(nu.If(cursor == "", log.keys(limit=limit), log.keys(after=cursor, limit=limit)))
 
 
 def _day(stamp: nu.Nu) -> nu.Str:
@@ -280,16 +268,16 @@ def step(*, specs: int = 0, limit: int = PAGE) -> nu.Nu:
         )
         return add >> moved >> sums
 
-    plane_page = _after(Space.nodes, cursor.plane.fallback(""), PLANE_PREFIX, limit)
-    cell_page = _after(Space.nodes, cursor.cell.fallback(""), CELL_PREFIX, limit)
+    plane_page = _after(Space.indexes.planes, cursor.plane.fallback(""), limit)
+    cell_page = _after(Space.indexes.cells, cursor.cell.fallback(""), limit)
     return nu.let(lambda ps: nu.let(lambda cs: counted(ps, cs), cs=cell_page), ps=plane_page)
 
 
 def _pending() -> nu.Bool:
-    """Whether any minted plane or cell id lies past the cursors: two one key reads."""
+    """Whether any plane or cell id lies past the cursors: two one key reads."""
     cursor = index(here=True).cursor
-    planes = _after(Space.nodes, cursor.plane.fallback(""), PLANE_PREFIX, 1)
-    cells = _after(Space.nodes, cursor.cell.fallback(""), CELL_PREFIX, 1)
+    planes = _after(Space.indexes.planes, cursor.plane.fallback(""), 1)
+    cells = _after(Space.indexes.cells, cursor.cell.fallback(""), 1)
     return (planes.len() > 0).or_(cells.len() > 0)
 
 
@@ -298,7 +286,7 @@ def catch_up(*, specs: int = 0, limit: int = PAGE) -> nu.Nu:
 
     The first run is the same pass from empty cursors. A crash between
     pages resumes at the cursor. The last page always writes ``totals``, so
-    a space with nothing minted still reads ``0`` once a pass ran.
+    a space with nothing added still reads ``0`` once a pass ran.
 
     Args:
         specs: What ``totals.specs`` is set to.

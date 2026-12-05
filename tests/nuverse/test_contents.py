@@ -5,6 +5,7 @@ from __future__ import annotations
 import datetime
 
 import pytest
+from _support import fixed
 from _support.made import MADE
 
 import nu
@@ -263,7 +264,7 @@ async def test_a_hit_on_an_item_never_written_draws_blank(store):
 
 
 async def _plane(store, plane: str = "p", **kwargs: object) -> None:
-    await store.do(nuspace.plane.add("root", async_.SOURCE, id=plane, **kwargs))
+    await store.do(fixed.plane("root", async_.SOURCE, id=plane, **kwargs))
 
 
 @pytest.mark.parametrize(
@@ -282,7 +283,7 @@ async def _plane(store, plane: str = "p", **kwargs: object) -> None:
 )
 async def test_an_editor_keeps_its_value_in_its_cells_value_item(store, module, kind, value):
     await _plane(store)
-    await store.do(nuspace.cell.add("p", spec=module.CELL, id="c", fabrics=["ui"]))
+    await store.do(fixed.spec_cell("p", module.CELL, id="c", fabrics=["ui"]))
     item = _at(kind, ITEM)
     await _put(store, item.value.set(value))
     assert ITEM == "value"
@@ -345,7 +346,7 @@ async def test_a_search_by_kind_finds_what_cells_keep(store):
     await _plane(store, name="Budget")
     made = [(number_input, "n"), (slider, "s"), (text_editor, "t"), (text_input, "i"), (table, "g")]
     for module, cid in made:
-        await store.do(nuspace.cell.add("p", spec=module.CELL, id=cid, fabrics=["ui"]))
+        await store.do(fixed.spec_cell("p", module.CELL, id=cid, fabrics=["ui"]))
     await _put(
         store,
         kept(NumberContent, "n", 250.0),

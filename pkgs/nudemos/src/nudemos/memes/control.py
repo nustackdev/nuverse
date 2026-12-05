@@ -26,6 +26,7 @@ from nuverse import installs
 from nuverse.progs.parallel import async_, multiproc
 
 from .. import bases
+from ..names import Slug
 from .job import SYNC
 from .state import JOB, TOKEN, control_at, made_at, memes_at, overview_of
 
@@ -53,7 +54,7 @@ def _job(root: nu.StrArg) -> nu.Nu:
 
     def make(job: nu.ObjectRef) -> nu.Nu:
         plane = nuspace.plane.add(
-            root, multiproc.SOURCE, spec=JOB, name=node.free_name(root, "sync"), into=job
+            root, multiproc.SOURCE, spec=JOB, name=node.free_name(root, "sync"), id_into=job
         )
         one = nuspace.cell.add(nu.Str(job), SYNC, name="sync", fabrics=[])
         kept = made.job.set(nu.Str(job)) >> bases.belongs(nu.Str(job), root)
@@ -113,11 +114,12 @@ def make_token(root: nu.StrArg, mint: nu.StrArg, name: nu.StrArg | None = None) 
         pid = nu.Str(page)
         meta = nu.Dict.of(mint=mint)
         return (
-            nuspace.specs.install(
+            spec.install(
                 spec,
                 parent=nu.Str(under),
-                name=node.free_name(nu.Str(under), mint if name is None else name),
-                into=page,
+                name=node.free_name(nu.Str(under), Slug(mint if name is None else name)),
+                id_into=page,
+                name_into=None,
             )
             >> nuspace.atomic(nuspace.cell.set_meta(pid, meta))
             >> nuspace.atomic(held.set(pid) >> bases.belongs(pid, root))

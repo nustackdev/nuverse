@@ -147,5 +147,6 @@ PLANE = PlaneSpec(
         async_.SOURCE,
         cells=(("leader", LEADER), ("table", TABLE), ("overlay", OVERLAY)),
         width="board",
+        name="Compare",
     ),
 )

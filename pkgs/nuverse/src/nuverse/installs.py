@@ -8,8 +8,8 @@ common ones, so a spec stays a few lines:
   and its child planes, for a PlaneSpec.
 
 A plane's cells are plain data (:class:`Cell`), never CellSpecs. Its child
-planes are PlaneSpecs, each made through :func:`nuspace.specs.install`
-under it, named by its label. Drawing cells keep the ``web`` class
+planes are PlaneSpecs, each installed under it, named as its own install
+names it. Drawing cells keep the ``web`` class
 (:data:`WEB`, the default): the web device's rule wraps them on a tab.
 
 Example::
@@ -37,7 +37,6 @@ from nuspace.ops.interactions import Fabrics
 from nuspace.shapes import ROOT, Space
 from nuspace.shapes.node import PLANE
 from nuspace.specs import registered_name, short_name
-from nuspace.utils import MintId
 
 
 if TYPE_CHECKING:
@@ -66,18 +65,27 @@ class Cell(NamedTuple):
 
 
 class _Made(nu.Shape):
-    """What a plane install works out before its commit: each cell's minted id, each prog's fabrics."""
+    """What a plane install works out before its commit (each prog's fabrics) and its add hands back (the id, the name)."""
 
-    ids = nu.DictRef.slot(str)
+    id = nu.ObjectRef.slot()
+    name = nu.ObjectRef.slot()
     fabrics = nu.DictRef.slot(list)
 
 
-def _named(parent: nu.StrArg, wanted: nu.StrArg | None, own: str | None) -> nu.Str:
-    """``wanted`` unless None or ``""``, else ``own`` when free in ``parent``, else a generated name. Read in the commit."""
-    fallback = node.free_name(parent) if own is None else node.free_name(parent, own)
+def _named(parent: nu.StrArg, wanted: nu.StrArg | None, own: str | None) -> nu.StrArg:
+    """``wanted`` unless None or ``""``, else ``own`` when free in ``parent``, else ``""``: the add names it by its id. Read in the commit."""
+    fallback: nu.StrArg = "" if own is None else node.free_name(parent, own)
     if wanted is None:
         return fallback
     return nu.Str(nu.If(nu.Str(wanted) == "", fallback, wanted))
+
+
+def _handed(
+    id_into: nu.Ref | None, name_into: nu.Ref | None, id: nu.StrArg, name: nu.StrArg
+) -> list[nu.Nu]:
+    """The caller's refs set to what was made, each in its own commit (a store ref) or as is (a ref in memory)."""
+    pairs = ((id_into, id), (name_into, name))
+    return [nustd.kv.atomic(ref.set(value)) for ref, value in pairs if ref is not None]
 
 
 def _icon(icon: str) -> str:
@@ -98,40 +106,45 @@ class CellInstall:
         self,
         spec: CellSpec,
         *,
-        id: nu.StrArg | None = None,
         parent: nu.StrArg | None = None,
         name: nu.StrArg | None = None,
+        id_into: nu.Ref | None = None,
+        name_into: nu.Ref | None = None,
     ) -> nu.Nu:
         """The cell, its fabrics worked out first, outside its one commit."""
-        if id is None or parent is None:
-            msg = f"cell install {spec.name!r} takes an id and a plane: run it through nuspace.specs.install"
+        if parent is None:
+            msg = f"cell install {spec.name!r} takes a plane: parent="
             raise TypeError(msg)
 
-        def add(nid: nu.ObjectRef, under: nu.ObjectRef, fabrics: nu.ObjectRef) -> nu.Nu:
+        def add(under: nu.ObjectRef, fabrics: nu.ObjectRef) -> nu.Nu:
             plane_id = nu.Str(under)
-            called = _named(plane_id, name, short_name(spec.name))
-            return atomic(
+            made = atomic(
                 nuspace.cell.add(
                     plane_id,
                     self.source,
-                    id=nu.Str(nid),
-                    name=called,
+                    name=_named(plane_id, name, short_name(spec.name)),
                     classes=list(self.classes),
                     spec=registered_name(spec),
                     fabrics=nu.Object(fabrics),
+                    id_into=_Made.id,
+                    name_into=_Made.name,
                 )
             )
+            handed = _handed(id_into, name_into, nu.Str(_Made.id), nu.Str(_Made.name))
+            return nu.let(_Made, nu.Sequential(made, *handed), id="", name="", fabrics=nu.Dict.of())
 
-        return nu.let(add, nid=id, under=parent, fabrics=Fabrics(self.source, parent, id))
+        # The cell has no id before its add: the build is offered none.
+        return nu.let(add, under=parent, fabrics=Fabrics(self.source, parent, ""))
 
 
 def cell(source: str, *, classes: Iterable[str] = WEB) -> CellInstall:
     """A CellSpec's install: one cell running ``source``, with ``classes``.
 
-    Called through :func:`nuspace.specs.install` with the cell's id and its
-    plane. The fabrics are worked out first, outside the commit, then the
-    cell is added in one commit, named ``name`` when one is wanted, else the
-    spec's short name when free in the plane, else a generated one.
+    Called as ``spec.install(spec, parent=, name=, id_into=, name_into=)``.
+    The fabrics are worked out first, outside the commit, then the cell is
+    added in one commit, named ``name`` when one is wanted, else the spec's
+    short name when free in the plane, else its id. ``id_into`` and
+    ``name_into`` are set to what it made.
 
     Args:
         source: The cell's prog.
@@ -143,35 +156,35 @@ def cell(source: str, *, classes: Iterable[str] = WEB) -> CellInstall:
 def _tree(
     spec: PlaneSpec,
     made: PlaneInstall,
-    pid: nu.Str,
     parent: nu.Str,
     name: nu.StrArg | None,
     origin: Literal["", "system"],
+    id_into: nu.Ref | None,
+    name_into: nu.Ref | None,
 ) -> nu.Nu:
-    """The plane at ``pid`` with its cells (one Space commit), its view (one Web commit), then its child planes.
+    """The plane in ``parent`` with its cells (one Space commit), its view (one Web commit), then its child planes.
 
     Named ``name`` when one is wanted, else the install's own name when
-    free, else a generated one, read in the commit.
+    free, else its id, read in the commit. The caller's refs are set last.
     """
     cells = made.cells
-    ids = [nu.Str(_Made.ids[f"c{i}"]) for i in range(len(cells))]
-    mints = [_Made.ids[f"c{i}"].set(MintId("c")) for i in range(len(cells))]
-    fabrics = [_Made.fabrics["p"].set(Fabrics(made.prog, parent, pid))]
-    fabrics += [
-        _Made.fabrics[f"c{i}"].set(Fabrics(c.source, pid, ids[i])) for i, c in enumerate(cells)
-    ]
+    pid = nu.Str(_Made.id)
+    # No ids before the adds: each build is offered none.
+    fabrics = [_Made.fabrics["p"].set(Fabrics(made.prog, parent, ""))]
+    fabrics += [_Made.fabrics[f"c{i}"].set(Fabrics(c.source, "", "")) for i, c in enumerate(cells)]
     adds = [
         node.add(
             PLANE,
             parent,
             made.prog,
-            id=pid,
             name=_named(parent, name, made.name),
             icon=_icon(spec.icon),
             classes=made.classes,
             spec=registered_name(spec),
             meta=dict(made.meta),
             fabrics=_Made.fabrics["p"],
+            id_into=_Made.id,
+            name_into=_Made.name,
             origin=origin,
         )
     ]
@@ -179,7 +192,6 @@ def _tree(
         nuspace.cell.add(
             pid,
             c.source,
-            id=ids[i],
             name=c.name,
             classes=list(c.classes),
             fabrics=_Made.fabrics[f"c{i}"],
@@ -187,13 +199,17 @@ def _tree(
         )
         for i, c in enumerate(cells)
     ]
-    steps = [*mints, *fabrics, nustd.kv.atomic(nu.Sequential(*adds))]
+    steps = [*fabrics, nustd.kv.atomic(nu.Sequential(*adds))]
     if made.web:
         from nuspace.web import ops as web  # core loads without the web device
 
         steps.append(atomic(web.set_view(pid, editable=made.editable, width=made.width)))
-    steps += [nuspace.specs.install(child, parent=pid, name=child.label) for child in made.planes]
-    return nu.let(_Made, nu.Sequential(*steps), ids=nu.Dict.of(), fabrics=nu.Dict.of())
+    steps += [
+        child.install(child, parent=pid, name=None, id_into=None, name_into=None)
+        for child in made.planes
+    ]
+    steps += _handed(id_into, name_into, pid, nu.Str(_Made.name))
+    return nu.let(_Made, nu.Sequential(*steps), id="", name="", fabrics=nu.Dict.of())
 
 
 @dataclass(frozen=True)
@@ -217,30 +233,25 @@ class PlaneInstall:
         self,
         spec: PlaneSpec,
         *,
-        id: nu.StrArg | None = None,
         parent: nu.StrArg | None = None,
         name: nu.StrArg | None = None,
+        id_into: nu.Ref | None = None,
+        name_into: nu.Ref | None = None,
     ) -> nu.Nu:
-        """The plane, placed as asked, or seeded under root when no placement is given."""
-        if id is None and parent is None and name is None:
-
-            def seeded(pid: nu.ObjectRef) -> nu.Nu:
-                return _tree(spec, self, nu.Str(pid), nu.Str(ROOT), None, "system")
-
-            made = nu.let(seeded, pid=MintId("p"))
+        """The plane, placed as asked, or seeded under root when no parent is given."""
+        if parent is None:
+            made = _tree(spec, self, nu.Str(ROOT), None, "system", id_into, name_into)
             if self.name is None:
                 return made
             free = Space.indexes.by_name[ROOT].ids.get_item(self.name, "") == ""
             return nu.IfDo(atomic(free), made)
 
-        # The id and the parent ride the frame: a child's install reads its own,
-        # not this one's. The name stays a term, read in the commit.
-        def placed(pid: nu.ObjectRef, up: nu.ObjectRef) -> nu.Nu:
-            return _tree(spec, self, nu.Str(pid), nu.Str(up), name, "")
+        # The parent rides the frame: a child's install reads its own, not this
+        # one's. The name stays a term, read in the commit.
+        def placed(up: nu.ObjectRef) -> nu.Nu:
+            return _tree(spec, self, nu.Str(up), name, "", id_into, name_into)
 
-        return nu.let(
-            placed, pid=MintId("p") if id is None else id, up=ROOT if parent is None else parent
-        )
+        return nu.let(placed, up=parent)
 
 
 def plane(
@@ -257,30 +268,31 @@ def plane(
 ) -> PlaneInstall:
     """A PlaneSpec's install: a plane on ``prog`` with ``cells``, its web view and ``planes`` under it.
 
-    With a placement (``+``, ``--with``, code through
-    :func:`nuspace.specs.install`) the plane lands under ``id`` in
-    ``parent``, named the placement's ``name`` when one is wanted (not None,
-    not ``""``), else its own ``name`` when free there, else a generated
-    one. With none (seeding) it lands under root, told to telemetry as made
-    by the system: with its own ``name``, only while root holds no such
-    name (safe to run again); without, a generated name every time. The
-    plane carries the spec's icon and records the spec.
+    Called as ``spec.install(spec, parent=, name=, id_into=, name_into=)``.
+    With a ``parent`` (``+``, ``--with``, code) the plane lands there,
+    named the placement's ``name`` when one is wanted (not None, not
+    ``""``), else its own ``name`` when free there, else its id. With none
+    (seeding) it lands under root, told to telemetry as made by the system:
+    with its own ``name``, only while root holds no such name (safe to run
+    again); without, a new one every time. The plane carries the spec's
+    icon and records the spec. ``id_into`` and ``name_into`` are set to
+    what it made, last.
 
-    Steps: every id minted and every prog's fabrics worked out, outside any
-    commit; the plane and its cells in one Space commit; its view in one Web
-    commit; then each child plane's own install, in order.
+    Steps: every prog's fabrics worked out, outside any commit; the plane
+    (its id minted by the add) and its cells in one Space commit; its view
+    in one Web commit; then each child plane's own install, in order.
 
     Args:
         prog: The plane's program over its children (eg ``async_.SOURCE``).
         cells: Its cells, in order: :class:`Cell` or ``(name, source)``.
-        planes: Child planes, each installed under it, named by its label.
+        planes: Child planes, each installed under it, named by its own install.
         classes: The plane's classes.
         meta: What its meta starts as.
         web: It shows on the web (a view). False: headless.
         editable: Its cells can be edited in the browser.
         width: How wide its content runs in a pane: ``doc``, ``board`` or ``full``.
         name: Its own name, for a plane held once in a place (eg
-            ``"Research"``). None: a repeatable plane, generated names.
+            ``"Research"``). None: a repeatable plane, named by its id.
     """
     return PlaneInstall(
         prog,

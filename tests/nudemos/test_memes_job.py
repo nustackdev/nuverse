@@ -116,27 +116,25 @@ def _cells(p):
     )
 
 
-async def _run_job(store) -> asyncio.Task:
+async def _run_job(store, m: str) -> asyncio.Task:
     """The job's one cell, run as the kernel runs it: loaded from the store, in its ``Here`` frame."""
-    job = await store.read(made_at("m").job)
+    job = await store.read(made_at(m).job)
     cell = await store.read(nu.List(_cells(job))[0])
     load = Space.nodes[cell].prog.load(scope={"plane": job, "cell": cell})
     term = nuspace.places.inside(await store.run(nuspace.atomic(load)), cell=("root", job, cell))
     return asyncio.create_task(nu.arun(term, store.ctx))
 
 
-M, C = memes_at("m"), control_at("m")
-
-
 async def test_starting_makes_the_job_once_under_the_root(store):
-    await store.run(nuspace.specs.install(PLANE, parent="root", id="m"))
-    await store.run(control.start("m") >> control.start("m"))
-    job = await store.read(made_at("m").job)
-    kids = await store.read(_planes("m"))
+    m = await store.installed(PLANE)
+    C = control_at(m)
+    await store.run(control.start(m) >> control.start(m))
+    job = await store.read(made_at(m).job)
+    kids = await store.read(_planes(m))
     assert kids[-1] == job and kids.count(job) == 1
     row = Space.nodes[job]
     assert (await store.read(row.prog), await store.read(row.spec)) == (multiproc.SOURCE, JOB)
-    assert await store.read(root_of(job)) == "m"
+    assert await store.read(root_of(job)) == m
     assert await store.read(nuspace.web.Web.views.contains(job)) is False
     (cell,) = await store.read(_cells(job))
     assert await store.read(nuspace.cell.title(cell)) == "sync"
@@ -144,21 +142,23 @@ async def test_starting_makes_the_job_once_under_the_root(store):
     policy = supervisor.supervised()[job].policy
     assert await store.read(policy) == ON_FAILURE
     assert await store.read(C.stop) is False
-    await store.run(control.stop("m"))
+    await store.run(control.stop(m))
     assert await store.read(C.stop) is True
 
 
 async def test_the_job_follows_the_chain_backs_off_and_stops(store, chain):
-    await store.run(nuspace.specs.install(PLANE, parent="root", id="m") >> control.start("m"))
-    task = await _run_job(store)
+    m = await store.installed(PLANE)
+    M, C = memes_at(m), control_at(m)
+    await store.run(control.start(m))
+    task = await _run_job(store, m)
 
     async def launched():
         tokens = M.tokens
         return await store.read(nu.If(tokens.exists(), tokens.contains(CAP), False))
 
     await _until(launched)
-    await _until(lambda: _points(store))
-    await store.run(control.stop("m"))
+    await _until(lambda: _points(store, M))
+    await store.run(control.stop(m))
     await asyncio.wait_for(task, 20)
 
     stats = await store.read(M.stats)
@@ -184,38 +184,39 @@ async def test_the_job_follows_the_chain_backs_off_and_stops(store, chain):
     assert {"getSlot", "getBlock", "getMultipleAccounts"} <= set(chain.calls)
 
     # Run again: it picks up where it stopped, a stopped sync ends at once until the flag clears.
-    task = await _run_job(store)
+    task = await _run_job(store, m)
     await asyncio.wait_for(task, 20)
     await store.run(nuspace.atomic(C.stop.set(False)))
-    task = await _run_job(store)
+    task = await _run_job(store, m)
 
     async def moved():
         return (await store.read(M.sync))["cursor"] > sync["cursor"]
 
     await _until(moved)
-    await store.run(control.stop("m"))
+    await store.run(control.stop(m))
     await asyncio.wait_for(task, 20)
     again = await store.read(M.stats)
     assert again["totals"]["trades"] == 7  # the old blocks are not read twice
     assert await store.read(M.tokens.contains(CAP))
 
 
-async def _points(store) -> bool:
-    return len(await store.read(M.blocks_s.sample(10))) >= 1
+async def _points(store, memes) -> bool:
+    return len(await store.read(memes.blocks_s.sample(10))) >= 1
 
 
 async def test_starting_over_from_a_slot_reads_from_there(store, chain):
-    await store.run(nuspace.specs.install(PLANE, parent="root", id="m"))
-    await store.run(control.restart("m", 998))
+    m = await store.installed(PLANE)
+    M, C = memes_at(m), control_at(m)
+    await store.run(control.restart(m, 998))
     assert await store.read(C.epoch) == 1
     chain.limited = True
-    task = await _run_job(store)
+    task = await _run_job(store, m)
 
     async def read_it():
         return (await store.read(M.stats.fallback({}))).get("totals", {}).get("trades", 0) >= 7
 
     await _until(read_it)
-    await store.run(control.stop("m"))
+    await store.run(control.stop(m))
     await asyncio.wait_for(task, 20)
     stats = await store.read(M.stats)
     assert stats["mode"] == "from" and "jumped" not in stats["totals"]

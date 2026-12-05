@@ -5,6 +5,7 @@ from __future__ import annotations
 import time
 
 import pytest
+from _support import fixed
 
 from nudemos.research import PLANE, baked, cells, data, evals, job, views
 
@@ -243,8 +244,8 @@ async def test_every_research_cell_loads(store, source):
     from nuspace import Space
     from nuverse.progs.parallel import async_
 
-    await store.do(nuspace.plane.add("root", async_.SOURCE, id="p", name="p"))
-    await store.do(nuspace.cell.add("p", source, id="c"))
+    await store.do(fixed.plane("root", async_.SOURCE, id="p", name="p"))
+    await store.do(fixed.cell("p", source, id="c"))
     assert await store.read(Space.nodes["c"].fabrics) == ["ui"]
     load = Space.nodes["c"].prog.load(scope={"plane": "p", "cell": "c"})
     nu.validate(nu.compile(await store.run(nuspace.atomic(load))))
@@ -306,13 +307,13 @@ async def test_the_first_open_fills_the_desk_and_makes_its_pages_once(store):
     from nuspace.utils.tree import parent_of
     from nuverse.system_planes import supervisor
 
-    await store.run(nuspace.specs.install(PLANE, parent="root", id="d"))
-    assert await store.read(kit.BASE_ID) == "d"
-    await store.run(kit.seed(nu.Str("d")))
-    await store.run(kit.seed(nu.Str("d")))
+    d = await store.installed(PLANE)
+    assert await store.read(kit.BASE_ID) == d
+    await store.run(kit.seed(nu.Str(d)))
+    await store.run(kit.seed(nu.Str(d)))
     assert set(await store.read(kit.DESK.sources.extract())) == {s["key"] for s in data.SOURCES}
     kids = await store.read(
-        nuspace.plane.children("d")
+        nuspace.plane.children(d)
         .iter()
         .filter(lambda n: Space.nodes[nu.Str(n)].kind == A_PLANE)
         .to_list()
@@ -334,7 +335,7 @@ async def test_the_first_open_fills_the_desk_and_makes_its_pages_once(store):
     desk = await store.read(kit.whole())
     assert page in {r["what"]["page"] for r in views.activity(desk, 100)}
     # A status set wears its icon on the page.
-    await store.run(kit.set_status(nu.Str("d"), nu.Str(first), nu.Str("reading")))
+    await store.run(kit.set_status(nu.Str(d), nu.Str(first), nu.Str("reading")))
     assert await store.read(Space.nodes[page].icon) == "lucide:book-open"
     assert await store.read(kit.DESK.sources[first]["status"]) == "reading"
 
@@ -347,8 +348,8 @@ async def test_a_run_is_a_page_and_a_job_under_it(store):
     from nuspace.utils.tree import parent_of
     from nuverse.system_planes import supervisor
 
-    await store.run(nuspace.specs.install(PLANE, parent="root", id="d"))
-    await store.run(kit.seed(nu.Str("d")))
+    d = await store.installed(PLANE)
+    await store.run(kit.seed(nu.Str(d)))
     run = {
         "key": "rk",
         "model": "haiku",
@@ -360,7 +361,7 @@ async def test_a_run_is_a_page_and_a_job_under_it(store):
         "answers": {},
         "by": "me",
     }
-    await store.run(kit.launch_run(nu.Str("d"), nu.Dict(nu.Literal(run))))
+    await store.run(kit.launch_run(nu.Str(d), nu.Dict(nu.Literal(run))))
     made = await store.read(kit.DESK.planes.extract())
     page, job = made["runs"]["rk"], made["jobs"]["rk"]
     assert await store.read(parent_of(page)) == made["sections"]["evals"]

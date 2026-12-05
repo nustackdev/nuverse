@@ -39,6 +39,7 @@ from nuverse import installs
 from nuverse.progs.parallel import async_
 
 from .. import bases
+from ..names import Slug
 from .data import FILMS, slug
 
 
@@ -282,7 +283,7 @@ def _page(
 
     ``held`` is the catalog's slot for the page's id (eg
     ``catalog(base).planes.film[key]``). Made in a row of commits: the plane
-    with every cell and its web row (``nuspace.specs.install``), then its
+    with every cell and its web row (its spec's install), then its
     meta and icon (what it is about), then its id into ``held`` with its
     cinematheque recorded in its own state (:func:`nudemos.bases.belongs`).
     """
@@ -296,7 +297,13 @@ def _page(
     def make(made: nu.ObjectRef) -> nu.Nu:
         pid = nu.Str(made)
         return (
-            nuspace.specs.install(spec, parent=parent, name=node.free_name(parent, name), into=made)
+            spec.install(
+                spec,
+                parent=parent,
+                name=node.free_name(parent, Slug(name)),
+                id_into=made,
+                name_into=None,
+            )
             >> nuspace.atomic(nuspace.cell.set_meta(pid, meta) >> nuspace.cell.set_icon(pid, icon))
             >> nuspace.atomic(held.set(pid) >> bases.belongs(pid, base))
         )

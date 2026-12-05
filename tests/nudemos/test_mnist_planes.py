@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import replace
 
 import pytest
+from _support import fixed
 
 import nu
 import nuspace
@@ -59,8 +60,8 @@ def test_the_mnist_plane_nests_launch_compare_and_read():
 
 
 async def test_the_mnist_plane_is_created_with_its_children(store):
-    await store.run(nuspace.specs.install(PLANE, parent="root", id="m"))
-    kids = await store.read(_planes("m"))
+    m = await store.installed(PLANE)
+    kids = await store.read(_planes(m))
     assert [await store.read(Space.nodes[k].spec) for k in kids] == [
         "mnist_launch",
         "mnist_compare",
@@ -78,8 +79,8 @@ async def test_the_mnist_plane_is_created_with_its_children(store):
 @pytest.mark.parametrize("name", list(SOURCES))
 async def test_each_cell_loads_through_the_kernel_rewrites(store, name):
     source = SOURCES[name]
-    await store.do(nuspace.plane.add("root", async_.SOURCE, id="p"))
-    await store.do(nuspace.cell.add("p", source, id="c"))
+    await store.do(fixed.plane("root", async_.SOURCE, id="p"))
+    await store.do(fixed.cell("p", source, id="c"))
     rewrite = CellRoot(Shell.viewer, "pane", "c")
     load = Space.nodes["c"].prog.load(scope={"plane": "p", "cell": "c"}, rewrite=rewrite)
     term = await store.run(nuspace.atomic(load))
@@ -101,8 +102,8 @@ def test_lr_text_reads_like_people_write_it():
 async def test_compare_ticks_are_made_once_and_kept(store):
     from nudemos.mnist.state import Pick, picks_made
 
-    await store.run(nuspace.specs.install(PLANE, parent="root", id="m"))
-    kids = await store.read(_planes("m"))
+    m = await store.installed(PLANE)
+    kids = await store.read(_planes(m))
     specs = [await store.read(Space.nodes[k].spec) for k in kids]
     c = kids[specs.index("mnist_compare")]
     ticks = nuspace.at.id(c).state(Pick).planes
@@ -126,8 +127,8 @@ def test_compare_makes_its_ticks_before_reading_them(cell):
 async def test_a_series_never_written_samples_as_empty(store):
     from nudemos.mnist.state import Run, sampled
 
-    await store.do(nuspace.plane.add("root", async_.SOURCE, id="j"))
-    await store.do(nuspace.cell.add("j", "def out(cell):\n    return None\n", id="c"))
+    await store.do(fixed.plane("root", async_.SOURCE, id="j"))
+    await store.do(fixed.cell("j", "def out(cell):\n    return None\n", id="c"))
     run = nuspace.at.id("c").state(Run)
     # A fresh run has no test scores before its first eval: the curves read nothing, not fail.
     assert await store.read(nuspace.atomic(nu.list(sampled(run.test_loss, 10)))) == []

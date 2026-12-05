@@ -6,6 +6,7 @@ import io
 import json
 
 import pytest
+from _support import fixed
 
 from nudemos.design import checks, color, job, kit, logo, studio
 from nudemos.design import spec as specs
@@ -138,17 +139,17 @@ async def test_every_cell_loads(store, name):
     from nuspace import Space
     from nuverse.progs.parallel import async_
 
-    await store.do(nuspace.plane.add("root", async_.SOURCE, id="p", name="p"))
-    await store.do(nuspace.cell.add("p", SOURCES[name], id="c"))
+    await store.do(fixed.plane("root", async_.SOURCE, id="p", name="p"))
+    await store.do(fixed.cell("p", SOURCES[name], id="c"))
     load = Space.nodes["c"].prog.load(scope={"plane": "p", "cell": "c"})
     nu.validate(nu.compile(await store.run(nuspace.atomic(load))))
 
 
-async def _design(store) -> None:
-    import nuspace
+async def _design(store) -> str:
+    """A Design plane under root: its id."""
     from nudemos.design import PLANE
 
-    await store.run(nuspace.specs.install(PLANE, parent="root", id="d"))
+    return await store.installed(PLANE)
 
 
 def _planes(plane: str):
@@ -163,19 +164,19 @@ def _planes(plane: str):
 
 
 async def test_every_page_finds_its_design_plane(store):
-    await _design(store)
-    tokens = (await store.read(_planes("d")))[0]
+    d = await _design(store)
+    tokens = (await store.read(_planes(d)))[0]
     color_page = (await store.read(_planes(tokens)))[0]
-    for plane in ("d", tokens, color_page):
-        assert await store.read(kit.root_of(plane)) == "d"
+    for plane in (d, tokens, color_page):
+        assert await store.read(kit.root_of(plane)) == d
 
 
 async def test_an_edit_lands_in_the_system_and_undoes(store):
     import nu
     import nuspace
 
-    await _design(store)
-    s = kit.system("d")
+    d = await _design(store)
+    s = kit.system(d)
     await store.run(nuspace.atomic(kit.edit(s, nu.Dict.of(**{"radius.md": "9"}), "you", "Rounded")))
     assert await store.read(s.spec) == {"radius.md": "9"}
     assert await store.read(s.rev) == 1
@@ -193,12 +194,12 @@ async def test_a_cut_makes_its_release_once_under_export(store):
     from nuverse.system_planes import supervisor
     from nuverse.system_planes.supervisor import ON_FAILURE
 
-    await _design(store)
-    export = await store.read(job.export_of("d"))
+    d = await _design(store)
+    export = await store.read(job.export_of(d))
     assert await store.read(Space.nodes[export].spec) == "design_export"
-    cut = job.cut("d", export, "v1.2.0", nu.Dict.of(**specs.DEFAULTS))
+    cut = job.cut(d, export, "v1.2.0", nu.Dict.of(**specs.DEFAULTS))
     await store.run(cut >> cut)
-    page = await store.read(job.release_page("d", "v1.2.0"))
+    page = await store.read(job.release_page(d, "v1.2.0"))
     assert await store.read(_planes(export)) == [page]
     assert await store.read(Space.nodes[page].meta.extract()) == {"version": "v1.2.0"}
     assert await store.read(Space.nodes[page].icon) == "lucide:tag"
@@ -206,13 +207,13 @@ async def test_a_cut_makes_its_release_once_under_export(store):
     assert await store.read(parent_of(jb)) == page
     assert await store.read(Space.nodes[jb].prog) == multiproc.SOURCE
     # Both record their Design plane, read back checked.
-    assert await store.read(kit.root_of(page)) == "d"
-    assert await store.read(kit.root_of(jb)) == "d"
+    assert await store.read(kit.root_of(page)) == d
+    assert await store.read(kit.root_of(jb)) == d
     cell = await store.read(job.job_cell(jb))
     assert "VERSION = 'v1.2.0'" in await store.read(Space.nodes[cell].prog)
     policy = supervisor.supervised()[jb].policy
     assert await store.read(policy) == ON_FAILURE
-    assert await store.read(job.release_page("d", "v9.9.9")) == ""
+    assert await store.read(job.release_page(d, "v9.9.9")) == ""
 
 
 async def test_the_first_open_seeds_once(store):
@@ -235,16 +236,14 @@ async def test_the_first_open_seeds_once(store):
         async def send(self, frame: object) -> None:
             pass
 
-    await _design(store)
-    cell = await store.read(Space.indexes.by_name["d"].ids["welcome"])
+    d = await _design(store)
+    cell = await store.read(Space.indexes.by_name[d].ids["welcome"])
     rewrite = CellRoot(Shell.viewer, "pane", cell)
-    load = Space.nodes[cell].prog.load(scope={"plane": "d", "cell": cell}, rewrite=rewrite)
-    s = kit.system("d")
+    load = Space.nodes[cell].prog.load(scope={"plane": d, "cell": cell}, rewrite=rewrite)
+    s = kit.system(d)
 
     async def opened() -> None:
-        term = nuspace.places.inside(
-            await store.run(nuspace.atomic(load)), cell=("root", "d", cell)
-        )
+        term = nuspace.places.inside(await store.run(nuspace.atomic(load)), cell=("root", d, cell))
         task = asyncio.create_task(nu.arun(term, store.ctx.bind(Session, Browser())))
         try:
             for _ in range(400):
@@ -259,8 +258,8 @@ async def test_the_first_open_seeds_once(store):
     await opened()
     studio_job = await store.read(s.studio)
     assert await store.read(Space.nodes[studio_job].spec) == "design_studio"
-    assert await store.read(parent_of(studio_job)) == "d"
+    assert await store.read(parent_of(studio_job)) == d
     assert await store.read(s.seeded) is True
     assert len(await store.read(s.decided)) == len(studio.PAST)
-    export = await store.read(job.export_of("d"))
+    export = await store.read(job.export_of(d))
     assert len(await store.read(_planes(export))) == 1

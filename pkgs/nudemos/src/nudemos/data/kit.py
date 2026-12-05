@@ -35,11 +35,11 @@ from nuspace import Space, web
 from nuspace.ops import node
 from nuspace.shapes import PLANE
 from nuspace.specs import PlaneSpec
-from nuspace.utils import MintId
 from nuverse import installs
 from nuverse.progs.parallel import async_, multiproc
 
 from .. import bases, headless
+from ..names import Slug
 from . import SPEC, calc, gen
 from .shop import PRODUCTS
 
@@ -415,18 +415,21 @@ def job_of(root: nu.StrArg, name: str) -> nu.Str:
 
 
 def _job(root: nu.StrArg, name: str, source: str) -> nu.Nu:
-    """Job ``name`` under the root, made once and supervised: its id minted and kept first."""
+    """Job ``name`` under the root, made once, its id kept, and supervised."""
     held = SHOP.jobs[name]
 
-    def made(job: nu.ObjectRef) -> nu.Nu:
-        jid = nu.Str(job)
-        make = headless.make(
-            jid, parent=root, name=name, prog=multiproc.SOURCE, spec=JOB, cells=[(name, source)]
+    def make(into: nu.Ref) -> nu.Nu:
+        return headless.make(
+            parent=root,
+            name=name,
+            prog=multiproc.SOURCE,
+            spec=JOB,
+            cells=[(name, source)],
+            id_into=into,
         )
-        return headless.once(jid, make) >> headless.supervise(jid)
 
-    claimed = nuspace.atomic(held.init(MintId("p")))
-    return claimed >> nu.let(made, job=nuspace.atomic(held))
+    up = nu.let(lambda job: headless.supervise(nu.Str(job)), job=nuspace.atomic(held))
+    return headless.kept(held, make) >> up
 
 
 def start(root: nu.StrArg) -> nu.Nu:
@@ -472,7 +475,7 @@ def open_customer(
 ) -> nu.Nu:
     """Open a customer's page on ``history``, made under ``under`` (the Customers page) the first time.
 
-    Its id is minted and kept in the store first, so a second open finds it.
+    Its id is kept in the store, so a second open finds it.
     """
     from .pages import CUSTOMER_CELLS
 
@@ -484,15 +487,14 @@ def open_customer(
     )
     held = SHOP.customers[cid]
 
-    def opened(page: nu.ObjectRef) -> nu.Nu:
-        pid = nu.Str(page)
-        about = nuspace.atomic(nuspace.cell.set_meta(pid, nu.Dict.of(customer=cid)))
-        named = node.free_name(under, name)
-        make = nuspace.specs.install(spec, parent=under, id=pid, name=named) >> about
-        return headless.once(pid, make) >> history.push(web.href(pid))
+    def make(into: nu.Ref) -> nu.Nu:
+        named = node.free_name(under, Slug(name))
+        made = spec.install(spec, parent=under, name=named, id_into=into, name_into=None)
+        about = nuspace.cell.set_meta(nu.Str(into), nu.Dict.of(customer=cid))
+        return made >> nuspace.atomic(about)
 
-    claimed = nuspace.atomic(held.init(MintId("p")))
-    return claimed >> nu.let(opened, page=nuspace.atomic(held))
+    opened = nu.let(lambda page: history.push(web.href(nu.Str(page))), page=nuspace.atomic(held))
+    return headless.kept(held, make) >> opened
 
 
 def subject(plane: nu.StrArg) -> nu.Str:

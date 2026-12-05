@@ -2,6 +2,7 @@
 
 The full commit stream, every package. Newest first.
 
+- Installs follow the new id and name rules; the home indexer reads creation order
 - Add install builders so plane and cell specs stay short under the new shape
 - Follow nuspace moving init and system plane installs into the kernel
 - Plane progs live under progs, named by policy and placement, with system planes beside

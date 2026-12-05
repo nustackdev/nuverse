@@ -24,6 +24,7 @@ import nuspace.web
 import nustd.ui
 from nudemos import pages
 from nudemos.knowledge import kit, text, views
+from nudemos.names import Slug
 """
 
 
@@ -353,8 +354,9 @@ def out(plane):
             doc.title.set(title) >> doc.body.set(nu.Str(e.source)) >> doc.tags.set(nu.List(e.tags))
             >> kit.touched(B, doc, slug, "edited")
         )
-        # Two commits: the page in the base, then the plane's name.
-        save = nuspace.atomic(kept) >> nuspace.atomic(nuspace.cell.rename(plane, title))
+        # Two commits: the page in the base, then the plane's name, the title as a name.
+        name = nu.Str(Slug(title))
+        save = nuspace.atomic(kept) >> nuspace.atomic(nu.IfDo(name != "", nuspace.cell.rename(plane, name)))
         return show >> e.save.init() >> e.hint.set(HINT) >> nu.ParallelAsync(
             nu.ReactEvery(e.save.on_click(), nu.IfDo(title != "", save)),
             nu.ReactEvery(doc.body.on_change(), e.source.set(doc.body.fallback(""))),

@@ -34,6 +34,7 @@ from nuverse import installs
 from nuverse.progs.parallel import async_, multiproc
 
 from .. import bases
+from ..names import Slug
 from . import seed as seeding
 from . import text
 from .data import DOCS, FACTS, PEOPLE
@@ -334,7 +335,7 @@ def _page(
     ``held`` is the base's slot for the page's id (eg ``b.planes.doc[slug]``).
     ``parent`` is read in a snapshot of its own first. Made in a row of
     commits: the plane with every cell and its web row
-    (``nuspace.specs.install``), then its meta and icon, then its id into
+    (its spec's install), then its meta and icon, then its id into
     ``held`` with its base recorded in its own state
     (:func:`nudemos.bases.belongs`).
     """
@@ -348,7 +349,13 @@ def _page(
     def make(made: nu.ObjectRef, under: nu.ObjectRef) -> nu.Nu:
         pid, parent = nu.Str(made), nu.Str(under)
         return (
-            nuspace.specs.install(spec, parent=parent, name=node.free_name(parent, name), into=made)
+            spec.install(
+                spec,
+                parent=parent,
+                name=node.free_name(parent, Slug(name)),
+                id_into=made,
+                name_into=None,
+            )
             >> nuspace.atomic(nuspace.cell.set_meta(pid, meta) >> nuspace.cell.set_icon(pid, icon))
             >> nuspace.atomic(held.set(pid) >> bases.belongs(pid, base))
         )
@@ -530,7 +537,11 @@ def _job(base: nu.Str, name: str, source: nu.StrArg) -> nu.Nu:
 
     def make(job: nu.ObjectRef) -> nu.Nu:
         plane = nuspace.plane.add(
-            base, multiproc.SOURCE, spec=f"{ROOT}_{name}", name=node.free_name(base, name), into=job
+            base,
+            multiproc.SOURCE,
+            spec=f"{ROOT}_{name}",
+            name=node.free_name(base, name),
+            id_into=job,
         )
         one = nuspace.cell.add(nu.Str(job), source, name=name, fabrics=[])
         kept = held.set(nu.Str(job)) >> bases.belongs(nu.Str(job), base)

@@ -95,15 +95,16 @@ def _small(spec: PlaneSpec) -> PlaneSpec:
 SMALL = _small(PLANE)
 
 
-async def _seed(store) -> None:
-    """The root ``m`` and its children, and the state a sync over the fixtures writes."""
-    await store.run(nuspace.specs.install(SMALL, parent="root", id="m"))
+async def _seed(store) -> str:
+    """The memes root and its children, and the state a sync over the fixtures writes. The root's id."""
+    m = await store.installed(SMALL)
     book = Book(clock=lambda: 1791888300.0)
     book.tip, book.tip_at, book.epoch = 456413700, book.clock(), 0
     for slot, block in BLOCKS.items():
         book.cursor = slot
         book.on_reply({"what": "block", "slot": slot, "sent": book.clock()}, {"result": block})
-    await store.run(nuspace.atomic(written(memes_at("m"), book.flush())))
+    await store.run(nuspace.atomic(written(memes_at(m), book.flush())))
+    return m
 
 
 async def _cells(store, plane: str) -> dict:
@@ -141,12 +142,12 @@ async def _drive(store, plane: str, cell: str, quiet: float = 0.25, most: float 
 
 async def test_every_cell_runs_and_draws(store):
     # One seed for every plane: making the memes tree is most of a test's time.
-    await _seed(store)
-    kids = await _kids(store, "m")
-    planes = [(SMALL, "m"), *zip(SMALL.install.planes, kids, strict=True)]
+    m = await _seed(store)
+    kids = await _kids(store, m)
+    planes = [(SMALL, m), *zip(SMALL.install.planes, kids, strict=True)]
     # Every plane finds its root: the root itself, and those its spec hangs under it.
     for _, plane in planes:
-        assert await store.read(root_of(plane)) == "m"
+        assert await store.read(root_of(plane)) == m
     runs = []
     for spec, plane in planes:
         ids = await _cells(store, plane)
@@ -177,12 +178,12 @@ async def test_every_cell_runs_and_draws(store):
 
 
 async def test_opening_a_token_makes_its_page_once_under_the_overview(store):
-    await _seed(store)
+    m = await _seed(store)
     history = nustd.ui.HistoryRef("history")
     session = store.ctx.bind(Session, _Browser())
-    await nu.arun(control.open_token("m", CAP, history), session)
-    page = await store.read(made_at("m").token_planes[CAP])
-    overview = await store.read(overview_of("m"))
+    await nu.arun(control.open_token(m, CAP, history), session)
+    page = await store.read(made_at(m).token_planes[CAP])
+    overview = await store.read(overview_of(m))
     assert await store.read(Space.nodes[overview].spec) == OVERVIEW
     assert await store.read(nuspace.utils.tree.parent_of(page)) == overview
     assert await store.read(Space.nodes[page].spec) == TOKEN
@@ -190,29 +191,29 @@ async def test_opening_a_token_makes_its_page_once_under_the_overview(store):
     assert await store.read(nuspace.cell.title(page)) == "cap"
     assert await store.read(Space.nodes[page].icon) == "lucide:coins"
     assert await store.read(nuspace.web.Web.views[page].width) == "board"
-    assert await store.read(root_of(page)) == "m"
-    await nu.arun(control.open_token("m", CAP, history), session)
+    assert await store.read(root_of(page)) == m
+    await nu.arun(control.open_token(m, CAP, history), session)
     assert await _kids(store, overview) == [page]
 
 
 async def test_a_block_makes_a_token_page_without_opening_it(store):
-    await _seed(store)
-    await nu.arun(control.make_token("m", CAP, name="CAP"), store.ctx.bind(Session, _Browser()))
-    page = await store.read(made_at("m").token_planes[CAP])
-    overview = await store.read(overview_of("m"))
+    m = await _seed(store)
+    await nu.arun(control.make_token(m, CAP, name="CAP"), store.ctx.bind(Session, _Browser()))
+    page = await store.read(made_at(m).token_planes[CAP])
+    overview = await store.read(overview_of(m))
     assert await store.read(nuspace.utils.tree.parent_of(page)) == overview
     assert await store.read(Space.nodes[page].spec) == TOKEN
     assert await store.read(nuspace.cell.title(page)) == "CAP"
-    assert await store.read(root_of(page)) == "m"
-    await nu.arun(control.make_token("m", CAP, name="CAP"), store.ctx.bind(Session, _Browser()))
+    assert await store.read(root_of(page)) == m
+    await nu.arun(control.make_token(m, CAP, name="CAP"), store.ctx.bind(Session, _Browser()))
     assert await _kids(store, overview) == [page]
 
 
 async def test_a_token_page_shows_its_token(store):
-    await _seed(store)
+    m = await _seed(store)
     history = nustd.ui.HistoryRef("history")
-    await nu.arun(control.open_token("m", CAP, history), store.ctx.bind(Session, _Browser()))
-    page = await store.read(made_at("m").token_planes[CAP])
+    await nu.arun(control.open_token(m, CAP, history), store.ctx.bind(Session, _Browser()))
+    page = await store.read(made_at(m).token_planes[CAP])
     ids = await _cells(store, page)
     head, numbers, trades = await asyncio.gather(
         *(_drive(store, page, ids[name]) for name in ("head", "numbers", "trades"))

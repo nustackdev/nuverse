@@ -34,7 +34,8 @@ async def test_add_makes_a_headless_asleep_plane_with_its_spec(store):
     p = await _plane(store, system_prompt="be brief")
     row = await store.read(Space.nodes[p].extract())
     assert (row["spec"], row["prog"]) == ("nuverse.agent", async_.SOURCE)
-    assert await store.read(nuspace.cell.title(p)) == "Agent"
+    # Named by its install: the agent plane has no own name, so its id.
+    assert await store.read(nuspace.cell.title(p)) == p
     assert not await store.read(Web.views.contains(p))
     cells = await store.read(Space.indexes.by_name[p].ids.extract())
     assert list(cells) == ["engine"]

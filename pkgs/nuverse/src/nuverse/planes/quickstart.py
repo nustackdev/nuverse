@@ -325,15 +325,15 @@ def open_made(spec):
     def go(pid):
         gone = nuspace.cell.exists(nu.Str(pid)).not_()
         return (pid.set(nuspace.atomic(newest))
-                >> nu.IfDo(nuspace.atomic(gone), nuspace.specs.install(spec, parent=ROOT, into=pid))
+                >> nu.IfDo(nuspace.atomic(gone), spec.install(spec, parent=ROOT, id_into=pid))
                 >> track("quickstart_demo_opened") >> View.history.push(web.href(nu.Str(pid))))
     return nu.let(go, pid="")
 
 
 def make_page(plane):
     def go(pid):
-        named = free_name(plane, "My first page")
-        return (nuspace.specs.install(empty.PLANE, parent=plane, name=named, into=pid)
+        named = free_name(plane, "my-first-page")
+        return (empty.PLANE.install(empty.PLANE, parent=plane, name=named, id_into=pid)
                 >> track("quickstart_page_made") >> View.history.push(web.href(nu.Str(pid))))
     return nu.let(go, pid="")
 

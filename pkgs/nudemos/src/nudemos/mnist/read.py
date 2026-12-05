@@ -206,5 +206,5 @@ PLANE = PlaneSpec(
     "Read",
     icon="pencil",
     description="Pick a trained MNIST model, draw a digit, and watch it read.",
-    install=installs.plane(async_.SOURCE, cells=(("read", READ),), width="board"),
+    install=installs.plane(async_.SOURCE, cells=(("read", READ),), width="board", name="Read"),
 )

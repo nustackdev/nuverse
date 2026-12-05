@@ -24,7 +24,6 @@ import nu
 import nuspace
 import nuverse
 from nu.prog import ConstructionError
-from nuspace import specs
 from nuspace.errors import Missing, Refused, Removed
 from nuspace.kernel import init
 from nuspace.shapes import EXIT_OK, ROOT, Space, State
@@ -41,7 +40,7 @@ PROG = "def out():\n    return nu.Noop()\n"
 SLOW = 20.0
 
 #: What a space's init makes of them: ``/.init``, then the reactions' install tree.
-INSTALLED = init.ensure() >> specs.install(reactions.PLANE)
+INSTALLED = init.ensure() >> reactions.PLANE.install(reactions.PLANE)
 
 IMPORTS = ("from _support.contents import Note as Box",)
 
@@ -51,7 +50,7 @@ module_loop = pytest.mark.asyncio(loop_scope="module")
 
 
 async def made_plane(store, **kwargs) -> str:
-    return await store.made(nuspace.atomic(nuspace.plane.add(ROOT, PROG, into=MADE, **kwargs)))
+    return await store.made(nuspace.atomic(nuspace.plane.add(ROOT, PROG, id_into=MADE, **kwargs)))
 
 
 async def named(store, name: str) -> str:
@@ -101,7 +100,7 @@ async def test_the_install_tree_adds_the_plane_once_boots_it_and_records_its_spe
     assert await store.read(nu.list(init.boot_list().keys())) == [pid]
     assert await store.read(reactions.registry().by_plane.extract()) == {}
     # Safe to run again, a placement ignored.
-    await store.run(specs.install(reactions.PLANE, parent=ROOT, name="elsewhere"))
+    await store.run(reactions.PLANE.install(reactions.PLANE, parent=ROOT, name="elsewhere"))
     assert await named(store, reactions.NAME) == pid
     assert await cells_of(store, reactions.NAME) == [await park(store)]
     assert await named(store, "elsewhere") == ""
@@ -130,7 +129,7 @@ async def test_add_writes_a_reaction_cell_and_where_it_is_kept(store):
     assert f"react(\n        {CHANGE},\n        PLANE,\n        REACTION,\n    )" in cell["prog"]
     assert "nuspace.utils" not in cell["prog"]
     assert f"PLANE = {p!r}" in cell["prog"]
-    assert f"REACTION = {r!r}" in cell["prog"]
+    assert "REACTION = here_id()" in cell["prog"]
     assert IMPORTS[0] in cell["prog"]
     assert await cells_of(store, reactions.NAME) == [await park(store), r]
     assert await store.read(State.nodes[r].extract()) == {"plane": p}

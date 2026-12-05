@@ -46,7 +46,9 @@ def _page(
         f"design_{name}",
         label,
         icon=icon,
-        install=installs.plane(async_.SOURCE, cells=page_cells, planes=children, width="board"),
+        install=installs.plane(
+            async_.SOURCE, cells=page_cells, planes=children, width="board", name=label
+        ),
     )
 
 

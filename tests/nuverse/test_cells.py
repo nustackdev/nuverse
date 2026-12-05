@@ -7,6 +7,7 @@ import datetime
 from typing import TYPE_CHECKING
 
 import pytest
+from _support import fixed
 
 import nu
 import nuspace
@@ -113,19 +114,19 @@ async def _until(check: Callable[[], bool], timeout: float = 3.0) -> None:
 async def _plane(store, plane: str = "p", **fields: object) -> None:
     """A plane on ``parallel.async``, under root unless ``parent=`` says otherwise, one commit."""
     parent = fields.pop("parent", "root")
-    await store.do(nuspace.plane.add(parent, async_.SOURCE, id=plane, **fields))
+    await store.do(fixed.plane(parent, async_.SOURCE, id=plane, **fields))
 
 
 async def _cell(store, plane: str, prog: str, cell: str, **fields: object) -> None:
     """A cell from source, one commit."""
-    await store.do(nuspace.cell.add(plane, prog, id=cell, **fields))
+    await store.do(fixed.cell(plane, prog, id=cell, **fields))
 
 
 async def _spec_cell(store, spec: object, cell: str = "c", plane: str = "p") -> None:
     """A cell made from ``spec`` as ``cell``, on ``plane``, made first when missing."""
     if not await store.read(nuspace.cell.exists(plane)):
         await _plane(store, plane)
-    await store.do(nuspace.cell.add(plane, spec=spec, id=cell))
+    await store.do(fixed.spec_cell(plane, spec, id=cell))
 
 
 async def _write(store, term: nu.Nu) -> None:
@@ -185,7 +186,7 @@ def _keys(columns: dict) -> dict:
 
 async def test_plane_lens_browses_its_own_plane(store):
     await _plane(store, name="Home")
-    await _cell(store, "p", plane_lens.CELL.source, "me")
+    await _cell(store, "p", plane_lens.CELL.install.source, "me")
     browser = _Browser()
     task = await _running(store, "p", "me", browser)
     try:
@@ -202,7 +203,7 @@ async def test_plane_lens_browses_its_own_plane(store):
 
 async def test_cell_lens_follows_the_select(store):
     await _plane(store)
-    await _cell(store, "p", cell_lens.CELL.source, "me", name="lens")
+    await _cell(store, "p", cell_lens.CELL.install.source, "me", name="lens")
     # Every cell has a name now: c1's is its id, as an unnamed cell was listed.
     await _cell(store, "p", "one", "c1", name="c1")
     await _cell(store, "p", "two", "c2", name="second")
@@ -244,13 +245,13 @@ async def test_cell_lens_follows_the_select(store):
 
 async def test_cell_lens_alone_on_its_plane_browses_itself(store):
     await _plane(store)
-    await _cell(store, "p", cell_lens.CELL.source, "me")
+    await _cell(store, "p", cell_lens.CELL.install.source, "me")
     browser = _Browser()
     task = await _running(store, "p", "me", browser)
     try:
         await _until(lambda: any(f.ref[-1] == "lens" for f in browser.frames))
         assert browser.selected == "me"
-        assert cell_lens.CELL.source.startswith(_keys(browser.last("lens"))["prog"][:20])
+        assert cell_lens.CELL.install.source.startswith(_keys(browser.last("lens"))["prog"][:20])
     finally:
         task.cancel()
 
@@ -305,13 +306,13 @@ def _item(kind: type, level: str, scope: str, key: str) -> nu.Nu:
 
 @pytest.mark.parametrize("module", [space_content_lens, plane_content_lens, cell_content_lens])
 def test_a_content_lens_is_one_import_line(module):
-    assert module.CELL.source == f"from {module.__name__} import out\n"
+    assert module.CELL.install.source == f"from {module.__name__} import out\n"
     assert module.CELL.group == "Debugging"
 
 
 async def test_cell_content_lens_browses_a_cells_items_by_kind(store):
     await _plane(store)
-    await _cell(store, "p", cell_content_lens.CELL.source, "me", name="lens")
+    await _cell(store, "p", cell_content_lens.CELL.install.source, "me", name="lens")
     await _cell(store, "p", "one", "c1", name="c1")
     await _write(
         store,
@@ -359,7 +360,7 @@ async def test_plane_content_lens_browses_a_planes_own_items(store):
     await _plane(store, name="Home")
     await _plane(store, "q", name="q")
     await _plane(store, "r", name="Empty")
-    await _cell(store, "p", plane_content_lens.CELL.source, "me")
+    await _cell(store, "p", plane_content_lens.CELL.install.source, "me")
     await _write(
         store,
         _item(TextContent, PLANE, "p", "title").set("Garden")
@@ -396,7 +397,7 @@ async def test_plane_content_lens_browses_a_planes_own_items(store):
 
 async def test_space_content_lens_browses_the_spaces_own_items(store):
     await _plane(store)
-    await _cell(store, "p", space_content_lens.CELL.source, "me")
+    await _cell(store, "p", space_content_lens.CELL.install.source, "me")
     await _write(
         store,
         _item(TextContent, SPACE, "", "readme").set("Hello")
@@ -432,14 +433,14 @@ async def test_space_content_lens_browses_the_spaces_own_items(store):
 async def test_every_cell_runs_from_its_shim(store, spec):
     """The cell stores the shim and nothing else; loaded, it is the Cell's whole program."""
     await _spec_cell(store, spec)
-    assert await store.read(Space.nodes["c"].prog) == spec.source
+    assert await store.read(Space.nodes["c"].prog) == spec.install.source
     assert await store.read(Space.nodes["c"].spec) == f"nuverse.{spec.name}"
     nu.validate(nu.compile(await _load(store, "p", "c")))
 
 
 def test_every_cell_is_one_import_line_or_an_editable_lens():
     for spec in CELLS:
-        lines = spec.source.strip().splitlines()
+        lines = spec.install.source.strip().splitlines()
         if spec.group != "Debugging":
             assert lines == [f"from nuverse.cells.{_module(spec)} import out"], spec.name
 
@@ -483,11 +484,12 @@ async def test_text_editor_keeps_what_the_send_key_sent(store):
 
 
 async def test_add_cell_hands_the_new_cell_to_what_follows(store):
-    """The id is minted when the term runs; ``into`` holds it for the writes after."""
+    """The id is minted when the term runs; ``id_into`` holds it for the writes after."""
     await _plane(store)
+    spec = text_editor.CELL
     made = nu.let(
         lambda cell: (
-            nuspace.atomic(nuspace.cell.add("p", spec=text_editor.CELL, into=cell))
+            spec.install(spec, parent="p", id_into=cell)
             >> nuspace.atomic(
                 nuspace.at.id(nu.Str(cell)).entity(TextContent)[ITEM].value.set("Basil")
             )
@@ -1028,7 +1030,8 @@ async def test_plane_makes_one_plane_under_its_own_and_links_it(store):
     try:
         made = await _settles(store, _state("c", plane.Made).plane.fallback(""), lambda v: v != "")
         assert await store.read(parent_of(made)) == "p"
-        assert await store.read(nuspace.cell.title(made)) == plane.NAME
+        # An empty plane passes no name: named by its id.
+        assert await store.read(nuspace.cell.title(made)) == made
         await _until(
             lambda: any(
                 f.ref[-1] == "plane" and isinstance(f.payload, dict) for f in browser.frames

@@ -11,6 +11,7 @@ import ast
 import asyncio
 
 import pytest
+from _support import fixed
 
 import nu
 import nuspace
@@ -257,9 +258,7 @@ def test_a_page_per_recipe_whose_cell_is_the_recipe_source():
     ids=["index", *recipes.PAGES],
 )
 async def test_each_cell_loads_through_the_kernel_rewrites(store, source):
-    await store.do(
-        nuspace.plane.add("root", async_.SOURCE, id="p") >> nuspace.cell.add("p", source, id="c")
-    )
+    await store.do(fixed.plane("root", async_.SOURCE, id="p") >> fixed.cell("p", source, id="c"))
     term = await _load(store, "p", "c")
     assert isinstance(term, nu.Nu)
     nu.validate(nu.compile(term))
@@ -268,12 +267,22 @@ async def test_each_cell_loads_through_the_kernel_rewrites(store, source):
 # --- running them ----------------------------------------------------------------------------
 
 
+async def _page_ids(store, r: str) -> list:
+    """The page the index ``r`` keeps for each recipe, in order."""
+    return [await store.read(recipes.page_of(r, name)) for name in recipes.RECIPES]
+
+
+def _paths(r: str) -> set:
+    """Where the pages under the index ``r`` open by path: its permalink, then the page's name."""
+    return {url(r) + "/" + spec.label for spec in recipes.PAGES.values()}
+
+
 async def test_the_index_makes_every_page_once_under_itself(store):
-    await store.run(nuspace.specs.install(recipes.PLANE, parent="root", id="r"))
-    index = (await _cells(store, "r"))["index"]
-    browser = await _run_until_drawn(store, "r", index, until=_made(store, "r"))
-    kids = await store.read(nu.List(_planes("r"))[:10])
-    assert kids == [recipes.page_id("r", name) for name in recipes.RECIPES]
+    r = await store.installed(recipes.PLANE)
+    index = (await _cells(store, r))["index"]
+    browser = await _run_until_drawn(store, r, index, until=_made(store, r))
+    kids = await store.read(nu.List(_planes(r))[:10])
+    assert kids == await _page_ids(store, r)
     assert [await store.read(nuspace.cell.title(k)) for k in kids] == [
         "Dashboard",
         "Detail",
@@ -282,35 +291,36 @@ async def test_the_index_makes_every_page_once_under_itself(store):
         "Landing",
     ]
     # A tile per page, pointing at it.
-    assert _hrefs(browser.frames) == {url(recipes.page_id("r", name)) for name in recipes.RECIPES}
+    assert _hrefs(browser.frames) == {url(k) for k in kids}
     # Run again: nothing made twice.
-    await _run_until_drawn(store, "r", index, settle=0.5)
-    assert await store.read(nu.List(_planes("r"))[:10]) == kids
+    await _run_until_drawn(store, r, index, settle=0.5)
+    assert await store.read(nu.List(_planes(r))[:10]) == kids
 
 
 async def test_a_removed_page_stays_removed(store):
-    await store.run(nuspace.specs.install(recipes.PLANE, parent="root", id="r"))
-    index = (await _cells(store, "r"))["index"]
-    await _run_until_drawn(store, "r", index, settle=0.1, until=_made(store, "r"))
-    await store.do(nuspace.cell.remove(recipes.page_id("r", "detail")))
-    await _run_until_drawn(store, "r", index, settle=0.5)
-    kids = await store.read(nu.List(_planes("r"))[:10])
-    assert recipes.page_id("r", "detail") not in kids
+    r = await store.installed(recipes.PLANE)
+    index = (await _cells(store, r))["index"]
+    await _run_until_drawn(store, r, index, settle=0.1, until=_made(store, r))
+    detail = await store.read(recipes.page_of(r, "detail"))
+    await store.do(nuspace.cell.remove(detail))
+    await _run_until_drawn(store, r, index, settle=0.5)
+    kids = await store.read(nu.List(_planes(r))[:10])
+    assert detail not in kids
     assert len(kids) == len(recipes.RECIPES) - 1
 
 
 async def test_a_page_draws_its_recipe_linked_to_its_siblings(store):
-    await store.run(nuspace.specs.install(recipes.PLANE, parent="root", id="r"))
-    index = (await _cells(store, "r"))["index"]
-    await _run_until_drawn(store, "r", index, until=_made(store, "r"))
-    page = recipes.page_id("r", "catalog")
+    r = await store.installed(recipes.PLANE)
+    index = (await _cells(store, r))["index"]
+    await _run_until_drawn(store, r, index, until=_made(store, r))
+    page = await store.read(recipes.page_of(r, "catalog"))
     browser = await _run_until_drawn(store, page, (await _cells(store, page))["catalog"])
     inits = [f for f in browser.frames if f.op == OP_INIT]
     assert inits
     # The recipe's root lands under the cell, everything else under it.
     roots = {f.ref.index("catalog") for f in inits}
     assert len(roots) == 1
-    siblings = {url(recipes.page_id("r", name)) for name in recipes.RECIPES}
+    siblings = _paths(r)
     hrefs = _hrefs(browser.frames)
     assert hrefs
     assert hrefs <= siblings

@@ -23,7 +23,6 @@ import warnings
 from collections.abc import Mapping
 
 import pytest
-from _support.made import MADE
 
 import nu
 from nudemos import bases, headless
@@ -32,7 +31,7 @@ from nuspace.ops.interactions import Fabrics
 from nuspace.places import Cell
 from nuspace.shapes import ROOT, Space
 from nuspace.shapes.node import CELL
-from nuspace.specs import CellSpec, PlaneSpec, autoseed, install
+from nuspace.specs import CellSpec, PlaneSpec, autoseed
 from nuspace.specs.registry import _installed
 from nuspace.web import rules as web_rules
 from nuverse import installs
@@ -148,7 +147,7 @@ OFFERED = [name for name, spec in REGISTRY.planes.items() if not spec.autoseed]
 
 @pytest.mark.parametrize("name", OFFERED)
 async def test_a_web_plane_spec_makes_cells_the_web_rule_wraps(store, name):
-    await store.run(install(REGISTRY.planes[name]))
+    await store.installed(REGISTRY.planes[name])
     drawn, _ = _check(await _cells(store))
     if name != "nuverse.empty":
         assert drawn > 0
@@ -168,9 +167,9 @@ async def test_the_system_planes_draw_where_they_show_and_stay_headless_elsewher
 
 async def test_headless_planes_stay_headless(store):
     await store.run(
-        headless.make("j", parent=ROOT, name="job", spec="demo_job", cells=[("run", "x = 1")])
+        headless.make(parent=ROOT, name="job", spec="demo_job", cells=[("run", "x = 1")])
     )
-    await store.made(install(jobs.JOB, parent=ROOT, name="a-job", into=MADE))
-    await store.made(install(agent.PLANE, parent=ROOT, name="an-agent", into=MADE))
+    await store.installed(jobs.JOB, parent=ROOT, name="a-job")
+    await store.installed(agent.PLANE, parent=ROOT, name="an-agent")
     drawn, bare = _check(await _cells(store))
     assert drawn == 0 and bare >= 3

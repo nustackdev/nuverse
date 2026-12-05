@@ -172,5 +172,6 @@ PLANE = PlaneSpec(
         async_.SOURCE,
         cells=(("sync", BAR), ("health", HEALTH), ("charts", CHARTS), ("errors", ERRORS)),
         width="board",
+        name="Monitor",
     ),
 )

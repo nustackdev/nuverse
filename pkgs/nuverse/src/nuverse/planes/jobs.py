@@ -253,26 +253,25 @@ class New(nu.Shape):
 def create(plane: nu.StrArg, name: nu.StrArg) -> nu.Nu:
     """Make job ``name`` under ``plane``, the Jobs plane: its own commits, then listed and picked.
 
-    Named ``name`` when no other child of ``plane`` has it, else a generated name.
+    Named ``name`` when no other child of ``plane`` has it, else by its id.
     """
 
     def make(into: nu.ObjectRef) -> nu.Nu:
         job = nu.Str(into)
         called = free_name(plane, name)
-        return nuspace.specs.install(JOB, parent=plane, name=called, into=into) >> nuspace.atomic(
-            JOBS.made.set_item(job, True) >> JOBS.selected.set(job)
-        )
+        made = JOB.install(JOB, parent=plane, name=called, id_into=into)
+        return made >> nuspace.atomic(JOBS.made.set_item(job, True) >> JOBS.selected.set(job))
 
     return nu.let(make, into="")
 
 
 def new(plane: nu.StrArg) -> nu.Nu:
-    """The ``new`` cell: a submit makes a job, named as typed or ``New job``, and selects it."""
+    """The ``new`` cell: a submit makes a job, named as typed (spaces as ``-``) or ``new-job``, and selects it."""
     form = New.form
 
     def make(sub: nu.Nu) -> nu.Nu:
-        typed = nu.Str(sub["values"]["line"]["name"]).strip()
-        name = nu.If(typed == "", "New job", typed)
+        typed = nu.Str(sub["values"]["line"]["name"]).strip().replace(" ", "-")
+        name = nu.If(typed == "", "new-job", typed)
         return nu.let(lambda held: create(plane, nu.Str(held)), held=name)
 
     return form.init() >> nu.ReactEvery(form.on_submit(), make)

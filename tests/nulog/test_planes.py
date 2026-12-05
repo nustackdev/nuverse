@@ -142,9 +142,9 @@ def _write(path: Path, n: int = 5) -> str:
     return str(path)
 
 
-async def _seed(store, path: str = "", root: str = ROOT) -> dict:
-    """The Log tree under ``root``, pointed at ``path``; its planes' ids by spec name."""
-    await store.run(nuspace.specs.install(planes.PLANE, parent="root", id=root))
+async def _seed(store, path: str = "", name: str = ROOT) -> dict:
+    """The Log tree named ``name``, pointed at ``path``; its planes' ids by spec name."""
+    root = await store.installed(planes.PLANE, name=name)
     if path:
         await store.run(state.point(root, path))
     children = await store.read(nuspace.plane.children(root))
@@ -348,7 +348,7 @@ async def test_no_path_and_a_bad_path_say_so(store, tmp_path):
         await _until(unset, lambda b: b.drawn("empty"))
         assert unset.drawn("empty")[-1]["label"] == "No store picked"
         # A bad path: the cells start over on the save and say what is wrong, nothing crashes.
-        await store.run(state.point(ROOT, str(tmp_path / "nope")))
+        await store.run(state.point(ids["log"], str(tmp_path / "nope")))
         await _until(unset, lambda b: b.drawn("empty")[-1]["label"] == "Nothing at this path")
         await _until(bar, lambda b: b.drawn("pill")[-1]["label"] == "Nothing at this path")
         assert bar.drawn("dot")[-1]["tone"] == "danger"
@@ -377,7 +377,7 @@ async def test_a_saved_path_moves_every_cell_without_a_restart(store, tmp_path):
         await _act(filled, "save", {"event": "click"})
         # Saved, trimmed and held to bounds, and the messages cell reads the new store, 4 at a time.
         await _until(reading, lambda b: len(b.rows()) == 4 and b.rows()[1]["message"] == "tick 6")
-        saved = await store.read(state.config(ROOT))
+        saved = await store.read(state.config(ids["log"]))
         assert saved["path"] == second
         assert (saved["every"], saved["count"], saved["window"]) == (0.3, 4, "60")
         assert saved["saved"] >= 2
@@ -387,8 +387,8 @@ async def test_a_saved_path_moves_every_cell_without_a_restart(store, tmp_path):
 
 
 async def test_each_log_plane_reads_its_own_store(store, tmp_path):
-    one = await _seed(store, _write(tmp_path / "one.db", n=2), root="log_one")
-    two = await _seed(store, _write(tmp_path / "two.db", n=7), root="log_two")
+    one = await _seed(store, _write(tmp_path / "one.db", n=2), name="log_one")
+    two = await _seed(store, _write(tmp_path / "two.db", n=7), name="log_two")
     a, b = _Browser(), _Browser()
     tasks = [
         _run(
@@ -408,8 +408,8 @@ async def test_each_log_plane_reads_its_own_store(store, tmp_path):
         # 2 ticks and a warning in one, 7 and a warning in the other: newest first, each its own.
         await _until(a, lambda br: len(br.rows()) == 3)
         await _until(b, lambda br: len(br.rows()) == 8)
-        assert (await store.read(state.config("log_one")))["path"].endswith("one.db")
-        assert (await store.read(state.config("log_two")))["path"].endswith("two.db")
+        assert (await store.read(state.config(one["log"])))["path"].endswith("one.db")
+        assert (await store.read(state.config(two["log"])))["path"].endswith("two.db")
     finally:
         for t in tasks:
             await _stop(t)

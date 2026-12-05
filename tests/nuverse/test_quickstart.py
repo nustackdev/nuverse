@@ -10,6 +10,7 @@ import asyncio
 from pathlib import Path
 
 import pytest
+from _support import fixed
 
 import nu
 import nuspace
@@ -63,9 +64,10 @@ async def _cells(store, plane: str) -> dict:
     return await store.read(Space.indexes.by_name[plane].ids.extract())
 
 
-async def _plane(store) -> dict:
-    await store.run(nuspace.specs.install(quickstart.PLANE, parent="root", id="s"))
-    return await _cells(store, "s")
+async def _plane(store) -> tuple[str, dict]:
+    """The quickstart plane installed under root: its id and its cells."""
+    made = await store.installed(quickstart.PLANE)
+    return made, await _cells(store, made)
 
 
 async def _run(store, plane: str, cell: str, settle: float = 0.5, then=None) -> _Browser:
@@ -163,24 +165,24 @@ def test_no_copy_carries_an_em_dash():
 
 @pytest.mark.parametrize("name", list(SOURCES))
 async def test_each_cell_loads_through_the_kernel_rewrites(store, name):
-    await store.do(nuspace.plane.add("root", async_.SOURCE, id="p"))
-    await store.do(nuspace.cell.add("p", SOURCES[name], id="c", fabrics=["ui"]))
+    await store.do(fixed.plane("root", async_.SOURCE, id="p"))
+    await store.do(fixed.cell("p", SOURCES[name], id="c", fabrics=["ui"]))
     term = await _load(store, "p", "c")
     assert isinstance(term, nu.Nu)
     nu.validate(nu.compile(inside(term, cell=("root", "p", "c"))))
 
 
 async def test_every_cell_draws(store):
-    cells = await _plane(store)
+    _, cells = await _plane(store)
     assert sorted(cells) == sorted(SOURCES)
     fabrics = {name: await store.read(Space.nodes[cid].fabrics) for name, cid in cells.items()}
     assert fabrics == {name: ["ui"] for name in SOURCES}
 
 
 async def test_the_plane_shows_on_the_web(store):
-    await _plane(store)
-    assert await store.read(Web.views["s"].editable) is True
-    assert await store.read(Space.nodes["s"].spec) == "nuverse.quickstart"
+    s, _ = await _plane(store)
+    assert await store.read(Web.views[s].editable) is True
+    assert await store.read(Space.nodes[s].spec) == "nuverse.quickstart"
 
 
 # --- drawing ---------------------------------------------------------------------------------
@@ -197,36 +199,36 @@ ORDER = {
 
 @pytest.mark.parametrize("name", list(SOURCES))
 async def test_each_cell_draws_in_declared_order_and_writes_nothing_on_the_way_in(store, name):
-    cells = await _plane(store)
+    s, cells = await _plane(store)
     planes = await store.read(nu.List.of(Space.nodes.extract(), Space.entries.extract()))
-    frames = _dicts(await _run(store, "s", cells[name]))
+    frames = _dicts(await _run(store, s, cells[name]))
     assert frames
     tops = [p for p in _first_seen(frames) if len(p) == 1]
     assert tops == ORDER[name]
-    assert await store.read(_level("s")) == -1.0
+    assert await store.read(_level(s)) == -1.0
     assert await store.read(nu.List.of(Space.nodes.extract(), Space.entries.extract())) == planes
 
 
 async def test_the_slider_starts_at_the_stills_number(store):
-    cells = await _plane(store)
-    frames = _dicts(await _run(store, "s", cells["dial"]))
+    s, cells = await _plane(store)
+    frames = _dicts(await _run(store, s, cells["dial"]))
     # Reconcile re-checks early after subscribing, so the same value may draw
     # more than once; only the last one has to be right.
     assert _payloads(frames, ("turn", "level"))[-1] == quickstart.START
 
 
 async def test_put_the_meter_back_never_shows_as_shipped(store):
-    cells = await _plane(store)
+    s, cells = await _plane(store)
     frames = [
-        f for f in _dicts(await _run(store, "s", cells["dial"])) if _path(f) == ("turn", "actions")
+        f for f in _dicts(await _run(store, s, cells["dial"])) if _path(f) == ("turn", "actions")
     ]
     assert frames
     assert frames[0]["op"] == "hide"
 
 
 async def test_meter_under_the_limit_draws_neutral_and_no_done_line(store):
-    cells = await _plane(store)
-    frames = _dicts(await _run(store, "s", cells["meter"]))
+    s, cells = await _plane(store)
+    frames = _dicts(await _run(store, s, cells["meter"]))
     # Reconcile re-checks early after subscribing, so the gauge may draw more
     # than once with the same value; only the last one has to be right.
     gauge = _payloads(frames, ("reading", "gauge"))[-1]
@@ -237,10 +239,10 @@ async def test_meter_under_the_limit_draws_neutral_and_no_done_line(store):
 
 
 async def test_meter_with_limit_40_draws_warn_and_the_done_line(store):
-    cells = await _plane(store)
+    s, cells = await _plane(store)
     edited = quickstart.METER.replace("LIMIT = 70", "LIMIT = 40")
     await store.do(nuspace.cell.set_prog(cells["meter"], edited, fabrics=["ui"]))
-    frames = _dicts(await _run(store, "s", cells["meter"]))
+    frames = _dicts(await _run(store, s, cells["meter"]))
     gauge = _payloads(frames, ("reading", "gauge"))[-1]
     assert gauge["variant"] == "warn"
     assert {"value": "Over the limit of 40."} in _payloads(frames, ("reading", "note"))
@@ -249,7 +251,7 @@ async def test_meter_with_limit_40_draws_warn_and_the_done_line(store):
 
 
 async def test_a_broken_meter_shows_put_back_and_set_prog_hides_it(store):
-    cells = await _plane(store)
+    s, cells = await _plane(store)
     meter = cells["meter"]
     broken = quickstart.METER.replace("LIMIT = 70", "LIMIT = = 40")
     await store.do(nuspace.cell.set_prog(meter, broken, fabrics=[]))
@@ -257,7 +259,7 @@ async def test_a_broken_meter_shows_put_back_and_set_prog_hides_it(store):
     async def put_back():
         await store.do(nuspace.cell.set_prog(meter, quickstart.METER, fabrics=["ui"]))
 
-    frames = _dicts(await _run(store, "s", cells["dial"], then=put_back))
+    frames = _dicts(await _run(store, s, cells["dial"], then=put_back))
     ops_seen = [f["op"] for f in frames if _path(f) == ("turn", "actions")]
     assert ops_seen[0] == "hide"
     assert "display" in ops_seen
@@ -270,11 +272,11 @@ class _Panel(nustd.ui.Column):
 
 
 async def test_clicking_put_back_restores_meter(store):
-    cells = await _plane(store)
+    s, cells = await _plane(store)
     meter = cells["meter"]
     await store.do(nuspace.cell.set_prog(meter, "broken", fabrics=[]))
     browser = _Browser()
-    term = inside(quickstart.put_back("s", _Panel.go), cell=("root", "s", "c"))
+    term = inside(quickstart.put_back(s, _Panel.go), cell=("root", s, "c"))
     task = asyncio.create_task(nu.arun(term, store.ctx.bind(Session, browser)))
     try:
         await asyncio.sleep(0.3)
@@ -290,10 +292,10 @@ async def test_clicking_put_back_restores_meter(store):
 
 
 async def test_a_plane_with_no_meter_keeps_put_back_down(store):
-    cells = await _plane(store)
+    s, cells = await _plane(store)
     await store.do(nuspace.cell.remove(cells["meter"]))
     frames = [
-        f for f in _dicts(await _run(store, "s", cells["dial"])) if _path(f) == ("turn", "actions")
+        f for f in _dicts(await _run(store, s, cells["dial"])) if _path(f) == ("turn", "actions")
     ]
     seen = [f["op"] for f in frames]
     assert "display" not in seen
@@ -301,11 +303,11 @@ async def test_a_plane_with_no_meter_keeps_put_back_down(store):
 
 
 async def test_a_slider_left_off_start_says_so(store):
-    cells = await _plane(store)
-    first = _dicts(await _run(store, "s", cells["dial"]))
+    s, cells = await _plane(store)
+    first = _dicts(await _run(store, s, cells["dial"]))
     assert "Still at" not in _texts(first)
-    await store.do(nuspace.at.id("s").state(_Page).level.set(48.0))
-    frames = _dicts(await _run(store, "s", cells["dial"]))
+    await store.do(nuspace.at.id(s).state(_Page).level.set(48.0))
+    frames = _dicts(await _run(store, s, cells["dial"]))
     assert "Still at 48, where you left it." in _texts(frames)
     assert 48.0 in _payloads(frames, ("turn", "level"))
 
@@ -320,13 +322,13 @@ async def test_where_shows_home_as_tilde(store):
 
 
 async def test_a_throwaway_space_says_so_and_offers_the_line_that_keeps_one(store):
-    cells = await _plane(store)
+    s, cells = await _plane(store)
     await store.do(Space.info.path.set(quickstart.THROWAWAY + "1a2b3c4d"))
-    frames = _dicts(await _run(store, "s", cells["welcome"]))
+    frames = _dicts(await _run(store, s, cells["welcome"]))
     text = _texts(frames)
     assert "This space is throwaway" in text
     assert "nuspace run --with quickstart" in text
-    agent = _texts(_dicts(await _run(store, "s", cells["agent"])))
+    agent = _texts(_dicts(await _run(store, s, cells["agent"])))
     assert "Your agent finds a space by its folder" in agent
     assert "nuspace run --with quickstart" in agent
     assert "In my nuspace space at" not in agent
@@ -348,18 +350,18 @@ async def test_the_come_back_line_names_the_path_only_off_home(store):
 
 
 async def test_a_home_space_shows_its_data_dir_and_comes_back_with_no_path(store):
-    cells = await _plane(store)
+    s, cells = await _plane(store)
     await store.do(Space.info.path.set(quickstart.HOME))
-    text = _texts(_dicts(await _run(store, "s", cells["welcome"])))
+    text = _texts(_dicts(await _run(store, s, cells["welcome"])))
     assert "~/.nuspace." in text
     assert "nuspace run --with quickstart" in text
     assert "throwaway" not in text
 
 
 async def test_a_space_off_home_shows_its_path_and_comes_back_with_it(store):
-    cells = await _plane(store)
+    s, cells = await _plane(store)
     await store.do(Space.info.path.set(f"{quickstart.HOME}/work"))
-    text = _texts(_dicts(await _run(store, "s", cells["welcome"])))
+    text = _texts(_dicts(await _run(store, s, cells["welcome"])))
     assert "This space lives in" in text
     assert "~/work/.nuspace." in text
     assert "nuspace run ~/work --with quickstart" in text
@@ -375,9 +377,9 @@ def _next() -> dict:
     return scope
 
 
-async def _handle(store, term: nu.Nu) -> _Browser:
+async def _handle(store, term: nu.Nu, plane: str) -> _Browser:
     browser = _Browser()
-    await nu.arun(inside(term, cell=("root", "s", "c")), store.ctx.bind(Session, browser))
+    await nu.arun(inside(term, cell=("root", plane, "c")), store.ctx.bind(Session, browser))
     return browser
 
 
@@ -390,8 +392,8 @@ def _pushed(browser: _Browser) -> list[str]:
 
 
 async def test_where_next_draws_a_card_per_demo_and_two_link_tiles(store):
-    cells = await _plane(store)
-    frames = _dicts(await _run(store, "s", cells["next"]))
+    s, cells = await _plane(store)
+    frames = _dicts(await _run(store, s, cells["next"]))
     seen = _first_seen(frames)
     places = {
         name: [p[2] for p in seen if p[:2] == ("where", name) and len(p) == 3]
@@ -412,11 +414,11 @@ async def test_where_next_draws_a_card_per_demo_and_two_link_tiles(store):
 
 
 async def test_make_a_page_makes_an_empty_page_under_quickstart_and_goes_there(store):
-    await _plane(store)
-    browser = await _handle(store, _next()["make_page"]("s"))
-    children = await store.read(nuspace.plane.children("s"))
+    s, _ = await _plane(store)
+    browser = await _handle(store, _next()["make_page"](s), s)
+    children = await store.read(nuspace.plane.children(s))
     (kid,) = [k for k in children if await store.read(Space.nodes[k].kind) == "plane"]
-    assert await store.read(nuspace.cell.title(kid)) == "My first page"
+    assert await store.read(nuspace.cell.title(kid)) == "my-first-page"
     assert await store.read(nuspace.plane.children(kid)) == []
     assert await store.read(Web.views.contains(kid)) is True
     assert _pushed(browser) == [f"/c/~{kid}"]
@@ -426,18 +428,18 @@ async def test_a_demo_opens_the_newest_plane_of_its_spec_made_once(store):
     # Any spec opens the same way: a nuverse one, so nudemos need not be installed.
     from nuverse.planes import runs as demo
 
-    await _plane(store)
+    s, _ = await _plane(store)
     made = Space.indexes.by_spec[registered_name(demo.PLANE)].ids
     open_made = _next()["open_made"]
-    first = await _handle(store, open_made(demo.PLANE))
+    first = await _handle(store, open_made(demo.PLANE), s)
     (pid,) = await store.read(nu.list(made.keys()))
     assert _pushed(first) == [f"/c/~{pid}"]
-    again = await _handle(store, open_made(demo.PLANE))
+    again = await _handle(store, open_made(demo.PLANE), s)
     assert await store.read(nu.list(made.keys())) == [pid]
     assert _pushed(again) == [f"/c/~{pid}"]
     # Removed, the next open makes a new one, and it is the newest.
     await store.do(nuspace.cell.remove(pid))
-    third = await _handle(store, open_made(demo.PLANE))
+    third = await _handle(store, open_made(demo.PLANE), s)
     newest = await store.read(made.last())
     assert newest != pid
     assert _pushed(third) == [f"/c/~{newest}"]

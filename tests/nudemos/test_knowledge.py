@@ -5,6 +5,7 @@ from __future__ import annotations
 import time
 
 import pytest
+from _support import fixed
 
 from nudemos.knowledge import ask, cells, data, jobs, seed, text
 
@@ -197,8 +198,8 @@ async def test_every_cell_loads(store, name) -> None:
     from nuspace import Space
     from nuverse.progs.parallel import async_
 
-    await store.do(nuspace.plane.add("root", async_.SOURCE, id="p", name="p"))
-    await store.do(nuspace.cell.add("p", SOURCES[name], id="c"))
+    await store.do(fixed.plane("root", async_.SOURCE, id="p", name="p"))
+    await store.do(fixed.cell("p", SOURCES[name], id="c"))
     load = Space.nodes["c"].prog.load(scope={"plane": "p", "cell": "c"})
     nu.validate(nu.compile(await store.run(nuspace.atomic(load))))
 
@@ -213,37 +214,37 @@ async def test_the_first_open_makes_every_page_once_and_the_checker(store) -> No
     from nuverse.system_planes import supervisor
     from nuverse.system_planes.supervisor import ON_FAILURE
 
-    await store.run(nuspace.specs.install(PLANE, parent="root", id="k"))
-    await store.run(kit.seed(nu.Str("k")))
-    await store.run(kit.seed(nu.Str("k")))
-    b = kit.base_at("k")
+    k = await store.installed(PLANE)
+    await store.run(kit.seed(nu.Str(k)))
+    await store.run(kit.seed(nu.Str(k)))
+    b = kit.base_at(k)
     pages = await store.read(b.planes.extract())
     assert set(pages["view"]) == {name for name, _, _ in kit.VIEWS}
     docs = await store.read(b.docs.extract())
     assert set(pages["doc"]) == set(docs)
-    assert await store.read(nuspace.cell.title("k")) == "Larkspur"
+    assert await store.read(nuspace.cell.title(k)) == "Larkspur"
     pricing = pages["doc"]["pricing"]
     assert await store.read(parent_of(pricing)) == pages["view"][docs["pricing"]["folder"]]
     assert await store.read(Space.nodes[pricing].meta.extract()) == {"subject": "pricing"}
-    assert await store.read(kit.base_of(pricing)) == "k"
+    assert await store.read(kit.base_of(pricing)) == k
     assert await store.read(Space.nodes[pricing].icon) == kit.ICONS[docs["pricing"]["kind"]]
     # Seeded twice, made once: the root holds its folders and tools, then the checker.
     kids = await store.read(
-        nuspace.plane.children("k")
+        nuspace.plane.children(k)
         .iter()
         .filter(lambda n: Space.nodes[nu.Str(n)].kind == A_PLANE)
         .to_list()
     )
-    checker = await store.read(kit.job_of("k", "checker"))
+    checker = await store.read(kit.job_of(k, "checker"))
     assert kids == [pages["view"][name] for name, _, _ in kit.VIEWS] + [checker]
     assert await store.read(Space.nodes[checker].spec) == "knowledge_checker"
-    assert await store.read(kit.base_of(checker)) == "k"
+    assert await store.read(kit.base_of(checker)) == k
     policy = supervisor.supervised()[checker].policy
     assert await store.read(policy) == ON_FAILURE
-    assert await store.read(kit.live("k", "checker")) is False
+    assert await store.read(kit.live(k, "checker")) is False
     # A second start writes the job's prog again, on the same job.
-    await store.run(kit.start_checker(nu.Str("k")))
-    assert await store.read(kit.job_of("k", "checker")) == checker
+    await store.run(kit.start_checker(nu.Str(k)))
+    assert await store.read(kit.job_of(k, "checker")) == checker
 
 
 async def test_a_doc_page_links_the_pages_the_base_made(store) -> None:
@@ -269,9 +270,9 @@ async def test_a_doc_page_links_the_pages_the_base_made(store) -> None:
             if frame.ref and frame.ref[-1] == "page":
                 self.drawn.append(frame.payload)
 
-    await store.run(nuspace.specs.install(PLANE, parent="root", id="k"))
-    await store.run(kit.seed(nu.Str("k")))
-    pages = await store.read(kit.base_at("k").planes.extract())
+    k = await store.installed(PLANE)
+    await store.run(kit.seed(nu.Str(k)))
+    pages = await store.read(kit.base_at(k).planes.extract())
     pricing = pages["doc"]["pricing"]
     cell = await store.read(Space.indexes.by_name[pricing].ids["page"])
     rewrite = CellRoot(Shell.viewer, "pane", cell)

@@ -125,8 +125,8 @@ def add(
         cwd: The Session's working directory, absolute. Fixed for its life.
         system_prompt: Appended to the agent's own, ``""`` for none.
         parent: The plane it hangs under.
-        name: What to call it, when free in ``parent``, else a generated
-            name. Absent: ``"Agent"`` when free.
+        name: What to call it, when free in ``parent``, else its id.
+            Absent: its id.
         into: A ref set to the new plane's id, once its state is written.
 
     Raises:
@@ -141,9 +141,8 @@ def add(
     def made(pid: nu.ObjectRef) -> nu.Nu:
         plane = nu.Str(pid)
         called = None if name is None else free_name(parent, name)
-        steps = nuspace.specs.install(PLANE, parent=parent, name=called, into=pid) >> _seed(
-            plane, agent, cwd, system_prompt
-        )
+        placed = PLANE.install(PLANE, parent=parent, name=called, id_into=pid)
+        steps = placed >> _seed(plane, agent, cwd, system_prompt)
         return steps if into is None else steps >> nuspace.atomic(into.set(plane))
 
     return nu.let(made, pid="")

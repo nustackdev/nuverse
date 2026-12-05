@@ -1,4 +1,4 @@
-"""The home indexer: id order is creation order, and the pass counts planes and cells added by day.
+"""The home indexer: the creation logs page in add order, and the pass counts planes and cells added by day.
 
 The pass runs here as the indexer cell's run would, straight against the
 store. The reaction wiring with a real kernel is at the end.
@@ -15,6 +15,7 @@ import time
 from pathlib import Path
 
 import pytest
+from _support import fixed
 from _support.kernel import opened
 from _support.made import MADE
 from _support.system import as_indexer, catch_up, install, install_indexer, named
@@ -22,10 +23,10 @@ from _support.system import as_indexer, catch_up, install, install_indexer, name
 import nu
 import nuspace
 import nustd.kv
-from nuspace import specs
 from nuspace.kernel import init
 from nuspace.kernel.init import plane_named
 from nuspace.shapes import ROOT, Space, stores
+from nuspace.shapes.node import CELL, PLANE
 from nuspace.space import local
 from nuspace.space.blocks.meta import DATA_DIR
 from nuspace.space.local.layout import STORES as PLACES
@@ -54,15 +55,21 @@ PROG = "def out():\n    return nu.Noop()\n"
 
 def ensure() -> nu.Nu:
     """The reactions plane, then every install tree of web's planes: what a local init runs."""
-    return specs.install(reactions.PLANE) >> install()
+    return _reactions() >> install()
+
+
+def _reactions() -> nu.Nu:
+    """The reactions plane's install tree."""
+    spec = reactions.PLANE
+    return spec.install(spec, parent=None, name=None, id_into=None, name_into=None)
 
 
 async def plane(store, **kwargs) -> str:
-    return await store.made(nuspace.atomic(nuspace.plane.add(ROOT, PROG, into=MADE, **kwargs)))
+    return await store.made(nuspace.atomic(nuspace.plane.add(ROOT, PROG, id_into=MADE, **kwargs)))
 
 
 async def cell(store, p: str) -> str:
-    return await store.made(nuspace.atomic(nuspace.cell.add(p, "x = 1", into=MADE, fabrics=[])))
+    return await store.made(nuspace.atomic(nuspace.cell.add(p, "x = 1", id_into=MADE, fabrics=[])))
 
 
 async def totals(store) -> dict:
@@ -79,42 +86,54 @@ def day_of(stamp: float) -> str:
 
 
 async def brute(store) -> tuple[int, int]:
-    """Minted planes not system, and minted cells not on a system plane, counted by walking every node."""
+    """Planes not system (root aside), and cells not on a system plane, counted by walking every node."""
     ids = await store.read(nu.list(Space.nodes.keys()))
-    minted_planes = 0
-    for p in ids:
-        if p.startswith("p_"):
-            minted_planes += not await store.read(Space.nodes[p].system.fallback(False))
-    cells = [c for c in ids if c.startswith("c_")]
+    planes = 0
     on_system = 0
-    for c in cells:
-        p = await store.read(parent_of(c))
-        on_system += bool(await store.read(Space.nodes[p].system.fallback(False)))
-    return minted_planes, len(cells) - on_system
+    cells = 0
+    for n in ids:
+        row = await store.read(Space.nodes[n].extract())
+        if n == ROOT:
+            continue
+        if row["kind"] == PLANE:
+            planes += not row.get("system", False)
+        elif row["kind"] == CELL:
+            cells += 1
+            p = await store.read(parent_of(n))
+            on_system += bool(await store.read(Space.nodes[p].system.fallback(False)))
+    return planes, cells - on_system
 
 
 # --- The ordering contract ------------------------------------------------------------------
 
 
-async def test_minted_ids_page_in_mint_order_forward_and_newest_first_back(store):
+async def test_creation_logs_page_in_add_order_forward_and_newest_first_back(store):
     planes = [await plane(store, name=f"n{i}") for i in range(6)]
     cells = [await cell(store, planes[0]) for _ in range(6)]
     runs = [
         await store.made(nuspace.atomic(nuspace.run.add(planes[0], into=MADE))) for _ in range(6)
     ]
-    for rows, minted, prefix in (
-        (Space.nodes, planes, "p_"),
-        (Space.nodes, cells, "c_"),
-        (Space.runs, runs, "r_"),
+    for rows, made in (
+        (Space.indexes.planes, planes),
+        (Space.indexes.cells, cells),
+        (Space.runs, runs),
     ):
-        forward = await store.read(rows.keys(after=prefix, limit=100))
-        assert [k for k in forward if k.startswith(prefix)] == minted
+        first = await store.read(_first(rows))
+        forward = await store.read(rows.keys(after=first, limit=100))
+        assert [k for k in [first, *forward] if k in made] == made
         # Paged from a cursor, a page at a time.
-        assert await store.read(rows.keys(after=minted[1], limit=2)) == minted[2:4]
-        back = await store.read(rows.reversed_keys(before=minted[-1], limit=3))
-        assert back == minted[-2:-5:-1]
+        assert await store.read(rows.keys(after=made[1], limit=2)) == made[2:4]
+        back = await store.read(rows.reversed_keys(before=made[-1], limit=3))
+        assert back == made[-2:-5:-1]
         newest = await store.read(rows.reversed_keys(limit=100))
-        assert [k for k in newest if k.startswith(prefix)] == minted[::-1]
+        assert [k for k in newest if k in made] == made[::-1]
+
+
+def _first(rows) -> nu.Nu:
+    """The oldest key of ``rows``: a log's own first, else the first page of one."""
+    if isinstance(rows, nustd.kv.LogDictRef):
+        return rows.first()
+    return nu.List(rows.keys(limit=1))[0]
 
 
 # --- The pass -------------------------------------------------------------------------------
@@ -141,15 +160,16 @@ async def test_the_first_run_on_an_existing_space_matches_a_brute_count(store):
     assert await calendar(store) == {day_of(time.time()): {"planes": 5, "cells": 12}}
 
 
-async def test_fixed_ids_are_skipped(store):
+async def test_fixed_ids_count_as_any(store):
     await store.run(install_indexer())  # its own plane first, so the cursor ends on the test's
-    await do(store, nuspace.plane.add(ROOT, PROG, id="fixed", name="fixed"))
-    await do(store, nuspace.cell.add("fixed", "x = 1", id="kept", fabrics=[]))
-    minted = await plane(store)
+    await do(store, fixed.plane(ROOT, PROG, id="fixed", name="fixed"))
+    await do(store, fixed.cell("fixed", "x = 1", id="kept", fabrics=[]))
+    made = await plane(store)
     await catch_up(store)
     got = await totals(store)
-    assert (got["planes"], got["cells"]) == (1, 0)
-    assert await store.read(STATE.cursor.plane) == minted
+    assert (got["planes"], got["cells"]) == (2, 1)
+    assert await store.read(STATE.cursor.plane) == made
+    assert await store.read(STATE.cursor.cell) == "kept"
 
 
 async def test_incremental_adds_count_only_what_is_new(store):
@@ -209,7 +229,7 @@ async def test_planes_from_specs_are_counted(store):
 
 
 async def test_cells_of_system_planes_are_not_counted(store):
-    await store.run(init.ensure() >> specs.install(reactions.PLANE))
+    await store.run(init.ensure() >> _reactions())
     p = await plane(store)
     await cell(store, p)
     await store.run(reactions.add(indexer.NODES_ADDED, p))
@@ -276,7 +296,7 @@ async def test_planes_and_cells_added_wake_it_and_runs_do_not():
         await k.run(init.ensure())
         await k.do(Space.info.opened_at.set(time.time()))
         await k.run(init.start())
-        await k.run(specs.install(reactions.PLANE))
+        await k.run(_reactions())
         await k.run(install_indexer())
         kept = await k.read(STATE.reactions.extract())
 
@@ -287,13 +307,13 @@ async def test_planes_and_cells_added_wake_it_and_runs_do_not():
         # A reaction is live a moment before its flow listens: add until one gets through.
         deadline = time.monotonic() + SLOW
         for _ in itertools.count():
-            p = await k.made(nuspace.plane.add(ROOT, ASYNC, into=MADE))
+            p = await k.made(nuspace.plane.add(ROOT, ASYNC, id_into=MADE))
             try:
                 await k.until(lambda: totals_of(k), lambda t: t.get("planes", 0) >= 1, 3.0)
                 break
             except AssertionError:
                 assert time.monotonic() < deadline
-        await k.made(nuspace.cell.add(p, "def out():\n    return None\n", into=MADE))
+        await k.made(nuspace.cell.add(p, "def out():\n    return None\n", id_into=MADE))
         await k.until(lambda: totals_of(k), lambda t: t.get("cells", 0) >= 1, SLOW)
         await asyncio.sleep(0.5)
         runs = await _runs(k)
@@ -311,8 +331,8 @@ async def test_a_boot_counts_an_existing_space_with_no_add():
     k = await opened("nuspace-indexer-boot", spares=1)
     try:
         await k.run(init.ensure())
-        made = [await k.made(nuspace.plane.add(ROOT, ASYNC, into=MADE)) for _ in range(3)]
-        await k.made(nuspace.cell.add(made[0], "def out():\n    return None\n", into=MADE))
+        made = [await k.made(nuspace.plane.add(ROOT, ASYNC, id_into=MADE)) for _ in range(3)]
+        await k.made(nuspace.cell.add(made[0], "def out():\n    return None\n", id_into=MADE))
         # No reactions plane: only init's boot can run the indexer, once per open.
         await k.run(install_indexer())
         assert await totals_of(k) == {}
@@ -353,7 +373,7 @@ async def test_an_open_counts_an_existing_space_with_no_indexer_state(tmp_path):
     await nu.arun(local.init(root))
 
     def plane_and_cell(made: nu.ObjectRef) -> nu.Nu:
-        added = nuspace.atomic(nuspace.plane.add(ROOT, ASYNC, into=made))
+        added = nuspace.atomic(nuspace.plane.add(ROOT, ASYNC, id_into=made))
         return added >> nuspace.atomic(nuspace.cell.add(nu.Str(made), "x = 1", fabrics=[]))
 
     for _ in range(2):

@@ -80,7 +80,7 @@ SERIES = {
 
 
 class Made(nu.Shape):
-    """The ids of the planes the root made, each minted before its plane is made.
+    """The ids of the planes the root made, each kept once its plane is made.
 
     ``folders``: Jobs, Traffic, ... by key. ``views``: each job's page under
     Jobs, by job name. ``workers``: each job's headless plane, by job name.
@@ -146,12 +146,12 @@ OPS = nuspace.at.id(ROOT_ID).state(Ops)
 
 
 def worker_of(name: nu.StrArg) -> nu.Str:
-    """Job ``name``'s headless plane, NULL before the first open mints it. Bare read."""
+    """Job ``name``'s headless plane, NULL before the first open makes it. Bare read."""
     return nu.Str(OPS.made.workers[name])
 
 
 def job_view(name: nu.StrArg) -> nu.Str:
-    """Job ``name``'s page under Jobs, NULL before the first open mints it. Bare read."""
+    """Job ``name``'s page under Jobs, NULL before the first open makes it. Bare read."""
     return nu.Str(OPS.made.views[name])
 
 

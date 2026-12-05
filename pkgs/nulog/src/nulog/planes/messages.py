@@ -261,6 +261,6 @@ PLANE = PlaneSpec(
     icon="list",
     description="One log stream, read off either end, filtered, live.",
     install=installs.plane(
-        async_.SOURCE, cells=(("bar", BAR), ("messages", MESSAGES)), width="board"
+        async_.SOURCE, cells=(("bar", BAR), ("messages", MESSAGES)), width="board", name="Messages"
     ),
 )

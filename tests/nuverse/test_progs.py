@@ -286,7 +286,7 @@ async def test_a_cell_added_to_a_live_run_starts_in_it(space):
     p, (keep,) = await space.plane(FOREVER)
     r = await space.start(p)
     await live_cell(space, r, keep)
-    c = await space.made(nuspace.cell.add(p, SET_42, into=MADE))
+    c = await space.made(nuspace.cell.add(p, SET_42, id_into=MADE))
     row = await space.run_row(r, lambda x: ended(cell_of(x, c)), SLOW)
     assert cell_of(row, c)["exit"] == EXIT_OK
     assert await space.read(tick(c).n) == 42
@@ -367,7 +367,7 @@ async def test_a_transferred_cell_gets_its_exec_on_the_old_plane_interrupted(spa
 
 async def classed(k: Kernel, plane: str, prog: str, *classes: str) -> str:
     """A cell of ``plane`` with ``classes``: its id."""
-    return await k.made(nuspace.cell.add(plane, prog, classes=list(classes), into=MADE))
+    return await k.made(nuspace.cell.add(plane, prog, classes=list(classes), id_into=MADE))
 
 
 @pytest.mark.parametrize("kind", ["async", "mp"])
@@ -434,7 +434,7 @@ async def test_an_edit_reruns_a_rewritten_cell_and_a_new_cell_runs(space):
     assert (new["key"], new["attempt"] != old["attempt"]) == (old["key"], True)
     state = State.nodes[c].extract()
     await space.until(lambda: space.read(state), lambda s: not is_null(s) and s.get("s") == "v2")
-    added = await space.made(nuspace.cell.add(p, SET_42, fabrics=[], into=MADE))
+    added = await space.made(nuspace.cell.add(p, SET_42, fabrics=[], id_into=MADE))
     row = await space.run_row(r, lambda x: ended(cell_of(x, added)), SLOW)
     assert cell_of(row, added)["exit"] == EXIT_OK
     await space.do(nuspace.run.kill(r))

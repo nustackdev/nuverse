@@ -13,13 +13,13 @@ import time
 from typing import TYPE_CHECKING
 
 import pytest
+from _support import fixed
 from _support.system import install, install_pruner, install_roles, named
 
 import nu
 import nuspace
 import nuspace.web as web
 from nu.lang import ScalarQuery
-from nuspace import specs
 from nuspace.errors import Exists, Refused
 from nuspace.kernel import init
 from nuspace.kernel.init import plane_named
@@ -94,7 +94,7 @@ def shown(held: dict) -> list:
 async def planes(store, *ids: str, parent: str = ROOT) -> None:
     """Planes under ``parent``, each named after its id."""
     for p in ids:
-        await do(store, nuspace.plane.add(parent, PROG, id=p, name=p))
+        await do(store, fixed.plane(parent, PROG, id=p, name=p))
 
 
 def made(desk_id: str, held: dict) -> nu.Nu:
@@ -257,7 +257,7 @@ def test_the_plan_is_plain_python():
 
 
 async def test_install_makes_the_pruner_with_no_view_and_one_reaction_once(store):
-    await store.run(init.ensure() >> specs.install(reactions.PLANE) >> install())
+    await store.run(init.ensure() >> reactions.PLANE.install(reactions.PLANE) >> install())
     pid = await named(store, pruner.NAME)
     row = await store.read(Space.nodes[pid].extract())
     assert row["system"] is True and row["prog"] == ASYNC
@@ -380,7 +380,7 @@ async def test_a_removal_prunes_with_no_browser_and_a_bulk_removal_is_one_run(tm
             task.result()
         s = Served(await waiting)
         for p in ("p1", "p2", "p3", "p4", "p5"):
-            await s.do(nuspace.plane.add(ROOT, PROG, id=p, name=p))
+            await s.do(fixed.plane(ROOT, PROG, id=p, name=p))
 
         # The run init's boot asks for at open ends first, so a prune past here is the reaction's.
         await s.until(s.runs, lambda r: len(r) >= 1)
@@ -389,7 +389,7 @@ async def test_a_removal_prunes_with_no_browser_and_a_bulk_removal_is_one_run(tm
         deadline = time.monotonic() + SLOW
         for i in range(1000):
             probe, mine = f"probe{i}", f"probe{i:03d}"
-            await s.do(nuspace.plane.add(ROOT, PROG, id=probe, name=probe))
+            await s.do(fixed.plane(ROOT, PROG, id=probe, name=probe))
             await s.do(made(mine, desk(item(probe, "aaaaaa"), item("p5", "bbbbbb"))))
             await s.do(nuspace.cell.remove(probe))
             with contextlib.suppress(AssertionError):

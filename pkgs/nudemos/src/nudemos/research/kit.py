@@ -32,11 +32,11 @@ import nustd.time
 from nuspace import Space
 from nuspace.ops import node
 from nuspace.specs import PlaneSpec
-from nuspace.utils import MintId
 from nuverse import installs
 from nuverse.progs.parallel import async_, multiproc
 
 from .. import bases, headless
+from ..names import Slug
 from . import views
 
 
@@ -231,22 +231,19 @@ def _page(
         install=installs.plane(async_.SOURCE, cells=cells, width="board"),
     )
 
-    def make(made: nu.ObjectRef, under: nu.ObjectRef) -> nu.Nu:
-        pid = nu.Str(made)
+    def placed(into: nu.Ref, under: nu.ObjectRef) -> nu.Nu:
+        pid, up = nu.Str(into), nu.Str(under)
         marked = nuspace.cell.set_icon(pid, icon) >> nuspace.cell.set_meta(
             pid, nu.Dict.of(subject=subject)
         )
-        parent = nu.Str(under)
-        return (
-            nuspace.specs.install(spec, parent=parent, name=node.free_name(parent, name), into=made)
-            >> nuspace.atomic(marked)
-            >> nuspace.atomic(held.set(pid))
-        )
+        named = node.free_name(up, Slug(name))
+        made = spec.install(spec, parent=up, name=named, id_into=into, name_into=None)
+        return made >> nuspace.atomic(marked)
 
-    new = nu.let(
-        lambda made: nu.let(lambda under: make(made, under), under=nuspace.atomic(parent)), made=""
-    )
-    return nu.IfDo(nu.Bool(nuspace.atomic(held.exists())).not_(), new)
+    def make(into: nu.Ref) -> nu.Nu:
+        return nu.let(lambda under: placed(into, under), under=nuspace.atomic(parent))
+
+    return headless.kept(held, make)
 
 
 def wear(held: nu.Nu, icon: nu.StrArg) -> nu.Nu:
@@ -453,23 +450,28 @@ def launch_run(base: nu.Str, run: nu.Nu) -> nu.Nu:
         rd = nu.Dict(r)
         key = nu.Str(rd["key"])
 
-        def job(ids: nu.ObjectRef) -> nu.Nu:
-            page, jid = nu.Str(nu.List(ids)[0]), nu.Str(nu.List(ids)[1])
-            cells = [("ask", source(rd))]
-            make = headless.make(
-                jid, parent=page, name="job", prog=multiproc.SOURCE, spec=RUN_JOB, cells=cells
-            )
-            return headless.once(jid, make) >> headless.supervise(jid)
+        def job(page: nu.ObjectRef) -> nu.Nu:
+            def make(into: nu.Ref) -> nu.Nu:
+                cells = [("ask", source(rd))]
+                return headless.make(
+                    parent=nu.Str(page),
+                    name="job",
+                    prog=multiproc.SOURCE,
+                    spec=RUN_JOB,
+                    cells=cells,
+                    id_into=into,
+                )
 
-        # The job's id minted and kept with the run's page, then the job under the page.
+            return headless.kept(held, make)
+
+        # The run's page, then its job under the page, its id kept with the run.
         held = DESK.planes.jobs[key]
-        claimed = _keep(base, held.init(MintId("p")))
-        ids = nuspace.atomic(nu.List.of(run_plane(key), held))
+        up = nu.let(lambda jid: headless.supervise(nu.Str(jid)), jid=nuspace.atomic(held))
         return (
             _keep(base, DESK.runs[key].set(rd))
             >> _run_page(base, key, run_title(rd))
-            >> claimed
-            >> nu.let(job, ids=ids)
+            >> nu.let(job, page=nuspace.atomic(run_plane(key)))
+            >> up
         )
 
     return nu.let(made, r=run)
@@ -479,22 +481,23 @@ def start_probe(base: nu.Str) -> nu.Nu:
     """The probe: a headless job under Watch, put under the supervisor. Once per desk."""
     from .job import probe_source
 
-    def made(ids: nu.ObjectRef) -> nu.Nu:
-        pid, watch = nu.Str(nu.List(ids)[0]), nu.Str(nu.List(ids)[1])
-        make = headless.make(
-            pid,
-            parent=watch,
-            name="probe",
-            prog=multiproc.SOURCE,
-            spec=PROBE_JOB,
-            cells=[("probe", probe_source())],
-        )
-        return headless.once(pid, make) >> headless.supervise(pid)
+    def make(into: nu.Ref) -> nu.Nu:
+        def made(watch: nu.ObjectRef) -> nu.Nu:
+            return headless.make(
+                parent=nu.Str(watch),
+                name="probe",
+                prog=multiproc.SOURCE,
+                spec=PROBE_JOB,
+                cells=[("probe", probe_source())],
+                id_into=into,
+            )
 
-    # Its id minted once and kept on the desk, then the job under Watch.
-    claimed = _keep(base, DESK.planes.probe.init(MintId("p")))
-    ids = nuspace.atomic(nu.List.of(DESK.planes.probe, section_plane("watch")))
-    return claimed >> nu.let(made, ids=ids)
+        return nu.let(made, watch=nuspace.atomic(section_plane("watch")))
+
+    # Made once under Watch, its id kept on the desk, then supervised.
+    held = DESK.planes.probe
+    up = nu.let(lambda pid: headless.supervise(nu.Str(pid)), pid=nuspace.atomic(held))
+    return headless.kept(held, make) >> up
 
 
 # --- what is typed ---------------------------------------------------------------------------

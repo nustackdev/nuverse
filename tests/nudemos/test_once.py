@@ -19,18 +19,19 @@ async def test_a_demo_held_once_installs_once_per_space(store, module):
     """Its install tree dedups: seeding twice makes one, ``+`` is refused while one is there."""
     spec, name = module.PLANE, f"nudemos.{module.PLANE.name}"
     assert spec.install is not None
-    await store.run(nuspace.specs.install(spec))
+    seed = spec.install(spec, parent=None, name=None, id_into=None, name_into=None)
+    await store.run(seed)
     first = await store.read(bases.newest(name))
-    assert await store.read(nuspace.cell.title(first)) == spec.label
+    assert await store.read(nuspace.cell.title(first)) == spec.install.inner.name
     assert await store.read(nuspace.utils.tree.parent_of(first)) == "root"
-    await store.run(nuspace.specs.install(spec))
+    await store.run(seed)
     assert await store.read(Space.indexes.by_spec[name].ids.extract()) == {first: True}
     # The web's + (a placement): refused while the space holds one.
     with pytest.raises(nuspace.errors.Exists):
-        await store.run(nuspace.specs.install(spec, id="again", parent="root", name="Again"))
-    assert await store.read(nuspace.cell.exists("again")) is False
+        await store.installed(spec, name="Again")
+    assert await store.read(Space.indexes.by_name["root"].ids.contains("Again")) is False
     # Removed, it no longer counts: + makes a new one where asked.
     await store.do(nuspace.cell.remove(first))
-    await store.run(nuspace.specs.install(spec, id="again", parent="root", name="Again"))
-    assert await store.read(bases.newest(name)) == "again"
-    assert await store.read(nuspace.cell.title("again")) == "Again"
+    again = await store.installed(spec, name="Again")
+    assert await store.read(bases.newest(name)) == again
+    assert await store.read(nuspace.cell.title(again)) == "Again"
