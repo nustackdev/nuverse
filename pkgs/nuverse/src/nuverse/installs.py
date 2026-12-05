@@ -29,14 +29,15 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Literal, NamedTuple
 
 import nu
+import nu.meta
 import nuspace
 import nustd.kv
 from nuspace.ops import node
 from nuspace.ops.brackets import atomic
-from nuspace.ops.interactions import Fabrics
 from nuspace.shapes import ROOT, Space
 from nuspace.shapes.node import PLANE
 from nuspace.specs import registered_name, short_name
+from nuspace.utils.fabrics import GetFabricsList
 
 
 if TYPE_CHECKING:
@@ -134,7 +135,17 @@ class CellInstall:
             return nu.let(_Made, nu.Sequential(made, *handed), id="", name="", fabrics=nu.Dict.of())
 
         # The cell has no id before its add: the build is offered none.
-        return nu.let(add, under=parent, fabrics=Fabrics(self.source, parent, ""))
+        return nu.let(
+            add,
+            under=parent,
+            fabrics=nu.TryCatch(
+                GetFabricsList(
+                    nu.MSource(self.source).construct(scope={"plane": parent, "cell": ""})
+                ),
+                errors=nu.meta.ConstructionError,
+                catch=nu.Literal([]),
+            ),
+        )
 
 
 def cell(source: str, *, classes: Iterable[str] = WEB) -> CellInstall:
@@ -170,8 +181,27 @@ def _tree(
     cells = made.cells
     pid = nu.Str(_Made.id)
     # No ids before the adds: each build is offered none.
-    fabrics = [_Made.fabrics["p"].set(Fabrics(made.prog, parent, ""))]
-    fabrics += [_Made.fabrics[f"c{i}"].set(Fabrics(c.source, "", "")) for i, c in enumerate(cells)]
+    fabrics = [
+        _Made.fabrics["p"].set(
+            nu.TryCatch(
+                GetFabricsList(
+                    nu.MSource(made.prog).construct(scope={"plane": parent, "cell": ""})
+                ),
+                errors=nu.meta.ConstructionError,
+                catch=nu.Literal([]),
+            )
+        )
+    ]
+    fabrics += [
+        _Made.fabrics[f"c{i}"].set(
+            nu.TryCatch(
+                GetFabricsList(nu.MSource(c.source).construct(scope={"plane": "", "cell": ""})),
+                errors=nu.meta.ConstructionError,
+                catch=nu.Literal([]),
+            )
+        )
+        for i, c in enumerate(cells)
+    ]
     adds = [
         node.add(
             PLANE,

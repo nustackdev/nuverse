@@ -2,6 +2,7 @@
 
 The full commit stream, every package. Newest first.
 
+- Follow nuspace reading cell fabrics from the built term
 - Follow nu's meta level and nuspace selectors replacing load rewrites and rules
 - Split parallel progs into once and serve: web planes now stay live for new cells
 - Installs follow the new id and name rules; the home indexer reads creation order

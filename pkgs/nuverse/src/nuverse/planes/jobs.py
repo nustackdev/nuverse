@@ -23,13 +23,14 @@ is its source, kept in the space.
 from __future__ import annotations
 
 import nu
+import nu.meta
 import nuspace
 import nustd.kv
 import nustd.ui
 from nuspace.kernel import init
-from nuspace.ops.interactions import Fabrics
 from nuspace.ops.node import free_name
 from nuspace.specs import PlaneSpec
+from nuspace.utils.fabrics import GetFabricsList
 from nuverse import installs
 from nuverse.planes import shim
 from nuverse.progs import parallel
@@ -381,7 +382,14 @@ def save(job: nu.StrArg, source: nu.StrArg) -> nu.Nu:
 
     def written(cid: nu.ObjectRef) -> nu.Nu:
         cell = nu.Str(cid)
-        return nu.let(lambda used: commit(cell, used), used=Fabrics(source, job, cell))
+        return nu.let(
+            lambda used: commit(cell, used),
+            used=nu.TryCatch(
+                GetFabricsList(nu.MSource(source).construct(scope={"plane": job, "cell": cell})),
+                errors=nu.meta.ConstructionError,
+                catch=nu.Literal([]),
+            ),
+        )
 
     return nu.let(written, cid=nuspace.atomic(main(job)))
 

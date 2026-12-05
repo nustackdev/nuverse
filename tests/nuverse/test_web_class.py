@@ -25,14 +25,15 @@ from collections.abc import Mapping
 import pytest
 
 import nu
+import nu.meta
 from nudemos import bases, headless
-from nuspace.ops.interactions import Fabrics
 from nuspace.places import Cell
 from nuspace.selector import Selectors, ordered
 from nuspace.shapes import ROOT, Space
 from nuspace.shapes.node import CELL
 from nuspace.specs import CellSpec, PlaneSpec, autoseed
 from nuspace.specs.registry import _installed
+from nuspace.utils.fabrics import GetFabricsList
 from nuspace.web import selectors as web_selectors
 from nuverse import installs
 from nuverse.planes import agent, jobs
@@ -102,7 +103,18 @@ def test_a_cell_is_web_exactly_when_its_source_draws():
     cells = _every_cell()
     wrong = []
     for where, source, classes in cells:
-        draws = "ui" in nu.run(Fabrics(source, "p0", "c0"))[0]
+        draws = (
+            "ui"
+            in nu.run(
+                nu.TryCatch(
+                    GetFabricsList(
+                        nu.MSource(source).construct(scope={"plane": "p0", "cell": "c0"})
+                    ),
+                    errors=nu.meta.ConstructionError,
+                    catch=nu.Literal([]),
+                )
+            )[0]
+        )
         if draws != (WEB in classes):
             wrong.append((where, draws, classes))
     assert wrong == []
