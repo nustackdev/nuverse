@@ -22,12 +22,13 @@ from _support.system import as_indexer, catch_up, install, install_indexer, name
 import nu
 import nuspace
 import nustd.kv
-from nuspace import specs, system
+from nuspace import specs
+from nuspace.kernel import init
+from nuspace.kernel.init import plane_named
 from nuspace.shapes import ROOT, Space, stores
 from nuspace.space import local
 from nuspace.space.blocks.meta import DATA_DIR
 from nuspace.space.local.layout import STORES as PLACES
-from nuspace.system import init, plane_named
 from nuspace.utils.tree import parent_of
 from nuspace.web import CONN_STORE, WEB_STORE
 from nuverse.progs.parallel.async_ import SOURCE as ASYNC
@@ -127,7 +128,7 @@ async def test_a_space_never_indexed_reads_counting(store):
 
 
 async def test_the_first_run_on_an_existing_space_matches_a_brute_count(store):
-    await store.run(system.ensure() >> ensure())
+    await store.run(init.ensure() >> ensure())
     made = [await plane(store) for _ in range(5)]
     for p in made[:3]:
         for _ in range(4):
@@ -208,7 +209,7 @@ async def test_planes_from_specs_are_counted(store):
 
 
 async def test_cells_of_system_planes_are_not_counted(store):
-    await store.run(system.ensure() >> specs.install(reactions.PLANE))
+    await store.run(init.ensure() >> specs.install(reactions.PLANE))
     p = await plane(store)
     await cell(store, p)
     await store.run(reactions.add(indexer.NODES_ADDED, p))
@@ -236,7 +237,7 @@ async def test_a_page_whose_commit_fails_counts_nothing_and_its_retry_counts_onc
 
 
 async def test_install_makes_the_indexer_with_no_view_and_one_reaction_once(store):
-    await store.run(system.ensure() >> ensure())
+    await store.run(init.ensure() >> ensure())
     pid = await named(store, indexer.NAME)
     row = await store.read(Space.nodes[pid].extract())
     assert row["system"] is True and row["prog"] == ASYNC
@@ -272,9 +273,9 @@ def test_the_cell_builds_and_validates():
 async def test_planes_and_cells_added_wake_it_and_runs_do_not():
     k = await opened("nuspace-indexer", spares=2)
     try:
-        await k.run(system.ensure())
+        await k.run(init.ensure())
         await k.do(Space.info.opened_at.set(time.time()))
-        await k.run(system.start())
+        await k.run(init.start())
         await k.run(specs.install(reactions.PLANE))
         await k.run(install_indexer())
         kept = await k.read(STATE.reactions.extract())
@@ -309,14 +310,14 @@ async def test_planes_and_cells_added_wake_it_and_runs_do_not():
 async def test_a_boot_counts_an_existing_space_with_no_add():
     k = await opened("nuspace-indexer-boot", spares=1)
     try:
-        await k.run(system.ensure())
+        await k.run(init.ensure())
         made = [await k.made(nuspace.plane.add(ROOT, ASYNC, into=MADE)) for _ in range(3)]
         await k.made(nuspace.cell.add(made[0], "def out():\n    return None\n", into=MADE))
         # No reactions plane: only init's boot can run the indexer, once per open.
         await k.run(install_indexer())
         assert await totals_of(k) == {}
         await k.do(Space.info.opened_at.set(time.time()))
-        await k.run(system.start())
+        await k.run(init.start())
         got = await k.until(lambda: totals_of(k), lambda t: t.get("cells", 0) >= 1, SLOW)
         assert (got["planes"], got["cells"]) == (3, 1)
         assert set((await _runs(k)).values()) == {init.BY}

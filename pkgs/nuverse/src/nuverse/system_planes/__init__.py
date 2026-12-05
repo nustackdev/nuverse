@@ -13,7 +13,7 @@ Each is a folder whose ``plane`` module holds its cells, their programs,
 its install tree and its spec, ``PLANE`` (the supervisor and the reactions
 split their ``shapes`` and ``ops`` out too). Its install tree adds it
 under root, once per space, told to telemetry as made by the system: a
-service plane through ``nuspace.system.install`` (booted through
+service plane through ``nuspace.kernel.init.install`` (booted through
 ``/.init``, except the searches folder), a role plane through
 :mod:`.roles`. Its cells' progs are short shims naming the code here, so a
 fix ships with the package. The reactions install before the indexer and

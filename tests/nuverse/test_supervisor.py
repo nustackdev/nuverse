@@ -21,10 +21,10 @@ from _support.made import MADE
 import nu
 import nuspace
 import nuverse
-from nuspace import specs, system
+from nuspace import specs
 from nuspace.errors import Exists, Missing, Refused, Removed
+from nuspace.kernel import init
 from nuspace.shapes import EXIT_FAILED, EXIT_INTERRUPTED, EXIT_KILLED, EXIT_OK, ROOT, Space
-from nuspace.system import init
 from nuverse.progs.parallel import async_
 from nuverse.system_planes import supervisor
 
@@ -40,7 +40,7 @@ SLOW = 20.0
 FAILS_LATE = prog('return nu.Delay(0.6) >> nu.Raise(nu.Str("boom"))')
 
 #: What a space's init runs for the supervisor: ``/.init`` seeded, then its spec's install tree.
-INSTALLED = system.ensure() >> specs.install(supervisor.PLANE)
+INSTALLED = init.ensure() >> specs.install(supervisor.PLANE)
 
 module_loop = pytest.mark.asyncio(loop_scope="module")
 
@@ -73,7 +73,7 @@ def test_the_supervisor_is_a_dot_named_autoseed_spec_of_nuverse():
 
 async def test_its_install_tree_adds_it_once_under_root_and_boots_it(store):
     await installed(store)
-    pid = await store.read(system.plane_named(supervisor.NAME))
+    pid = await store.read(init.plane_named(supervisor.NAME))
     assert pid.startswith("p_")
     node = await store.read(Space.nodes[pid].extract())
     assert (node["system"], node["prog"], node["spec"]) == (
@@ -89,7 +89,7 @@ async def test_its_install_tree_adds_it_once_under_root_and_boots_it(store):
     # Safe to run again, and a placement asked of it changes nothing: one per space, under root.
     await installed(store)
     await store.run(specs.install(supervisor.PLANE, parent=ROOT, name="elsewhere"))
-    assert await store.read(system.plane_named(supervisor.NAME)) == pid
+    assert await store.read(init.plane_named(supervisor.NAME)) == pid
     assert await store.read(nuspace.plane.children(pid)) == [main]
     # A system plane: not removable.
     with pytest.raises(Refused):
@@ -183,7 +183,7 @@ async def space():
     k = await opened("nuverse-supervisor", spares=2)
     await k.run(INSTALLED)
     await k.do(Space.info.opened_at.set(time.time()))
-    await k.run(system.start())
+    await k.run(init.start())
     yield k
     await k.close()
 
@@ -210,7 +210,7 @@ def gaps(rows: list[dict]) -> list[float]:
 
 @module_loop
 async def test_init_boots_the_supervisor(space):
-    plane = system.plane_named(supervisor.NAME)
+    plane = init.plane_named(supervisor.NAME)
     (row,) = await until_runs(space, plane, lambda rs: rs and live(first_cell(rs[0])))
     assert row["by"] == init.BY
 

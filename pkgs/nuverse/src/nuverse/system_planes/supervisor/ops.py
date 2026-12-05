@@ -3,7 +3,7 @@
 Bare terms over the supervisor plane's state and ``/.init``'s, the caller
 brackets them (``nuspace.atomic``): each writes State and reads Space, one
 commit. The driver (:mod:`.plane`) acts on what they write. A supervised
-plane is held at ``/.init`` (``nuspace.system.init.hold``), so init leaves
+plane is held at ``/.init`` (``nuspace.kernel.init.hold``), so init leaves
 its runs to the supervisor even when it is on the boot list.
 """
 
@@ -11,8 +11,8 @@ from __future__ import annotations
 
 import nu
 from nuspace.errors import Exists, Missing, Refused
+from nuspace.kernel import init
 from nuspace.shapes import Space
-from nuspace.system import init
 from nuspace.utils.checks import node_live, refuse
 
 from .shapes import POLICIES, supervised

@@ -19,11 +19,12 @@ import nu
 import nuspace
 import nuspace.web as web
 from nu.lang import ScalarQuery
-from nuspace import specs, system
+from nuspace import specs
 from nuspace.errors import Exists, Refused
+from nuspace.kernel import init
+from nuspace.kernel.init import plane_named
 from nuspace.shapes import ROOT, Space
 from nuspace.space import local
-from nuspace.system import plane_named
 from nuspace.utils.tree import parent_of
 from nuspace.web.desks.model import item_problem, items_of
 from nuverse.progs.parallel.async_ import SOURCE as ASYNC
@@ -256,7 +257,7 @@ def test_the_plan_is_plain_python():
 
 
 async def test_install_makes_the_pruner_with_no_view_and_one_reaction_once(store):
-    await store.run(system.ensure() >> specs.install(reactions.PLANE) >> install())
+    await store.run(init.ensure() >> specs.install(reactions.PLANE) >> install())
     pid = await named(store, pruner.NAME)
     row = await store.read(Space.nodes[pid].extract())
     assert row["system"] is True and row["prog"] == ASYNC

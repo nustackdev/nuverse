@@ -26,10 +26,10 @@ import nu
 import nuspace
 import nustd.kv
 import nustd.ui
+from nuspace.kernel import init
 from nuspace.ops.interactions import Fabrics
 from nuspace.ops.node import free_name
 from nuspace.specs import CellSpec, PlaneSpec, WebOptions
-from nuspace.system import init
 from nuverse.planes import shim
 from nuverse.progs.parallel import async_, multiproc
 from nuverse.system_planes import supervisor

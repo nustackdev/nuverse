@@ -24,10 +24,10 @@ import nu
 import nuspace
 import nuverse
 from nu.prog import ConstructionError
-from nuspace import specs, system
+from nuspace import specs
 from nuspace.errors import Missing, Refused, Removed
+from nuspace.kernel import init
 from nuspace.shapes import EXIT_OK, ROOT, Space, State
-from nuspace.system import init
 from nuspace.utils.tree import parent_of, stamped
 from nuverse.progs.parallel import async_
 from nuverse.system_planes import reactions
@@ -41,7 +41,7 @@ PROG = "def out():\n    return nu.Noop()\n"
 SLOW = 20.0
 
 #: What a space's init makes of them: ``/.init``, then the reactions' install tree.
-INSTALLED = system.ensure() >> specs.install(reactions.PLANE)
+INSTALLED = init.ensure() >> specs.install(reactions.PLANE)
 
 IMPORTS = ("from _support.contents import Note as Box",)
 
@@ -56,12 +56,12 @@ async def made_plane(store, **kwargs) -> str:
 
 async def named(store, name: str) -> str:
     """The id of root's child named ``name``."""
-    return await store.read(system.plane_named(name))
+    return await store.read(init.plane_named(name))
 
 
 async def cells_of(store, name: str) -> list[str]:
     """The cell ids of root's child named ``name``, in order."""
-    return await store.read(nuspace.plane.children(system.plane_named(name)))
+    return await store.read(nuspace.plane.children(init.plane_named(name)))
 
 
 async def installed(store) -> None:
@@ -204,7 +204,7 @@ async def space():
     k = await opened("nuverse-reactions", spares=2)
     await k.run(INSTALLED)
     await k.do(Space.info.opened_at.set(time.time()))
-    await k.run(system.start())
+    await k.run(init.start())
     # init brings the reactions plane up: its park cell never ends.
     await until_runs(k, of(reactions.NAME), lambda rs: rs and live(first_cell(rs[0])))
     yield k
@@ -216,7 +216,7 @@ async def open_space(name: str, *, data: str | None = None) -> Kernel:
     k = await opened(name, data=data, spares=2)
     await k.run(INSTALLED)
     await k.do(Space.info.opened_at.set(time.time()))
-    await k.run(system.start())
+    await k.run(init.start())
     return k
 
 
@@ -243,7 +243,7 @@ def first_cell(row: dict) -> dict:
 
 def of(name: str) -> nu.Str:
     """The id of the system plane named ``name`` under root, as a term: one index read."""
-    return system.plane_named(name)
+    return init.plane_named(name)
 
 
 WATCHED = "watched"

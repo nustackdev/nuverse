@@ -39,12 +39,12 @@ from collections.abc import Callable, Mapping
 
 import nu
 import nustd.kv
+from nuspace.kernel.init import install as installed
+from nuspace.kernel.init import plane_named
 from nuspace.ops.brackets import atomic
 from nuspace.places import at
 from nuspace.shapes import Space
 from nuspace.specs import PlaneSpec, registered_name
-from nuspace.system import install as installed
-from nuspace.system import plane_named
 from nuspace.utils.tree import alive
 from nuspace.web.desks.model import DeskPlanes, pruned_entries
 from nuspace.web.desks.ops import write_items

@@ -16,10 +16,11 @@ from _support.made import MADE
 import nu
 import nuspace
 import nuverse
+from nuspace.kernel import init
+from nuspace.kernel.init import ensure
 from nuspace.places import here_id, inside
 from nuspace.shapes import ROOT, Space, State
 from nuspace.specs import install as install_spec
-from nuspace.system import ensure, init
 from nuspace.web import Web, url
 from nuspace.web.shell import Shell
 from nuspace.web.utils import CellRoot

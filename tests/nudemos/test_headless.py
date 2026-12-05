@@ -10,7 +10,7 @@ import pytest
 from _support.made import MADE
 
 import nuspace
-import nuspace.system
+import nuspace.kernel
 from nudemos import headless
 from nuspace import Space, specs
 from nuverse.progs.parallel import async_, multiproc
@@ -20,7 +20,7 @@ from nuverse.system_planes import supervisor
 async def _job(store, pid: str = "j") -> None:
     """Job ``pid`` under root, ``/.init`` and the supervisor installed first, as a space has them."""
     cells = [("run", "def out(cell):\n    return None\n")]
-    await store.run(nuspace.system.ensure() >> specs.install(supervisor.PLANE))
+    await store.run(nuspace.kernel.init.ensure() >> specs.install(supervisor.PLANE))
     await store.run(headless.make(pid, parent="root", name="job", spec="demo_job", cells=cells))
 
 

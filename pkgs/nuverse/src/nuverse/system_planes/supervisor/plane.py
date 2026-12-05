@@ -42,10 +42,10 @@ from __future__ import annotations
 
 import nu
 from nuspace import ops
+from nuspace.kernel.init import install as installed
 from nuspace.ops.brackets import atomic
 from nuspace.shapes import EXIT_FAILED, EXIT_OK, Space
 from nuspace.specs import PlaneSpec, registered_name
-from nuspace.system import install as installed
 from nuspace.utils import keys_of
 from nuspace.utils.policies import restarting
 from nuspace.utils.tree import alive

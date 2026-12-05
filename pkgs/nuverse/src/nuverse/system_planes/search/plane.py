@@ -45,14 +45,14 @@ import nu
 import nuspace
 import nustd.kv
 import nustd.time
+from nuspace.kernel.init import install as installed
+from nuspace.kernel.init import plane_named
 from nuspace.ops.brackets import atomic
 from nuspace.ops.node import free_name
 from nuspace.shapes import content
 from nuspace.shapes.content import address
 from nuspace.shapes.node import NOOP
 from nuspace.specs import PlaneSpec, content_spec, content_specs, registered_name, short_name
-from nuspace.system import install as installed
-from nuspace.system import plane_named
 from nuspace.utils import MintId
 from nuverse.progs.parallel import async_, multiproc
 

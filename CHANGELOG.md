@@ -2,6 +2,7 @@
 
 The full commit stream, every package. Newest first.
 
+- Follow nuspace moving init and system plane installs into the kernel
 - Plane progs live under progs, named by policy and placement, with system planes beside
 - Spec cells that draw carry the web class, so pages draw in tabs again
 - History tiles redraw on their plane's rename or icon, not on its cell edits

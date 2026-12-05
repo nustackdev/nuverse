@@ -26,11 +26,11 @@ from __future__ import annotations
 
 import nu
 from nuspace import ops
+from nuspace.kernel.init import install as installed
 from nuspace.ops.brackets import atomic
 from nuspace.places import at
 from nuspace.shapes import Space
 from nuspace.specs import PlaneSpec, registered_name
-from nuspace.system import install as installed
 from nuspace.utils.policies import restarting
 from nuspace.utils.tree import alive
 from nuverse.progs.parallel import async_
