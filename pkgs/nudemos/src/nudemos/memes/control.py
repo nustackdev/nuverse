@@ -60,8 +60,12 @@ def _job(root: nu.StrArg) -> nu.Nu:
             spec=JOB,
             name=node.free_name(root, "sync"),
             id_into=job,
+            classes=[],
+            skip_validation=True,
         )
-        one = nuspace.cell.add(nu.Str(job), SYNC, name="sync", fabrics=[])
+        one = nuspace.cell.add(
+            nu.Str(job), SYNC, name="sync", classes=[], fabrics=[], skip_validation=True
+        )
         kept = made.job.set(nu.Str(job)) >> bases.belongs(nu.Str(job), root)
         return nuspace.atomic(plane >> one) >> nuspace.atomic(kept)
 

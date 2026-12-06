@@ -165,8 +165,8 @@ def tiles(rows):
 def studio_job(base, S):
     # The studio: a headless job under the Design plane, its one cell drawing nothing. Its id kept, then supervised.
     def made(job):
-        add = nuspace.plane.add(base, parallel.once.async_.SOURCE, spec="design_studio", name=node.free_name(base, "studio"), id_into=job)
-        one = nuspace.cell.add(nu.Str(job), studio.STUDIO, name="studio", fabrics=[])
+        add = nuspace.plane.add(base, parallel.once.async_.SOURCE, spec="design_studio", name=node.free_name(base, "studio"), id_into=job, skip_validation=True)
+        one = nuspace.cell.add(nu.Str(job), studio.STUDIO, name="studio", classes=[], fabrics=[], skip_validation=True)
         up = nuverse.system_planes.supervisor.supervise(nu.Str(job), policy=nuverse.system_planes.supervisor.ON_FAILURE, exists_ok=True)
         kept = S.studio.set(nu.Str(job)) >> bases.belongs(nu.Str(job), base) >> up
         return nuspace.atomic(add >> one) >> nuspace.atomic(kept)

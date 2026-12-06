@@ -85,9 +85,18 @@ def make(
         raise ValueError(msg)
     pid = nu.Str(_Made.id)
     made = nuspace.plane.add(
-        parent, prog, spec=spec, name=node.free_name(parent, name), meta=meta, id_into=_Made.id
+        parent,
+        prog,
+        spec=spec,
+        name=node.free_name(parent, name),
+        meta=meta,
+        id_into=_Made.id,
+        skip_validation=True,
     )
-    added = [nuspace.cell.add(pid, src, name=cname, fabrics=[]) for cname, src in cells]
+    added = [
+        nuspace.cell.add(pid, src, name=cname, classes=[], fabrics=[], skip_validation=True)
+        for cname, src in cells
+    ]
     # A ref in a store is its own commit; atomic passes a ref in memory through.
     handed = [] if id_into is UNSET else [nuspace.atomic(id_into.set(pid))]
     return nu.let(_Made, nu.Sequential(nuspace.atomic(nu.Sequential(made, *added)), *handed), id="")

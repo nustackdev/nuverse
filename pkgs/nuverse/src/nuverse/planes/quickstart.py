@@ -23,13 +23,11 @@ import tempfile
 from pathlib import Path
 
 import nu
-import nu.meta
 import nuspace
 import nustd.ui
 from nuspace._telemetry.usage import track
 from nuspace.shapes import Space
 from nuspace.specs import PlaneSpec
-from nuspace.utils.fabrics import GetFabricsList
 from nuverse import installs
 from nuverse.progs import parallel
 
@@ -442,14 +440,9 @@ def put_back(plane: nu.StrArg, button: nustd.ui.Ref) -> nu.Nu:
                 off=nuspace.atomic(source != METER),
             ),
         )
-        # The fabrics worked out before the commit, so no build runs inside it.
-        fixed = nu.let(
-            lambda used: nuspace.atomic(nuspace.cell.set_prog(meter, METER, fabrics=used)),
-            used=nu.TryCatch(
-                GetFabricsList(nu.MSource(METER).construct(scope={"plane": plane, "cell": meter})),
-                errors=nu.meta.ConstructionError,
-                catch=nu.Literal([]),
-            ),
+        # Builtin code that draws: no build.
+        fixed = nuspace.atomic(
+            nuspace.cell.set_prog(meter, METER, fabrics=["ui"], skip_validation=True)
         )
         back = fixed >> track("quickstart_put_back")
         # No meter by that name reads as "": no cell to ask about.

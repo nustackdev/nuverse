@@ -43,12 +43,18 @@ def role_plane(role: nu.StrArg) -> nu.Str:
     return nu.Str(Web.roles[role].fallback(""))
 
 
-def _cells(plane: nu.StrArg, cells: Sequence[tuple[str, str]], fabrics: list[str]) -> nu.Nu:
-    """A new plane's cells, in order, their fabrics given: no build. Each draws, so each is ``web``."""
+def _cells(plane: nu.StrArg, cells: Sequence[tuple[str, str]]) -> nu.Nu:
+    """A new plane's cells, in order, no build. Each draws, so each is ``web`` with the ``ui`` fabric."""
     adds: nu.Nu = nu.Noop()
     for name, source in cells:
         adds = adds >> nuspace.cell.add(
-            plane, source, name=name, classes=["web"], fabrics=list(fabrics), origin="system"
+            plane,
+            source,
+            name=name,
+            classes=["web"],
+            fabrics=["ui"],
+            origin="system",
+            skip_validation=True,
         )
     return adds
 
@@ -79,9 +85,11 @@ def install(
         icon=icon,
         system=True,
         spec=spec,
+        classes=["web"],
         origin="system",
+        skip_validation=True,
         id_into=_Made.id,
     )
     on_web = web.set_view(plane, editable=True) >> web.set_role(role, plane)
-    made = atomic(adds >> _cells(plane, cells, ["ui"])) >> atomic(on_web)
+    made = atomic(adds >> _cells(plane, cells)) >> atomic(on_web)
     return nu.IfDo(nu.Bool(atomic(there)).not_(), nu.let(_Made, made, id=""))

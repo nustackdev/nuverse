@@ -12,6 +12,11 @@ planes are PlaneSpecs, each installed under it, named as its own install
 names it. Drawing cells keep the ``web`` class
 (:data:`WEB`, the default): the web device's selector wraps them on a tab.
 
+Nothing here builds a prog. Spec code is trusted, so every add skips
+validation, and fabrics follow the classes: a leaf cell with ``web`` gets
+``["ui"]``, any other none; a plane never has one (its ``web`` class marks
+it as one a pane shows).
+
 Example::
 
     PLANE = PlaneSpec(
@@ -29,7 +34,6 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Literal, NamedTuple
 
 import nu
-import nu.meta
 import nuspace
 import nustd.kv
 from nu.lang import UNSET, Unset
@@ -38,7 +42,6 @@ from nuspace.ops.brackets import atomic
 from nuspace.shapes import ROOT, Space
 from nuspace.shapes.node import PLANE
 from nuspace.specs import registered_name, short_name
-from nuspace.utils.fabrics import GetFabricsList
 
 
 if TYPE_CHECKING:
@@ -67,11 +70,15 @@ class Cell(NamedTuple):
 
 
 class _Made(nu.Shape):
-    """What a plane install works out before its commit (each prog's fabrics) and its add hands back (the id, the name)."""
+    """What an add hands back: the id, the name."""
 
     id = nu.ObjectRef.slot()
     name = nu.ObjectRef.slot()
-    fabrics = nu.DictRef.slot(list)
+
+
+def _fabrics(classes: Iterable[str]) -> list[str]:
+    """A leaf cell's fabrics from its classes: ``ui`` when it draws (``web``), else none."""
+    return ["ui"] if "web" in classes else []
 
 
 def _named(parent: nu.StrArg, wanted: nu.StrArg | Unset, own: str | None) -> nu.StrArg:
@@ -113,12 +120,12 @@ class CellInstall:
         id_into: nu.Ref | Unset = UNSET,
         name_into: nu.Ref | Unset = UNSET,
     ) -> nu.Nu:
-        """The cell, its fabrics worked out first, outside its one commit."""
+        """The cell, in one commit."""
         if parent is UNSET:
             msg = f"cell install {spec.name!r} takes a plane: parent="
             raise TypeError(msg)
 
-        def add(under: nu.ObjectRef, fabrics: nu.ObjectRef) -> nu.Nu:
+        def add(under: nu.ObjectRef) -> nu.Nu:
             plane_id = nu.Str(under)
             made = atomic(
                 nuspace.cell.add(
@@ -127,34 +134,24 @@ class CellInstall:
                     name=_named(plane_id, name, short_name(spec.name)),
                     classes=list(self.classes),
                     spec=registered_name(spec),
-                    fabrics=nu.Object(fabrics),
+                    fabrics=_fabrics(self.classes),
+                    skip_validation=True,
                     id_into=_Made.id,
                     name_into=_Made.name,
                 )
             )
             handed = _handed(id_into, name_into, nu.Str(_Made.id), nu.Str(_Made.name))
-            return nu.let(_Made, nu.Sequential(made, *handed), id="", name="", fabrics=nu.Dict.of())
+            return nu.let(_Made, nu.Sequential(made, *handed), id="", name="")
 
-        # The cell has no id before its add: the build is offered none.
-        return nu.let(
-            add,
-            under=parent,
-            fabrics=nu.TryCatch(
-                GetFabricsList(
-                    nu.MSource(self.source).construct(scope={"plane": parent, "cell": ""})
-                ),
-                errors=nu.meta.ConstructionError,
-                catch=nu.Literal([]),
-            ),
-        )
+        return nu.let(add, under=parent)
 
 
 def cell(source: str, *, classes: Iterable[str] = WEB) -> CellInstall:
     """A CellSpec's install: one cell running ``source``, with ``classes``.
 
     Called as ``spec.install(spec, parent=, name=, id_into=, name_into=)``.
-    The fabrics are worked out first, outside the commit, then the cell is
-    added in one commit, named ``name`` when one is wanted, else the spec's
+    The cell is added in one commit with no build (``ui`` fabric when
+    ``classes`` has ``web``, else none), named ``name`` when one is wanted, else the spec's
     short name when free in the plane, else its id. ``id_into`` and
     ``name_into`` are set to what it made.
 
@@ -181,28 +178,6 @@ def _tree(
     """
     cells = made.cells
     pid = nu.Str(_Made.id)
-    # No ids before the adds: each build is offered none.
-    fabrics = [
-        _Made.fabrics["p"].set(
-            nu.TryCatch(
-                GetFabricsList(
-                    nu.MSource(made.prog).construct(scope={"plane": parent, "cell": ""})
-                ),
-                errors=nu.meta.ConstructionError,
-                catch=nu.Literal([]),
-            )
-        )
-    ]
-    fabrics += [
-        _Made.fabrics[f"c{i}"].set(
-            nu.TryCatch(
-                GetFabricsList(nu.MSource(c.source).construct(scope={"plane": "", "cell": ""})),
-                errors=nu.meta.ConstructionError,
-                catch=nu.Literal([]),
-            )
-        )
-        for i, c in enumerate(cells)
-    ]
     adds = [
         node.add(
             PLANE,
@@ -210,10 +185,11 @@ def _tree(
             made.prog,
             name=_named(parent, name, made.name),
             icon=_icon(spec.icon),
-            classes=made.classes,
+            classes=made.plane_classes,
             spec=registered_name(spec),
             meta=dict(made.meta),
-            fabrics=_Made.fabrics["p"],
+            fabrics=[],
+            skip_validation=True,
             id_into=_Made.id,
             name_into=_Made.name,
             origin=origin,
@@ -225,12 +201,13 @@ def _tree(
             c.source,
             name=c.name,
             classes=list(c.classes),
-            fabrics=_Made.fabrics[f"c{i}"],
+            fabrics=_fabrics(c.classes),
+            skip_validation=True,
             origin="spec",
         )
-        for i, c in enumerate(cells)
+        for c in cells
     ]
-    steps = [*fabrics, nustd.kv.atomic(nu.Sequential(*adds))]
+    steps = [nustd.kv.atomic(nu.Sequential(*adds))]
     if made.web:
         from nuspace.web import ops as web  # core loads without the web device
 
@@ -240,7 +217,7 @@ def _tree(
         for child in made.planes
     ]
     steps += _handed(id_into, name_into, pid, nu.Str(_Made.name))
-    return nu.let(_Made, nu.Sequential(*steps), id="", name="", fabrics=nu.Dict.of())
+    return nu.let(_Made, nu.Sequential(*steps), id="", name="")
 
 
 @dataclass(frozen=True)
@@ -259,6 +236,12 @@ class PlaneInstall:
     editable: bool = True
     width: Literal["doc", "board", "full"] = "doc"
     name: str | None = None
+
+    @property
+    def plane_classes(self) -> list[str]:
+        """The plane's classes: ``classes``, plus ``web`` when it shows on the web."""
+        extra = ["web"] if self.web and "web" not in self.classes else []
+        return [*self.classes, *extra]
 
     def __call__(
         self,
@@ -309,17 +292,17 @@ def plane(
     icon and records the spec. ``id_into`` and ``name_into`` are set to
     what it made, last.
 
-    Steps: every prog's fabrics worked out, outside any commit; the plane
-    (its id minted by the add) and its cells in one Space commit; its view
+    Steps: the plane (its id minted by the add, no fabrics) and its cells
+    (``ui`` fabric when ``web`` is in a cell's classes) in one Space commit; its view
     in one Web commit; then each child plane's own install, in order.
 
     Args:
         prog: The plane's program over its children (eg ``parallel.serve.async_.SOURCE``).
         cells: Its cells, in order: :class:`Cell` or ``(name, source)``.
         planes: Child planes, each installed under it, named by its own install.
-        classes: The plane's classes.
+        classes: The plane's classes. ``web`` is added when ``web`` is True.
         meta: What its meta starts as.
-        web: It shows on the web (a view). False: headless.
+        web: It shows on the web: a view, and the ``web`` class. False: headless.
         editable: Its cells can be edited in the browser.
         width: How wide its content runs in a pane: ``doc``, ``board`` or ``full``.
         name: Its own name, for a plane held once in a place (eg

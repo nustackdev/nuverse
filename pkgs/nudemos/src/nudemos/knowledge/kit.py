@@ -545,14 +545,17 @@ def _job(base: nu.Str, name: str, source: nu.StrArg) -> nu.Nu:
             spec=f"{ROOT}_{name}",
             name=node.free_name(base, name),
             id_into=job,
+            skip_validation=True,
         )
-        one = nuspace.cell.add(nu.Str(job), source, name=name, fabrics=[])
+        one = nuspace.cell.add(
+            nu.Str(job), source, name=name, classes=[], fabrics=[], skip_validation=True
+        )
         kept = held.set(nu.Str(job)) >> bases.belongs(nu.Str(job), base)
         return nuspace.atomic(plane >> one) >> nuspace.atomic(kept)
 
     def again(job: nu.ObjectRef) -> nu.Nu:
         cell = nu.Str(nuspace.plane.children(nu.Str(job))[0])
-        return nuspace.atomic(nuspace.cell.set_prog(cell, source, fabrics=[]))
+        return nuspace.atomic(nuspace.cell.set_prog(cell, source, fabrics=[], skip_validation=True))
 
     return nu.let(
         lambda job: nu.IfDo(nu.Str(job) == "", make(job), again(job)),

@@ -145,8 +145,13 @@ def cut(base: nu.StrArg, export: nu.StrArg, version: nu.StrArg, spec: nu.Nu) -> 
         p, j = nu.Str(page), nu.Str(job)
         meta = nu.Dict.of(version=version)
         add = nuspace.plane.add(
-            p, parallel.once.multiproc.SOURCE, spec=JOB, name="build", id_into=job
-        ) >> nuspace.cell.add(j, source, name="build", fabrics=[])
+            p,
+            parallel.once.multiproc.SOURCE,
+            spec=JOB,
+            name="build",
+            id_into=job,
+            skip_validation=True,
+        ) >> nuspace.cell.add(j, source, name="build", classes=[], fabrics=[], skip_validation=True)
         ids = nuspace.Cell.from_id(p).state(Made)
         policy = nuverse.system_planes.supervisor.ON_FAILURE
         kept = (

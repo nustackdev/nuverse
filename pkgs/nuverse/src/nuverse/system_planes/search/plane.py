@@ -322,9 +322,15 @@ def search(
         pid = nu.Str(_Made.id)
         holder = folder()
         plane = nuspace.plane.add(
-            holder, parallel.once.multiproc.SOURCE, name=free_name(holder, called), id_into=_Made.id
+            holder,
+            parallel.once.multiproc.SOURCE,
+            name=free_name(holder, called),
+            id_into=_Made.id,
+            skip_validation=True,
         )
-        made_cell = nuspace.cell.add(pid, nu.Str(text), name=CELL, fabrics=[])
+        made_cell = nuspace.cell.add(
+            pid, nu.Str(text), name=CELL, classes=[], fabrics=[], skip_validation=True
+        )
         state = nuspace.Cell.from_id(pid).state(Search)
         steps = (
             atomic(plane >> made_cell)
