@@ -2,6 +2,9 @@
 
 ``store`` is in memory. A test module that sets ``STORES`` to backend names
 (``"memory"``, ``"sqlite"``) runs each of its ``store`` tests once per name.
+A module that sets ``SYSTEM = True`` gets ``/.init`` and the supervisor
+installed in each store, as a space's init makes them: its demos put jobs
+under the supervisor.
 """
 
 from __future__ import annotations
@@ -15,9 +18,9 @@ import pytest_asyncio
 from _support.made import MADE, MADE_STORE
 
 import nu
-import nuspace.system.planes
 import nustd.kv
-from nu.lang import ScalarQuery
+from nu.lang import UNSET, ScalarQuery
+from nuspace.kernel import seed_live
 from nuspace.shapes.stores import SPACE_STORE, STATE_STORE
 from nuspace.space.local.layout import STORES as PLACES
 from nuspace.web.stores import CONN_STORE, WEB_STORE
@@ -76,9 +79,18 @@ class Store:
         return await self.run(nustd.kv.atomic(term))
 
     async def made(self, term: nu.Nu) -> object:
-        """Run ``term``, an op given ``into=MADE``, and read what it set there."""
+        """Run ``term``, an op given ``id_into=MADE``, and read what it set there."""
         await self.run(term)
         return await self.run(MADE)
+
+    async def installed(
+        self, spec: object, parent: nu.StrArg = "root", name: object = UNSET
+    ) -> str:
+        """Run ``spec``'s install in ``parent`` and read the id it made."""
+        await self.run(MADE.set(""))
+        return await self.made(
+            spec.install(spec, parent=parent, name=name, id_into=MADE, name_into=UNSET)
+        )
 
 
 def pytest_generate_tests(metafunc):
@@ -105,9 +117,18 @@ def _navigators(backend: str, root: Path) -> tuple[nu.Nu, ...]:
 
 
 def init_stores() -> nu.Nu:
-    """Every store's fixed containers, then the system planes, made where missing, as a host opens a space."""
-    stores = nu.Sequential(*(nustd.kv.atomic(s.init()) for s in STORES_OF_A_SPACE))
-    return stores >> nuspace.system.planes.ensure()
+    """Every store's fixed containers, made where missing: one commit per store, then live's."""
+    stores = (nustd.kv.atomic(s.init()) for s in STORES_OF_A_SPACE)
+    return nu.Sequential(*stores, nustd.kv.atomic(seed_live()))
+
+
+def _system() -> nu.Nu:
+    """``/.init`` seeded, then the supervisor's install tree: what a space's init makes of them."""
+    from nuspace.kernel.init import ensure
+    from nuverse.system_planes import supervisor
+
+    spec = supervisor.PLANE
+    return ensure() >> spec.install(spec, parent=UNSET, name=UNSET, id_into=UNSET, name_into=UNSET)
 
 
 @pytest_asyncio.fixture
@@ -119,6 +140,8 @@ async def store(request, tmp_path):
     ctx = await opened
     held_store = Store(ctx)
     await held_store.run(init_stores())
+    if getattr(request.module, "SYSTEM", False):
+        await held_store.run(_system())
     yield held_store
     done.set()
     await held

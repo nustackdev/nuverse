@@ -6,9 +6,14 @@ import io
 import json
 
 import pytest
+from _support import fixed
 
 from nudemos.design import checks, color, job, kit, logo, studio
 from nudemos.design import spec as specs
+
+
+#: Jobs go under the supervisor: each store has ``/.init`` and the supervisor installed.
+SYSTEM = True
 
 
 def test_defaults_round_trip_through_oklch():
@@ -113,8 +118,8 @@ def _sources() -> dict[str, str]:
     from nudemos.design import PLANE, cells
 
     def walk(spec):
-        yield from ((f"{spec.name}.{name}", source) for name, source in spec.cells)
-        for child in spec.children:
+        yield from ((f"{spec.name}.{c.name}", c.source) for c in spec.install.cells)
+        for child in spec.install.planes:
             yield from walk(child)
 
     found = dict(walk(PLANE))
@@ -132,37 +137,46 @@ async def test_every_cell_loads(store, name):
     import nu
     import nuspace
     from nuspace import Space
+    from nuverse.progs import parallel
 
-    await store.do(nuspace.plane.add("p", backend="async"))
-    await store.do(nuspace.cell.add("p", SOURCES[name], id="c"))
-    load = Space.cells["c"].prog.load(scope={"plane": "p", "cell": "c"})
+    await store.do(fixed.plane("root", parallel.serve.async_.SOURCE, id="p", name="p"))
+    await store.do(fixed.cell("p", SOURCES[name], id="c"))
+    load = Space.nodes["c"].prog.construct(scope={"plane": "p", "cell": "c"})
     nu.validate(nu.compile(await store.run(nuspace.atomic(load))))
 
 
-async def _design(store) -> None:
-    import nuspace.specs
+async def _design(store) -> str:
+    """A Design plane under root: its id."""
     from nudemos.design import PLANE
 
-    await store.run(nuspace.specs.add_plane(PLANE, "d"))
+    return await store.installed(PLANE)
+
+
+def _planes(plane: str):
+    """``plane``'s live child planes, in order: a read."""
+    import nu
+    import nuspace
+    from nuspace import Space
+    from nuspace.shapes import PLANE
+
+    kids = nuspace.plane.children(plane).iter()
+    return kids.filter(lambda n: Space.nodes[nu.Str(n)].kind == PLANE).to_list()
 
 
 async def test_every_page_finds_its_design_plane(store):
-    import nu
-    from nuspace import Space
-
-    await _design(store)
-    tokens = (await store.read(nu.list(Space.planes["d"].children.keys())))[0]
-    color_page = (await store.read(nu.list(Space.planes[tokens].children.keys())))[0]
-    for plane in ("d", tokens, color_page):
-        assert await store.read(kit.root_of(plane)) == "d"
+    d = await _design(store)
+    tokens = (await store.read(_planes(d)))[0]
+    color_page = (await store.read(_planes(tokens)))[0]
+    for plane in (d, tokens, color_page):
+        assert await store.read(kit.root_of(plane)) == d
 
 
 async def test_an_edit_lands_in_the_system_and_undoes(store):
     import nu
     import nuspace
 
-    await _design(store)
-    s = kit.system("d")
+    d = await _design(store)
+    s = kit.system(d)
     await store.run(nuspace.atomic(kit.edit(s, nu.Dict.of(**{"radius.md": "9"}), "you", "Rounded")))
     assert await store.read(s.spec) == {"radius.md": "9"}
     assert await store.read(s.rev) == 1
@@ -174,30 +188,32 @@ async def test_an_edit_lands_in_the_system_and_undoes(store):
 
 async def test_a_cut_makes_its_release_once_under_export(store):
     import nu
-    import nuspace
     from nuspace import Space
-    from nuspace.system.supervisor import ON_FAILURE
+    from nuspace.utils.tree import parent_of
+    from nuverse.progs import parallel
+    from nuverse.system_planes import supervisor
+    from nuverse.system_planes.supervisor import ON_FAILURE
 
-    await _design(store)
-    export = await store.read(job.export_of("d"))
-    assert await store.read(Space.planes[export].spec) == "design_export"
-    cut = job.cut("d", export, "v1.2.0", nu.Dict.of(**specs.DEFAULTS))
+    d = await _design(store)
+    export = await store.read(job.export_of(d))
+    assert await store.read(Space.nodes[export].spec) == "design_export"
+    cut = job.cut(d, export, "v1.2.0", nu.Dict.of(**specs.DEFAULTS))
     await store.run(cut >> cut)
-    page = await store.read(job.release_page("d", "v1.2.0"))
-    assert await store.read(nu.list(Space.planes[export].children.keys())) == [page]
-    assert await store.read(Space.planes[page].meta.extract()) == {"version": "v1.2.0"}
-    assert await store.read(Space.planes[page].icon) == "lucide:tag"
+    page = await store.read(job.release_page(d, "v1.2.0"))
+    assert await store.read(_planes(export)) == [page]
+    assert await store.read(Space.nodes[page].meta.extract()) == {"version": "v1.2.0"}
+    assert await store.read(Space.nodes[page].icon) == "lucide:tag"
     jb = await store.read(job.job_of(page))
-    assert await store.read(Space.planes[jb].parent) == page
-    assert await store.read(Space.planes[jb].backend) == "mp"
+    assert await store.read(parent_of(jb)) == page
+    assert await store.read(Space.nodes[jb].prog) == parallel.once.multiproc.SOURCE
     # Both record their Design plane, read back checked.
-    assert await store.read(kit.root_of(page)) == "d"
-    assert await store.read(kit.root_of(jb)) == "d"
+    assert await store.read(kit.root_of(page)) == d
+    assert await store.read(kit.root_of(jb)) == d
     cell = await store.read(job.job_cell(jb))
-    assert "VERSION = 'v1.2.0'" in await store.read(Space.cells[cell].prog)
-    policy = nuspace.system.supervisor.supervised()[jb].policy
+    assert "VERSION = 'v1.2.0'" in await store.read(Space.nodes[cell].prog)
+    policy = supervisor.supervised()[jb].policy
     assert await store.read(policy) == ON_FAILURE
-    assert await store.read(job.release_page("d", "v9.9.9")) == ""
+    assert await store.read(job.release_page(d, "v9.9.9")) == ""
 
 
 async def test_the_first_open_seeds_once(store):
@@ -205,10 +221,11 @@ async def test_the_first_open_seeds_once(store):
 
     import nu
     import nuspace
-    import nuspace.places
+    import nuspace.kernel.here
     from nuspace import Space
-    from nuspace.specs import SpecCells
-    from nuspace.web.env import session_env
+    from nuspace.utils.tree import parent_of
+    from nuspace.web.shell import Shell
+    from nuspace.web.utils import CellRoot
     from nustd.ui.core import WsSession
     from nustd.ui.core.session import Session
 
@@ -219,14 +236,16 @@ async def test_the_first_open_seeds_once(store):
         async def send(self, frame: object) -> None:
             pass
 
-    await _design(store)
-    cell = await store.read(nuspace.at.plane(id="d").state(SpecCells).ids["welcome"])
-    env = session_env(lambda: "127.0.0.1:9")("s1")
-    load = Space.cells[cell].prog.load(scope={"plane": "d", "cell": cell}, rewrite=env.rewrite)
-    s = kit.system("d")
+    d = await _design(store)
+    cell = await store.read(Space.indexes.by_name[d].ids["welcome"])
+    rewrite = CellRoot(Shell.viewer, "pane", cell)
+    load = Space.nodes[cell].prog.construct(scope={"plane": d, "cell": cell}).transform(rewrite)
+    s = kit.system(d)
 
     async def opened() -> None:
-        term = nuspace.places.inside(await store.run(nuspace.atomic(load)), plane="d", cell=cell)
+        term = nuspace.kernel.here.inside(
+            await store.run(nuspace.atomic(load)), cell=nuspace.Cell.from_entry(["root", d, cell])
+        )
         task = asyncio.create_task(nu.arun(term, store.ctx.bind(Session, Browser())))
         try:
             for _ in range(400):
@@ -240,9 +259,9 @@ async def test_the_first_open_seeds_once(store):
     await opened()
     await opened()
     studio_job = await store.read(s.studio)
-    assert await store.read(Space.planes[studio_job].spec) == "design_studio"
-    assert await store.read(Space.planes[studio_job].parent) == "d"
+    assert await store.read(Space.nodes[studio_job].spec) == "design_studio"
+    assert await store.read(parent_of(studio_job)) == d
     assert await store.read(s.seeded) is True
     assert len(await store.read(s.decided)) == len(studio.PAST)
-    export = await store.read(job.export_of("d"))
-    assert len(await store.read(nu.list(Space.planes[export].children.keys()))) == 1
+    export = await store.read(job.export_of(d))
+    assert len(await store.read(_planes(export))) == 1

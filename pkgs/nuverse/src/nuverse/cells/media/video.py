@@ -9,6 +9,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from nuspace.specs import CellSpec
+from nuverse import installs
 
 from .. import source
 from ._media import cell
@@ -29,8 +30,8 @@ def out() -> nu.Nu:
 CELL = CellSpec(
     "video",
     "Video",
-    source(__name__),
     description="A video dropped in place, kept as file content in the blob store.",
     group="Media",
     icon="video",
+    install=installs.cell(source(__name__)),
 )

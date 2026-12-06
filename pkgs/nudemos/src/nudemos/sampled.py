@@ -16,7 +16,9 @@ time holds them to one batch per half second between them.
 
 from __future__ import annotations
 
-from nuspace.specs import PlaneSpec, WebOptions
+from nuspace.specs import PlaneSpec
+from nuverse import installs
+from nuverse.progs import parallel
 
 
 __all__ = ["ABOUT", "CHART", "FEED", "PLANE"]
@@ -43,7 +45,7 @@ class Series(nu.Shape):
 
 
 #: The series, in the plane's state: every cell of the plane meets there.
-series = nuspace.at.plane.state(Series)
+series = nuspace.Cell.from_entry(nuspace.Here.cell).parent().state(Series)
 
 
 tile = nustd.ui.StatRef("points")
@@ -94,7 +96,7 @@ class Series(nu.Shape):
 
 
 #: The series, in the plane's state: every cell of the plane meets there.
-series = nuspace.at.plane.state(Series)
+series = nuspace.Cell.from_entry(nuspace.Here.cell).parent().state(Series)
 
 
 class View(nustd.ui.Column):
@@ -134,10 +136,12 @@ out = nustd.ui.MarkdownRef("about").set(TEXT) >> nu.ForeverDo(nu.Delay(3600.0))
 PLANE = PlaneSpec(
     "sampled",
     "Sampled",
+    group="Demos",
     icon="chart-line",
     description="A series that grows forever, charted from a reservoir sample.",
-    web=WebOptions(editable=True, width="board"),
-    cells=(("feed", FEED), ("chart", CHART), ("about", ABOUT)),
-    group="Demos",
-    backend="async",
+    install=installs.plane(
+        parallel.serve.async_.SOURCE,
+        cells=(("feed", FEED), ("chart", CHART), ("about", ABOUT)),
+        width="board",
+    ),
 )

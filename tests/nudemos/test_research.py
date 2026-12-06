@@ -5,8 +5,13 @@ from __future__ import annotations
 import time
 
 import pytest
+from _support import fixed
 
 from nudemos.research import PLANE, baked, cells, data, evals, job, views
+
+
+#: Jobs go under the supervisor: each store has ``/.init`` and the supervisor installed.
+SYSTEM = True
 
 
 def desk() -> dict:
@@ -237,11 +242,12 @@ async def test_every_research_cell_loads(store, source):
     import nu
     import nuspace
     from nuspace import Space
+    from nuverse.progs import parallel
 
-    await store.do(nuspace.plane.add("p", backend="async"))
-    await store.do(nuspace.cell.add("p", source, id="c"))
-    assert await store.read(Space.cells["c"].fabrics) == ["ui"]
-    load = Space.cells["c"].prog.load(scope={"plane": "p", "cell": "c"})
+    await store.do(fixed.plane("root", parallel.serve.async_.SOURCE, id="p", name="p"))
+    await store.do(fixed.cell("p", source, id="c"))
+    assert await store.read(Space.nodes["c"].fabrics) == ["ui"]
+    load = Space.nodes["c"].prog.construct(scope={"plane": "p", "cell": "c"})
     nu.validate(nu.compile(await store.run(nuspace.atomic(load))))
 
 
@@ -281,12 +287,12 @@ def test_linked_turns_page_ids_into_hrefs() -> None:
     ]
     got, _ = nu.run(pages.linked(rows, "what"))
     assert got == [
-        {"k": 1, "what": {"href": "/p/a%20b", "title": "A"}},
+        {"k": 1, "what": {"href": "/c/@a%20b", "title": "A"}},
         {"k": 2, "what": {"title": "B"}},
         {"k": 3, "what": ""},
     ]
     got, _ = nu.run(pages.linked(rows[:1], "what", prop="label"))
-    assert got == [{"k": 1, "what": {"href": "/p/a%20b", "label": "A"}}]
+    assert got == [{"k": 1, "what": {"href": "/c/@a%20b", "label": "A"}}]
 
 
 # --- the first open, on a store ----------------------------------------------------------------
@@ -297,33 +303,40 @@ async def test_the_first_open_fills_the_desk_and_makes_its_pages_once(store):
     import nuspace
     from nudemos.research import kit
     from nuspace import Space
-    from nuspace.system import supervisor
+    from nuspace.shapes import PLANE as A_PLANE
+    from nuspace.utils.tree import parent_of
+    from nuverse.system_planes import supervisor
 
-    await store.run(nuspace.specs.add_plane(PLANE, "d"))
-    assert await store.read(kit.BASE_ID) == "d"
-    await store.run(kit.seed(nu.Str("d")))
-    await store.run(kit.seed(nu.Str("d")))
+    d = await store.installed(PLANE)
+    assert await store.read(kit.BASE_ID) == d
+    await store.run(kit.seed(nu.Str(d)))
+    await store.run(kit.seed(nu.Str(d)))
     assert set(await store.read(kit.DESK.sources.extract())) == {s["key"] for s in data.SOURCES}
-    kids = await store.read(Space.planes["d"].children.keys(limit=20))
+    kids = await store.read(
+        nuspace.plane.children(d)
+        .iter()
+        .filter(lambda n: Space.nodes[nu.Str(n)].kind == A_PLANE)
+        .to_list()
+    )
     # Every plane at a minted id the desk keeps.
     made = await store.read(kit.DESK.planes.extract())
     names = ("reading", "claims", "models", "evals", "watch", "notebook")
     assert kids == [made["sections"][n] for n in names]
     first = data.SOURCES[0]["key"]
     page = made["sources"][first]
-    assert await store.read(Space.planes[page].parent) == made["sections"]["reading"]
-    assert await store.read(Space.planes[page].meta.extract()) == {"subject": first}
+    assert await store.read(parent_of(page)) == made["sections"]["reading"]
+    assert await store.read(Space.nodes[page].meta.extract()) == {"subject": first}
     # The probe: a headless job under Watch, supervised.
     probe = made["probe"]
-    assert await store.read(Space.planes[probe].parent) == made["sections"]["watch"]
-    assert await store.read(Space.planes[probe].spec) == kit.PROBE_JOB
+    assert await store.read(parent_of(probe)) == made["sections"]["watch"]
+    assert await store.read(Space.nodes[probe].spec) == kit.PROBE_JOB
     assert await store.read(supervisor.supervised()[probe].policy) == supervisor.ON_FAILURE
     # Activity rows name the planes the desk made.
     desk = await store.read(kit.whole())
     assert page in {r["what"]["page"] for r in views.activity(desk, 100)}
     # A status set wears its icon on the page.
-    await store.run(kit.set_status(nu.Str("d"), nu.Str(first), nu.Str("reading")))
-    assert await store.read(Space.planes[page].icon) == "lucide:book-open"
+    await store.run(kit.set_status(nu.Str(d), nu.Str(first), nu.Str("reading")))
+    assert await store.read(Space.nodes[page].icon) == "lucide:book-open"
     assert await store.read(kit.DESK.sources[first]["status"]) == "reading"
 
 
@@ -332,11 +345,11 @@ async def test_a_run_is_a_page_and_a_job_under_it(store):
     import nuspace
     from nudemos import headless
     from nudemos.research import kit
-    from nuspace import Space
-    from nuspace.system import supervisor
+    from nuspace.utils.tree import parent_of
+    from nuverse.system_planes import supervisor
 
-    await store.run(nuspace.specs.add_plane(PLANE, "d"))
-    await store.run(kit.seed(nu.Str("d")))
+    d = await store.installed(PLANE)
+    await store.run(kit.seed(nu.Str(d)))
     run = {
         "key": "rk",
         "model": "haiku",
@@ -348,12 +361,12 @@ async def test_a_run_is_a_page_and_a_job_under_it(store):
         "answers": {},
         "by": "me",
     }
-    await store.run(kit.launch_run(nu.Str("d"), nu.Dict(nu.Literal(run))))
+    await store.run(kit.launch_run(nu.Str(d), nu.Dict(nu.Literal(run))))
     made = await store.read(kit.DESK.planes.extract())
     page, job = made["runs"]["rk"], made["jobs"]["rk"]
-    assert await store.read(Space.planes[page].parent) == made["sections"]["evals"]
-    assert await store.read(Space.planes[job].parent) == page
+    assert await store.read(parent_of(page)) == made["sections"]["evals"]
+    assert await store.read(parent_of(job)) == page
     cell = await store.read(headless.cell_of(job, "ask"))
-    assert await store.read(Space.planes[job].cells.keys(limit=3)) == [cell]
+    assert await store.read(nuspace.plane.children(job)[:3]) == [cell]
     assert await store.read(supervisor.supervised()[job].policy) == supervisor.ON_FAILURE
     assert await store.read(kit.DESK.runs["rk"]["model"]) == "haiku"

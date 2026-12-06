@@ -16,8 +16,8 @@ from typing import TYPE_CHECKING, Any
 import nu
 import nuspace
 from _support.made import MADE
-from nuspace.places import inside
-from nuspace.specs import SpecCells
+from nuspace.kernel.here import inside
+from nuspace.shapes import ROOT
 from nuverse import agents
 from nuverse.agents import engine, terms
 
@@ -67,6 +67,7 @@ class Engine:
     plane: str
     run: str
     task: asyncio.Task
+    token: str = ""
 
     async def status(self, *wanted: str) -> str:
         """Wait until the Session's status is one of ``wanted``; the engine's own error if it died."""
@@ -103,16 +104,25 @@ async def start(
     idle: float = 30.0,
     owner: str | None = None,
 ) -> Engine:
-    """An agent plane on the ``fake`` preset (made unless given), and its engine running as plane run of its own."""
+    """An agent plane on the ``fake`` preset (made unless given), and its engine running as an exec of a run of its own.
+
+    The run is asked for and the engine cell's exec begun in it, as the
+    plane's prog does, so the engine's owner token (run, exec key, restart
+    token) names a live exec: ``Engine.token``.
+    """
     if plane is None:
         plane = await store.made(agents.add("fake", cwd, into=MADE))
-    run = await store.made(nuspace.atomic(nuspace.plane_run.add(plane, into=MADE)))
-    cell = await store.read(nuspace.at.plane(id=plane).state(SpecCells).ids["engine"])
-    term = inside(engine.engine(plane, idle=idle), plane=plane, cell=cell, plane_run=run)
+    run = await store.made(nuspace.atomic(nuspace.run.add(nuspace.Cell.from_id(plane), into=MADE)))
+    cell = await store.read(nuspace.Space.indexes.by_name[plane].ids["engine"])
+    chain = [ROOT, plane, cell]
+    begun = nuspace.execs.begin(run, cell, chain, version=1, ran="", into=MADE)
+    await store.made(nuspace.atomic(begun))
+    term = inside(engine.engine(plane, idle=idle), cell=nuspace.Cell.from_entry(chain), run=run)
     task = asyncio.create_task(store.run(term))
-    held = Engine(store, plane, run, task)
+    token = f"{run}|{cell}|"
+    held = Engine(store, plane, run, task, token)
     if owner is None:
-        await until(store, agents.session(plane).owner, lambda o: o == run or task.done())
+        await until(store, agents.session(plane).owner, lambda o: o == token or task.done())
     return held
 
 

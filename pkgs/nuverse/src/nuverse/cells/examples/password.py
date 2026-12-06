@@ -15,6 +15,7 @@ import nuspace
 import nustd.kv
 import nustd.ui
 from nuspace.specs import CellSpec
+from nuverse import installs
 
 from .. import source
 
@@ -79,7 +80,7 @@ CHARSET = Box.characters.charset
 
 def out() -> nu.Nu:
     """The generator, for as long as the cell runs: an option changed, or Generate, draws again."""
-    state = nuspace.here(Pass)
+    state = nuspace.Cell.from_entry(nuspace.Here.cell).state(Pass)
     length = state.length.fallback(20)
     upper, digits, symbols = (s.fallback(True) for s in (state.upper, state.digits, state.symbols))
     alphabet = (
@@ -124,8 +125,8 @@ def out() -> nu.Nu:
 CELL = CellSpec(
     "password",
     "Password generator",
-    source(__name__),
     description="A strong password, drawn again whenever its length or characters change.",
     group="Examples",
     icon="key",
+    install=installs.cell(source(__name__)),
 )

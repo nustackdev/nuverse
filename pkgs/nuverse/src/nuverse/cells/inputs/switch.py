@@ -10,6 +10,7 @@ from __future__ import annotations
 import nu
 import nustd.ui
 from nuspace.specs import CellSpec
+from nuverse import installs
 
 from ...contents.flag import Flag, FlagContent
 from .. import source
@@ -40,8 +41,8 @@ def out() -> nu.Nu:
 CELL = CellSpec(
     "switch",
     "Switch",
-    source(__name__),
     description="An on or off kept as flag content, the cell's own or any other.",
     group="Inputs",
     icon="toggle-right",
+    install=installs.cell(source(__name__)),
 )

@@ -28,10 +28,12 @@ week's digest and the notebook at once.
 
 from __future__ import annotations
 
-from nuspace.specs import PlaneSpec, WebOptions
+from nuspace.specs import PlaneSpec
+from nuverse import installs
+from nuverse.progs import parallel
 
+from .. import bases
 from . import cells
-from .kit import KEY
 
 
 __all__ = ["PLANE"]
@@ -40,11 +42,13 @@ __all__ = ["PLANE"]
 PLANE = PlaneSpec(
     "research",
     "Research",
+    group="Demos",
     icon="atom",
     description="A research desk on LLMs: papers, claims and our own evals, all live.",
-    cells=cells.ROOT,
-    group="Demos",
-    key=KEY,
-    web=WebOptions(editable=True, width="board"),
-    backend="async",
+    install=bases.once(
+        "nudemos.research",
+        installs.plane(
+            parallel.serve.async_.SOURCE, cells=cells.ROOT, width="board", name="Research"
+        ),
+    ),
 )

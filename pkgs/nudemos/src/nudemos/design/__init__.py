@@ -29,15 +29,14 @@ checks at once:
 
 from __future__ import annotations
 
-from nuspace.specs import PlaneSpec, WebOptions
+from nuspace.specs import PlaneSpec
+from nuverse import installs
+from nuverse.progs import parallel
 
 from . import cells
 
 
 __all__ = ["PLANE"]
-
-
-_WIDE = WebOptions(editable=True, width="board")
 
 
 def _page(
@@ -47,39 +46,44 @@ def _page(
         f"design_{name}",
         label,
         icon=icon,
-        web=_WIDE,
-        cells=page_cells,
-        children=children,
-        backend="async",
+        install=installs.plane(
+            parallel.serve.async_.SOURCE,
+            cells=page_cells,
+            planes=children,
+            width="board",
+            name=label,
+        ),
     )
 
 
 PLANE = PlaneSpec(
     "design",
     "Design",
+    group="Demos",
     icon="palette",
     description="The nustack design system: one live spec, and every swatch, control, mock and asset drawn from it.",
-    web=_WIDE,
-    cells=cells.ROOT,
-    children=(
-        _page(
-            "tokens",
-            "Tokens",
-            "layers",
-            cells.TOKENS,
-            _page("color", "Color", "sun", cells.COLOR),
-            _page("type", "Type", "type", cells.TYPE),
-            _page("shape", "Shape", "box", cells.SHAPE),
-            _page("motion", "Motion", "activity", cells.MOTION),
+    install=installs.plane(
+        parallel.serve.async_.SOURCE,
+        cells=cells.ROOT,
+        planes=(
+            _page(
+                "tokens",
+                "Tokens",
+                "layers",
+                cells.TOKENS,
+                _page("color", "Color", "sun", cells.COLOR),
+                _page("type", "Type", "type", cells.TYPE),
+                _page("shape", "Shape", "box", cells.SHAPE),
+                _page("motion", "Motion", "activity", cells.MOTION),
+            ),
+            _page("mark", "Mark", "hexagon", cells.MARK),
+            _page("components", "Components", "puzzle", cells.COMPONENTS),
+            _page("mocks", "Mocks", "image", cells.MOCKS),
+            _page("checks", "Checks", "shield", cells.CHECKS),
+            _page("review", "Review", "inbox", cells.REVIEW),
+            _page("export", "Export", "package", cells.EXPORT),
+            _page("principles", "Principles", "book-open", cells.PRINCIPLES),
         ),
-        _page("mark", "Mark", "hexagon", cells.MARK),
-        _page("components", "Components", "puzzle", cells.COMPONENTS),
-        _page("mocks", "Mocks", "image", cells.MOCKS),
-        _page("checks", "Checks", "shield", cells.CHECKS),
-        _page("review", "Review", "inbox", cells.REVIEW),
-        _page("export", "Export", "package", cells.EXPORT),
-        _page("principles", "Principles", "book-open", cells.PRINCIPLES),
+        width="board",
     ),
-    group="Demos",
-    backend="async",
 )

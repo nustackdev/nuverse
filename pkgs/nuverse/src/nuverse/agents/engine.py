@@ -1,8 +1,9 @@
 """The engine: the one program an agent plane runs. Owns the Agent process and the Session.
 
-One plane run of the agent plane, start to end::
+One execution of the engine cell, start to end (its owner token is its run, its exec key and
+its restart token, :mod:`.owner`)::
 
-    claim     one commit: owner is this run, unless another live run owns it (then end at once)
+    claim     one commit: owner is this exec, unless another live one owns it (then end at once)
     bind      nustd.acp with the Spec's preset and cwd, permissions="ask": the Agent spawns
     open      the Session: new, else resume, else load (its replay dropped), else new + a notice
     close     what a run that died left open: its turn, permissions, tool entries
@@ -52,9 +53,9 @@ import nu
 import nuspace
 import nustd.acp
 import nustd.kv
-from nuspace.places import Here
 from nustd.acp import AcpError
 
+from .owner import here_owner, owner_live
 from .shapes import (
     ASLEEP,
     ERROR,
@@ -132,7 +133,9 @@ class _Run(nu.Shape):
     cwd = nu.StrRef.slot()
     system_prompt = nu.StrRef.slot()
     session_id = nu.StrRef.slot()  # the stored one, then the one opened
-    nonce = nu.StrRef.slot()  # this plane run: keys minted now never meet an earlier run's
+    nonce = (
+        nu.StrRef.slot()
+    )  # the owner token (run, exec key, restart token): keys minted now never meet an earlier one's
     seq = nu.IntRef.slot()  # entries minted so far
     last = nu.StrRef.slot()  # the newest entry's key: text grows only in the newest entry
     turn = nu.StrRef.slot()  # the running turn's id, "" between turns
@@ -544,7 +547,7 @@ def _sleep(plane: str) -> nu.Nu:
     """One commit: no prompt past the stored cursor, so the owner is cleared and status asleep."""
     session, asks = session_of(plane), asks_of(plane)
     nothing = nu.Not(_past(asks.prompts, asks.cursor.fallback("")))
-    mine = session.owner.fallback("") == Here.plane_run
+    mine = session.owner.fallback("") == _Run.nonce
     asleep = nu.IfDo(mine, session.owner.set("") >> session.status.set(ASLEEP))
     return nuspace.atomic(_Run.slept.set(False) >> nu.IfDo(nothing, asleep >> _Run.slept.set(True)))
 
@@ -793,9 +796,7 @@ def _failed(plane: str, err: nu.Nu) -> nu.Nu:
                     >> turn.error.set(message)
                 )
                 drop = asks.cursor.set(newest) >> _notice(plane, also, DROPPED)
-                let_go = nu.IfDo(
-                    session.owner.fallback("") == Here.plane_run, session.owner.set("")
-                )
+                let_go = nu.IfDo(session.owner.fallback("") == _Run.nonce, session.owner.set(""))
                 return nuspace.atomic(
                     nu.IfDo(_Run.turn != "", running)
                     >> _notice(plane, key, message)
@@ -816,10 +817,9 @@ def _claim(plane: str, won: nu.ObjectRef) -> nu.Nu:
     """One commit: this run owns the engine, unless another live run does."""
     session = session_of(plane)
     owner = nu.Str(session.owner.fallback(""))
-    live = nuspace.Space.exec.indexes.live.plane_runs.contains(owner)
-    taken = (owner != "").and_(owner != Here.plane_run).and_(live)
+    taken = (owner != "").and_(owner != _Run.nonce).and_(owner_live(owner))
     claim = (
-        session.owner.set(Here.plane_run)
+        session.owner.set(_Run.nonce)
         >> session.status.set(STARTING)
         >> session.error.set("")
         >> won.set(True)
@@ -851,7 +851,7 @@ def engine(plane: str, *, idle: float = IDLE_TIMEOUT) -> nu.Nu:
     return nu.let(
         _Run,
         body,
-        nonce=Here.plane_run,
+        nonce=nuspace.atomic(here_owner()),
         seq=0,
         last="",
         turn="",

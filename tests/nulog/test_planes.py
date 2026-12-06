@@ -21,12 +21,14 @@ import nustd.kv
 from nulog import planes
 from nulog.planes import state
 from nuspace import Space
-from nuspace.places import inside
-from nuspace.specs import SpecCells, space_registry
-from nuspace.web.env import session_env
+from nuspace.kernel.here import inside
+from nuspace.web.shell import Shell
+from nuspace.web.specs import Specs, listing
+from nuspace.web.utils import CellRoot
 from nustd.ui.core import Frame, WsSession
 from nustd.ui.core.protocol import OP_NOTIFY
 from nustd.ui.core.session import Session
+from nuverse.progs import parallel
 
 
 if TYPE_CHECKING:
@@ -140,30 +142,33 @@ def _write(path: Path, n: int = 5) -> str:
     return str(path)
 
 
-async def _seed(store, path: str = "", root: str = ROOT) -> dict:
-    """The Log tree under ``root``, pointed at ``path``; its planes' ids by spec name."""
-    await store.run(nuspace.specs.add_plane(planes.PLANE, id=root))
+async def _seed(store, path: str = "", name: str = ROOT) -> dict:
+    """The Log tree named ``name``, pointed at ``path``; its planes' ids by spec name."""
+    root = await store.installed(planes.PLANE, name=name)
     if path:
         await store.run(state.point(root, path))
-    kids = await store.read(nu.list(Space.planes[root].children.keys()))
-    names = [c.name for c in planes.PLANE.children]
+    children = await store.read(nuspace.plane.children(root))
+    kids = [k for k in children if await store.read(Space.nodes[k].kind) == "plane"]
+    names = [c.name for c in planes.PLANE.install.planes]
     return {planes.PLANE.name: root, **dict(zip(names, kids, strict=True))}
 
 
 async def _cells(store, plane: str) -> dict:
-    """The plane's cells by the names its spec gave them, as the spec kept them."""
-    return await store.read(nuspace.at.plane(id=plane).state(SpecCells).ids.extract())
+    """The plane's cells by the names its spec gave them, found by name in the plane."""
+    return await store.read(Space.indexes.by_name[plane].ids.extract())
 
 
 def _run(store, plane: str, cell: str, browser: _Browser) -> asyncio.Task:
     """The cell, run as the kernel runs it, in its own task."""
 
     async def go() -> None:
-        env = session_env(lambda: "127.0.0.1:9")("s1")
-        load = Space.cells[cell].prog.load(
-            scope={"plane": plane, "cell": cell}, rewrite=env.rewrite
+        rewrite = CellRoot(Shell.viewer, "pane", cell)
+        load = (
+            Space.nodes[cell]
+            .prog.construct(scope={"plane": plane, "cell": cell})
+            .transform(rewrite)
         )
-        term = inside(await store.read(load), plane=plane, cell=cell)
+        term = inside(await store.read(load), cell=nuspace.Cell.from_entry(["root", plane, cell]))
         await nu.arun(term, store.ctx.bind(Session, browser))
 
     return asyncio.create_task(go())
@@ -192,25 +197,34 @@ async def _stop(task: asyncio.Task) -> None:
 
 
 def test_the_extension_registers_the_log_plane():
-    reg = space_registry(extensions=["nulog"])
+    specs = Specs(["nulog"])
+    nu.run(listing(specs))
+    reg = specs.registry
     assert list(reg.planes) == ["nulog.log"]
     spec = reg.planes["nulog.log"]
-    assert [c.name for c in spec.children] == ["nulog_messages", "nulog_metrics", "nulog_config"]
-    assert spec.backend == "async" and all(c.backend == "async" for c in spec.children)
+    assert [c.name for c in spec.install.planes] == [
+        "nulog_messages",
+        "nulog_metrics",
+        "nulog_config",
+    ]
+    assert spec.install.prog == parallel.serve.async_.SOURCE
+    assert all(c.install.prog == parallel.serve.async_.SOURCE for c in spec.install.planes)
 
 
 def test_the_entry_point_finds_it():
-    assert "nulog.log" in space_registry().planes
+    specs = Specs()
+    nu.run(listing(specs))
+    assert "nulog.log" in specs.registry.planes
 
 
 def test_every_plane_opens_with_the_bar():
-    for spec in (planes.PLANE, *planes.PLANE.children):
-        assert dict(spec.cells)["bar"] == planes.BAR, spec.name
+    for spec in (planes.PLANE, *planes.PLANE.install.planes):
+        assert {c.name: c.source for c in spec.install.cells}["bar"] == planes.BAR, spec.name
 
 
 def test_every_cell_is_a_shim_over_package_code():
-    for spec in (planes.PLANE, *planes.PLANE.children):
-        for name, prog in spec.cells:
+    for spec in (planes.PLANE, *planes.PLANE.install.planes):
+        for name, prog in ((c.name, c.source) for c in spec.install.cells):
             scope: dict = {}
             exec(prog, scope)  # noqa: S102 (the package's own prog)
             module = next(v for k, v in scope.items() if k != "out" and not k.startswith("__"))
@@ -224,12 +238,12 @@ def test_every_cell_is_a_shim_over_package_code():
 
 async def test_every_cell_runs_and_draws(store, tmp_path):
     ids = await _seed(store, _write(tmp_path / "logs.db"))
-    specs = [planes.PLANE, *planes.PLANE.children]
+    specs = [planes.PLANE, *planes.PLANE.install.planes]
     drawn: dict[str, _Browser] = {}
     tasks = []
     for spec in specs:
         cells = await _cells(store, ids[spec.name])
-        for name, _ in spec.cells:
+        for name in (c.name for c in spec.install.cells):
             browser = drawn[f"{spec.name}.{name}"] = _Browser()
             tasks.append(_run(store, ids[spec.name], cells[name], browser))
     try:
@@ -258,7 +272,7 @@ async def test_every_cell_runs_and_draws(store, tmp_path):
 
     # The intro: a tile per child plane, linked to it, titled off it.
     pages = drawn["log.intro"].pages()
-    assert [p["href"] for p in pages] == [web.url(ids[c.name]) for c in planes.PLANE.children]
+    assert [p["href"] for p in pages] == [web.url(ids[c.name]) for c in planes.PLANE.install.planes]
     assert [p["title"] for p in pages] == ["Messages", "Metrics", "Config"]
 
     # Messages: the first stream picked, its newest entry first, the tiles over it.
@@ -338,7 +352,7 @@ async def test_no_path_and_a_bad_path_say_so(store, tmp_path):
         await _until(unset, lambda b: b.drawn("empty"))
         assert unset.drawn("empty")[-1]["label"] == "No store picked"
         # A bad path: the cells start over on the save and say what is wrong, nothing crashes.
-        await store.run(state.point(ROOT, str(tmp_path / "nope")))
+        await store.run(state.point(ids["log"], str(tmp_path / "nope")))
         await _until(unset, lambda b: b.drawn("empty")[-1]["label"] == "Nothing at this path")
         await _until(bar, lambda b: b.drawn("pill")[-1]["label"] == "Nothing at this path")
         assert bar.drawn("dot")[-1]["tone"] == "danger"
@@ -367,7 +381,7 @@ async def test_a_saved_path_moves_every_cell_without_a_restart(store, tmp_path):
         await _act(filled, "save", {"event": "click"})
         # Saved, trimmed and held to bounds, and the messages cell reads the new store, 4 at a time.
         await _until(reading, lambda b: len(b.rows()) == 4 and b.rows()[1]["message"] == "tick 6")
-        saved = await store.read(state.config(ROOT))
+        saved = await store.read(state.config(ids["log"]))
         assert saved["path"] == second
         assert (saved["every"], saved["count"], saved["window"]) == (0.3, 4, "60")
         assert saved["saved"] >= 2
@@ -377,8 +391,8 @@ async def test_a_saved_path_moves_every_cell_without_a_restart(store, tmp_path):
 
 
 async def test_each_log_plane_reads_its_own_store(store, tmp_path):
-    one = await _seed(store, _write(tmp_path / "one.db", n=2), root="log_one")
-    two = await _seed(store, _write(tmp_path / "two.db", n=7), root="log_two")
+    one = await _seed(store, _write(tmp_path / "one.db", n=2), name="log_one")
+    two = await _seed(store, _write(tmp_path / "two.db", n=7), name="log_two")
     a, b = _Browser(), _Browser()
     tasks = [
         _run(
@@ -398,8 +412,8 @@ async def test_each_log_plane_reads_its_own_store(store, tmp_path):
         # 2 ticks and a warning in one, 7 and a warning in the other: newest first, each its own.
         await _until(a, lambda br: len(br.rows()) == 3)
         await _until(b, lambda br: len(br.rows()) == 8)
-        assert (await store.read(state.config("log_one")))["path"].endswith("one.db")
-        assert (await store.read(state.config("log_two")))["path"].endswith("two.db")
+        assert (await store.read(state.config(one["log"])))["path"].endswith("one.db")
+        assert (await store.read(state.config(two["log"])))["path"].endswith("two.db")
     finally:
         for t in tasks:
             await _stop(t)

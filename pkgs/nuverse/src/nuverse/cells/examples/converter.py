@@ -13,6 +13,7 @@ import nuspace
 import nustd.kv
 import nustd.ui
 from nuspace.specs import CellSpec
+from nuverse import installs
 
 from .. import source
 
@@ -101,7 +102,7 @@ LEFT, RIGHT = Box.sides.left, Box.sides.right
 
 def out() -> nu.Nu:
     """The converter, for as long as the cell runs."""
-    state = nuspace.here(Convert)
+    state = nuspace.Cell.from_entry(nuspace.Here.cell).state(Convert)
     kinds = nu.Dict(nu.Literal(KINDS))
     kind = state.kind.fallback("Length")
     units = nu.Dict(kinds[kind])
@@ -175,8 +176,8 @@ def out() -> nu.Nu:
 CELL = CellSpec(
     "converter",
     "Unit converter",
-    source(__name__),
     description="Length, mass, temperature and time: type on either side, the other follows.",
     group="Examples",
     icon="calculator",
+    install=installs.cell(source(__name__)),
 )

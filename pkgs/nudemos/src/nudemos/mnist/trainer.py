@@ -7,8 +7,9 @@ the interactions in :mod:`nudemos.mnist.interactions`, a chunk of batches at
 a time, so the loop, the logging, the steering and the stopping stay in Nu.
 
 Everything here is plain sync Python. ``asetup`` and ``acleanup`` run the
-blocking parts off the event loop, the way ``nustd.mp.MpWorker`` does, and
-the interactions call every method off-thread too.
+blocking parts off the event loop, the way ``nustd.pool``'s mp pool
+(``ProcessPool``) launches a carrier, and the interactions call every method
+off-thread too.
 
 The data is MNIST through torchvision, downloaded once into
 :func:`data_dir`. ``data="synthetic"`` swaps it for a few hundred random

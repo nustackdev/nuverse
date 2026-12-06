@@ -1,7 +1,13 @@
 """nuverse: the extensions a space offers out of the box.
 
-- :mod:`.planes`: what ``+`` creates beside nuspace's empty plane: ``quickstart``,
-  ``jobs``, ``runs``, ``workers``, ``planes``.
+- :mod:`.planes`: what ``+`` creates: the empty plane first, then
+  ``quickstart``, ``jobs``, ``runs``, ``workers``, ``planes``.
+- :mod:`.progs`: what a plane runs over its children, named progs
+  (``parallel.once.*``, ``parallel.serve.*``) and the blocks they are
+  built from.
+- :mod:`.system_planes`: dot-named autoseed specs (``.reactions``,
+  ``.home``, ``.search``, ``.settings``, ``.home-indexer``,
+  ``.desk-pruner``, ``.supervisor``).
 - :mod:`.cells`: what ``/`` inserts, one module each, by category:
   prose, agents, media, inputs, planes, items, lenses, examples.
 - :mod:`.agents`: a coding agent run on a headless plane, which the
@@ -30,7 +36,9 @@ def extension() -> Extension:
     """Every nuverse Plane, Cell and content kind, as one extension.
 
     Each spec lives beside its code, ``PLANE``, ``CELL`` or ``CONTENT`` in
-    its module, gathered here in order: Planes as the picker lists them,
+    its module, gathered here in order: Planes as the picker lists them
+    (the empty plane first; dot-named system ones hidden from it, last,
+    the reactions before the indexer and the pruner, which add a reaction),
     Cells as the ``/`` menu does, kinds as the search form does.
     """
     from nuspace.specs import Extension
@@ -60,7 +68,14 @@ def extension() -> Extension:
     from .cells.text import table, text_editor
     from .contents import date, flag, number, row, text
     from .contents import file as file_kind
-    from .planes import jobs, planes, quickstart, runs, workers
+    from .planes import empty, jobs, planes, quickstart, runs, workers
+    from .system_planes.home import plane as home
+    from .system_planes.indexer import plane as indexer
+    from .system_planes.pruner import plane as pruner
+    from .system_planes.reactions import plane as reactions
+    from .system_planes.search import plane as search
+    from .system_planes.settings import plane as settings
+    from .system_planes.supervisor import plane as supervisor
 
     cells = (
         text_editor,
@@ -94,9 +109,9 @@ def extension() -> Extension:
         password,
         converter,
     )
+    system = (reactions, home, search, settings, indexer, pruner, supervisor)
     return Extension(
-        planes=tuple(m.PLANE for m in (quickstart, jobs, runs, workers, planes)),
+        planes=tuple(m.PLANE for m in (empty, quickstart, jobs, runs, workers, planes, *system)),
         cells=tuple(m.CELL for m in cells),
         contents=tuple(m.CONTENT for m in (text, number, flag, date, row, file_kind)),
-        envs={},
     )

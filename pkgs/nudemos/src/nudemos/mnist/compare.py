@@ -12,7 +12,9 @@ every tab overlays the same runs.
 
 from __future__ import annotations
 
-from nuspace.specs import PlaneSpec, WebOptions
+from nuspace.specs import PlaneSpec
+from nuverse import installs
+from nuverse.progs import parallel
 
 
 __all__ = ["LEADER", "OVERLAY", "PLANE", "TABLE"]
@@ -27,7 +29,7 @@ from nudemos.mnist import views
 from nudemos.mnist.state import Pick, picks_made, runs_change
 
 #: The runs ticked, in this plane's state.
-PICK = nuspace.at.plane.state(Pick)
+PICK = nuspace.Cell.from_entry(nuspace.Here.cell).parent().state(Pick)
 #: The ticks made, once, before any read: a fresh Compare has none yet.
 TICKS = nuspace.atomic(picks_made(PICK))
 """
@@ -54,8 +56,8 @@ def out(plane):
         runs = runs_change(nu.Str(root))
         return nu.Reconcile(nuspace.atomic(runs), nu.let(draw, d=nuspace.atomic(views.leader(views.board(nu.Str(root))))), every=2.0)
 
-    row = nuspace.Space.planes[plane]
-    root = nuspace.atomic(nu.If(row.spec.fallback("") == "mnist_compare", row.parent, plane))
+    on_compare = nuspace.Space.nodes[plane].spec.fallback("") == "mnist_compare"
+    root = nuspace.atomic(nu.If(on_compare, nuspace.utils.tree.parent_of(plane), plane))
     return nu.let(follow, root=root)
 """)
 
@@ -102,7 +104,7 @@ def out(plane):
             nu.ReactEvery(t.on_edit(), plot),
         )
 
-    return TICKS >> nu.let(follow, root=nuspace.atomic(nuspace.Space.planes[plane].parent))
+    return TICKS >> nu.let(follow, root=nuspace.atomic(nuspace.utils.tree.parent_of(plane)))
 """)
 
 
@@ -132,7 +134,7 @@ def out(plane):
         read = views.overlay(views.series(nu.Str(root)), nu.list(PICK.planes.fallback([])))
         return nu.Reconcile(nuspace.atomic(PICK.planes.on_change()), nu.let(draw, d=nuspace.atomic(read)), every=2.0)
 
-    return TICKS >> nu.let(follow, root=nuspace.atomic(nuspace.Space.planes[plane].parent))
+    return TICKS >> nu.let(follow, root=nuspace.atomic(nuspace.utils.tree.parent_of(plane)))
 """)
 
 
@@ -141,7 +143,10 @@ PLANE = PlaneSpec(
     "Compare",
     icon="trophy",
     description="Every MNIST run side by side: a table, overlaid curves, the best one.",
-    web=WebOptions(editable=True, width="board"),
-    cells=(("leader", LEADER), ("table", TABLE), ("overlay", OVERLAY)),
-    backend="async",
+    install=installs.plane(
+        parallel.serve.async_.SOURCE,
+        cells=(("leader", LEADER), ("table", TABLE), ("overlay", OVERLAY)),
+        width="board",
+        name="Compare",
+    ),
 )

@@ -1,10 +1,8 @@
 """The ``jobs`` Plane: headless planes, made, listed and set up from one place.
 
 A job is a plane made from :data:`JOB` under this Plane: no web row, so
-nothing draws it, and one cell ``main`` holding its code. The job keeps its
-cell's id in its own plane state under that name
-(:class:`~nuspace.specs.SpecCells`), so the cells here find it with one
-read. The jobs this Plane lists are the ones it made, kept in its state as
+nothing draws it, and one cell ``main`` holding its code, found by that
+name in the job with one read. The jobs this Plane lists are the ones it made, kept in its state as
 it makes them (:class:`Jobs`), one page of them: never a scan of its
 children or of the space.
 
@@ -25,13 +23,18 @@ is its source, kept in the space.
 from __future__ import annotations
 
 import nu
+import nu.meta
 import nuspace
 import nustd.kv
 import nustd.ui
-from nuspace.ops.interactions import Fabrics
-from nuspace.specs import PlaneSpec, SpecCells, WebOptions
-from nuspace.system import init, supervisor
+from nuspace.kernel import init
+from nuspace.ops.node import free_name
+from nuspace.specs import PlaneSpec
+from nuspace.utils.fabrics import GetFabricsList
+from nuverse import installs
 from nuverse.planes import shim
+from nuverse.progs import parallel
+from nuverse.system_planes import supervisor
 
 
 __all__ = [
@@ -92,7 +95,7 @@ class Note(nu.Shape):
 
 
 # This cell's own state.
-out = nuspace.atomic(nuspace.here(Note).hello.set("world"))
+out = nuspace.atomic(nuspace.Cell.from_entry(nuspace.Here.cell).state(Note).hello.set("world"))
 """
 
 
@@ -103,15 +106,16 @@ JOB = PlaneSpec(
     "nuverse.job",
     "New job",
     description="A headless plane that runs code.",
-    cells=(("main", MAIN),),
-    backend="mp",
+    install=installs.plane(
+        parallel.once.multiproc.SOURCE, cells=(installs.Cell("main", MAIN, ()),), web=False
+    ),
 )
 
 
 # --- what the cells share --------------------------------------------------------------------
 
 
-JOBS = nuspace.at.plane.state(Jobs)
+JOBS = nuspace.Cell.from_entry(nuspace.Here.cell).parent().state(Jobs)
 
 OFF = "off"
 
@@ -126,7 +130,12 @@ def made() -> nu.Nu:
     """The jobs this plane made, kept in its state: one page, oldest first, a gone one left out. A read."""
     held = JOBS.made
     page = nu.list(nu.If(held.exists(), nu.list(held.keys(limit=MAX_JOBS)), []))
-    return nu.List(page).iter().filter(lambda p: nuspace.plane.exists(nu.Str(p))).to_list()
+    return (
+        nu.List(page)
+        .iter()
+        .filter(lambda p: nuspace.cell.exists(nuspace.Cell.from_id(p)))
+        .to_list()
+    )
 
 
 # --- jobs: the table ---------------------------------------------------------------------------
@@ -185,9 +194,9 @@ def restart_label(pid: nu.StrArg) -> nu.Str:
 
 def _row(at: nu.ObjectRef) -> nu.Dict:
     j = nu.Str(at)
-    running = nuspace.plane_run.any_live(j)
+    running = nuspace.run.any_live(j)
     return nu.Dict.of(
-        name=nuspace.plane.title(j),
+        name=nuspace.cell.title(nuspace.Cell.from_id(j)),
         boot=nu.If(init.boot_list().contains(j), "boot", ""),
         restart=restart_label(j),
         running=nu.Dict.of(
@@ -219,7 +228,7 @@ def listing(plane: nu.StrArg) -> nu.Nu:
         nuspace.plane.on_children_change(plane),
         init.boot_list().on_change(),
         supervisor.supervised().on_change(),
-        nuspace.plane_run.on_live_change(),
+        nuspace.run.on_live_change(),
     ]
     return nu.ParallelAsync(
         nu.Reconcile(nuspace.atomic(nu.OnAny(*changes)), draw_jobs()),
@@ -250,24 +259,27 @@ class New(nu.Shape):
 
 
 def create(plane: nu.StrArg, name: nu.StrArg) -> nu.Nu:
-    """Make job ``name`` under ``plane``, the Jobs plane: its own commits, then listed and picked."""
+    """Make job ``name`` under ``plane``, the Jobs plane: its own commits, then listed and picked.
+
+    Named ``name`` when no other child of ``plane`` has it, else by its id.
+    """
 
     def make(into: nu.ObjectRef) -> nu.Nu:
         job = nu.Str(into)
-        return nuspace.specs.add_plane(JOB, parent=plane, name=name, into=into) >> nuspace.atomic(
-            JOBS.made.set_item(job, True) >> JOBS.selected.set(job)
-        )
+        called = free_name(plane, name)
+        made = JOB.install(JOB, parent=plane, name=called, id_into=into)
+        return made >> nuspace.atomic(JOBS.made.set_item(job, True) >> JOBS.selected.set(job))
 
     return nu.let(make, into="")
 
 
 def new(plane: nu.StrArg) -> nu.Nu:
-    """The ``new`` cell: a submit makes a job, named as typed or ``New job``, and selects it."""
+    """The ``new`` cell: a submit makes a job, named as typed (spaces as ``-``) or ``new-job``, and selects it."""
     form = New.form
 
     def make(sub: nu.Nu) -> nu.Nu:
-        typed = nu.Str(sub["values"]["line"]["name"]).strip()
-        name = nu.If(typed == "", "New job", typed)
+        typed = nu.Str(sub["values"]["line"]["name"]).strip().replace(" ", "-")
+        name = nu.If(typed == "", "new-job", typed)
         return nu.let(lambda held: create(plane, nu.Str(held)), held=name)
 
     return form.init() >> nu.ReactEvery(form.on_submit(), make)
@@ -323,8 +335,8 @@ class _Asked(nu.Shape):
 
 
 def main(job: nu.StrArg) -> nu.Str:
-    """Job ``job``'s one cell, by the name its spec gave it, in the job's own plane state. NULL for none."""
-    return nu.Str(nuspace.at.plane(id=job).state(SpecCells).ids["main"])
+    """Job ``job``'s one cell, by the name its spec gave it. NULL for none. A Space read."""
+    return nu.Str(nuspace.Space.indexes.by_name[job].ids["main"])
 
 
 def draw_job(job: nu.StrArg) -> nu.Nu:
@@ -333,9 +345,9 @@ def draw_job(job: nu.StrArg) -> nu.Nu:
     held = supervisor.supervised()[job]
     policy = nu.Str(held.policy.fallback(""))
     cell = main(job)
-    prog = nu.If(nu.IsNull(cell), "", nuspace.Space.cells[cell].prog.fallback(""))
+    prog = nu.If(nu.IsNull(cell), "", nuspace.Space.nodes[cell].prog.fallback(""))
     return nuspace.atomic(
-        d.set_title(nuspace.plane.title(job))
+        d.set_title(nuspace.cell.title(nuspace.Cell.from_id(job)))
         >> d.set_subtitle(job)
         >> d.actions.save.init()
         >> d.actions.delete.set("Delete job", variant="danger")
@@ -375,7 +387,14 @@ def save(job: nu.StrArg, source: nu.StrArg) -> nu.Nu:
 
     def written(cid: nu.ObjectRef) -> nu.Nu:
         cell = nu.Str(cid)
-        return nu.let(lambda used: commit(cell, used), used=Fabrics(source, job, cell))
+        return nu.let(
+            lambda used: commit(cell, used),
+            used=nu.TryCatch(
+                GetFabricsList(nu.MSource(source).construct(scope={"plane": job, "cell": cell})),
+                errors=nu.meta.ConstructionError,
+                catch=nu.Literal([]),
+            ),
+        )
 
     return nu.let(written, cid=nuspace.atomic(main(job)))
 
@@ -386,7 +405,7 @@ def remove(job: nu.StrArg) -> nu.Nu:
     off = supervisor.unsupervise(job, missing_ok=True) >> init.unboot(job, missing_ok=True)
     return (
         nuspace.atomic(off)
-        >> nuspace.atomic(nuspace.plane.remove(job))
+        >> nuspace.atomic(nuspace.cell.remove(nuspace.Cell.from_id(job)))
         >> nuspace.atomic(JOBS.made.del_item(job, missing_ok=True) >> JOBS.selected.set(""))
     )
 
@@ -426,7 +445,7 @@ def _shown(job: nu.Str) -> nu.Nu:
 
 def _showing(at: nu.ObjectRef) -> nu.Nu:
     job = nu.Str(at)
-    there = (job != "").and_(nuspace.atomic(nuspace.plane.exists(job)))
+    there = (job != "").and_(nuspace.atomic(nuspace.cell.exists(nuspace.Cell.from_id(job))))
     return nu.IfDo(there, _shown(job), Job.detail.erase() >> Job.empty.init())
 
 
@@ -444,10 +463,10 @@ DETAIL = shim("jobs", "detail")
 PLANE = PlaneSpec(
     "jobs",
     "Jobs",
+    group="System",
     icon="briefcase",
     description="Headless planes that run code: make them, boot them, restart them.",
-    cells=(("jobs", TABLE), ("new", NEW), ("job", DETAIL)),
-    group="System",
-    web=WebOptions(editable=True),
-    backend="async",
+    install=installs.plane(
+        parallel.serve.async_.SOURCE, cells=(("jobs", TABLE), ("new", NEW), ("job", DETAIL))
+    ),
 )

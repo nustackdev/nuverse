@@ -12,7 +12,9 @@ The order is each tab's own: two tabs sort two ways.
 
 from __future__ import annotations
 
-from nuspace.specs import PlaneSpec, WebOptions
+from nuspace.specs import PlaneSpec
+from nuverse import installs
+from nuverse.progs import parallel
 
 from .cells import BAR, LAUNCHES, TILES, cell
 
@@ -137,13 +139,16 @@ PLANE = PlaneSpec(
     "Overview",
     icon="square-terminal",
     description="The memes terminal: tokens, trades and launches, live.",
-    web=WebOptions(editable=True, width="board"),
-    cells=(
-        ("sync", BAR),
-        ("tiles", TILES),
-        ("tokens", TOKENS),
-        ("tape", TAPE),
-        ("launches", LAUNCHES),
+    install=installs.plane(
+        parallel.serve.async_.SOURCE,
+        cells=(
+            ("sync", BAR),
+            ("tiles", TILES),
+            ("tokens", TOKENS),
+            ("tape", TAPE),
+            ("launches", LAUNCHES),
+        ),
+        width="board",
+        name="Overview",
     ),
-    backend="async",
 )

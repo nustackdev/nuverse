@@ -8,11 +8,11 @@ from __future__ import annotations
 import asyncio
 
 import pytest
+from _support import fixed
 
 import nu
 import nuspace
-import nuspace.places
-import nuspace.specs
+import nuspace.kernel.here
 from nudemos.mnist import views
 from nudemos.mnist.ink import blank
 from nudemos.mnist.interactions import Classify, Holds, MnistDigit, Use
@@ -21,6 +21,7 @@ from nudemos.mnist.reader import KEEP, Reader, image_png
 from nudemos.mnist.state import Made, Runs, run_at
 from nudemos.mnist.trainer import Trainer
 from nuspace import Space
+from nuverse.progs import parallel
 
 
 SYNTHETIC = {"data": "synthetic", "device": "cpu", "batch_size": 16}
@@ -101,12 +102,13 @@ async def _trained(store, parent: str = "root") -> None:
     pace = {"chunk": 4, "look": 3, "eval": 2, "save": 2}
     source = job_source({**SYNTHETIC, "epochs": 1}, **pace)
     await store.do(
-        nuspace.plane.add("job", backend="mp", spec="mnist_job", parent=parent)
-        >> nuspace.cell.add("job", source, id="job_main", fabrics=[])
+        fixed.plane(parent, parallel.once.multiproc.SOURCE, id="job", spec="mnist_job")
+        >> fixed.cell("job", source, id="job_main", fabrics=[])
     )
-    load = Space.cells["job_main"].prog.load(scope={"plane": "job", "cell": "job_main"})
-    term = nuspace.places.inside(
-        await store.run(nuspace.atomic(load)), plane="job", cell="job_main"
+    load = Space.nodes["job_main"].prog.construct(scope={"plane": "job", "cell": "job_main"})
+    term = nuspace.kernel.here.inside(
+        await store.run(nuspace.atomic(load)),
+        cell=nuspace.Cell.from_entry(["root", "job", "job_main"]),
     )
     await asyncio.wait_for(nu.arun(term, store.ctx), 60)
 
@@ -150,25 +152,23 @@ async def test_the_shelf_lists_runs_with_their_models_and_no_bytes(store):
     from nudemos.mnist import PLANE
     from nudemos.mnist.run import PAGE
 
-    await store.run(
-        nuspace.specs.add_plane(PLANE, "m")
-        >> nuspace.specs.add_plane(PAGE, "r", parent="m", name="Run 1")
-    )
-    await _trained(store, parent="r")
+    m = await store.installed(PLANE)
+    r = await store.installed(PAGE, parent=m, name="Run-1")
+    await _trained(store, parent=r)
     # What Launch keeps: the run in the MNIST plane's list, its job on the page.
-    made = nuspace.at.plane(id="r").state(Made)
-    kept = nuspace.at.plane(id="m").state(Runs).planes.set_item("r", True)
+    made = nuspace.Cell.from_id(r).state(Made)
+    kept = nuspace.Cell.from_id(m).state(Runs).planes.set_item(r, True)
     await store.do(kept >> made.job.set("job"))
-    ((job, name, view, models),) = await store.read(views.shelf("m"))
-    assert (job, name, view["status"]) == ("job", "Run 1", "done")
+    ((job, name, view, models),) = await store.read(views.shelf(m))
+    assert (job, name, view["status"]) == ("job", "Run-1", "done")
     assert models["latest"]["step"] == 12
     assert models["best"]["step"] >= 0
     assert set(models["latest"]) == {"step", "acc"}
     c, _ = nu.run(views.choices([[job, name, view, models]]))
     assert c["first"] == "job"
     # A run page removed from the space drops off the shelf.
-    await store.do(nuspace.plane.remove("r"))
-    assert await store.read(views.shelf("m")) == []
+    await store.do(nuspace.cell.remove(nuspace.Cell.from_id(r)))
+    assert await store.read(views.shelf(m)) == []
 
 
 # --- shaping -----------------------------------------------------------------------------------

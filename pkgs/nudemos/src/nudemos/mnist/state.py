@@ -2,7 +2,7 @@
 
 A run is a headless job plane with one cell. :class:`Run` is that cell's
 state: what it trains with, how far it got, and its metrics. The job writes
-it as its own (``nuspace.here(Run)``), every other cell reads and steers it
+it as its own (``nuspace.Cell.from_entry(nuspace.Here.cell).state(Run)``), every other cell reads and steers it
 at the job's cell (:func:`run_at`). One class, imported by every cell, so the
 slots are declared once.
 
@@ -134,17 +134,17 @@ class Made(nu.Shape):
 
 def job_of(page: nu.StrArg) -> nu.Str:
     """The job under a run page, ``""`` while it has none. Bare read."""
-    return nu.Str(nuspace.at.plane(id=page).state(Made).job.fallback(""))
+    return nu.Str(nuspace.Cell.from_id(page).state(Made).job.fallback(""))
 
 
 def job_cell(job: nu.StrArg) -> nu.Str:
-    """A job's one cell, NULL for a job with none. Bare read: one seek."""
-    return nu.Str(nuspace.Space.planes[job].cells.first(default=nu.NullForm()))
+    """A job's one cell, NULL for a job with none. Bare read: the job's few entries."""
+    return nu.Str(nuspace.plane.children(job).iter().first(default=nu.NullForm()))
 
 
 def run_at(job: nu.StrArg) -> Run:
     """A run's state, at its job's cell, typed as :class:`Run`."""
-    return nuspace.at.cell(id=job_cell(job)).state(Run)
+    return nuspace.Cell.from_id(job_cell(job)).state(Run)
 
 
 def sampled(series: nustd.kv.Kh57Ref, n: int) -> nu.Nu:
@@ -160,26 +160,26 @@ def runs_of(root: nu.StrArg) -> nu.List:
 
     The pages the plane keeps (:class:`Runs`) that are still in the space.
     """
-    pages = nuspace.at.plane(id=root).state(Runs).planes
+    pages = nuspace.Cell.from_id(root).state(Runs).planes
     kept = nu.list(nu.If(pages.exists(), nu.list(pages.keys()), []))
-    shown = kept.iter().filter(lambda p: nuspace.plane.exists(nu.Str(p)))
+    shown = kept.iter().filter(lambda p: nuspace.cell.exists(nuspace.Cell.from_id(p)))
 
     def row(p: nu.Nu) -> nu.Nu:
         page = nu.Str(p)
-        return nu.List.of(page, job_of(page), nuspace.plane.title(page))
+        return nu.List.of(page, job_of(page), nuspace.cell.title(nuspace.Cell.from_id(page)))
 
     return shown.map(row).to_list()
 
 
 def runs_change(root: nu.StrArg) -> nu.Nu:
     """A watch on the MNIST plane's runs: one launched (its list), one removed (its children)."""
-    pages = nuspace.at.plane(id=root).state(Runs).planes
-    return nu.OnAny(nuspace.Space.planes[root].children.on_change(), pages.on_change())
+    pages = nuspace.Cell.from_id(root).state(Runs).planes
+    return nu.OnAny(nuspace.plane.on_children_change(root), pages.on_change())
 
 
 def status_of(job: nu.StrArg) -> nu.Str:
     """A run's status, ``down`` for one that says it trains but has no live run. Bare read."""
     said = run_at(job).status.fallback("starting")
-    live = nu.If(nuspace.plane.exists(job), nuspace.plane_run.any_live(job), False)
+    live = nu.If(nuspace.cell.exists(nuspace.Cell.from_id(job)), nuspace.run.any_live(job), False)
     resting = (said == "done").or_(said == "stopped")
     return nu.Str(nu.If(resting.or_(live), said, "down"))

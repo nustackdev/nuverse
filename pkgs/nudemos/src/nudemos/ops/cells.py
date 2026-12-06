@@ -170,7 +170,12 @@ def out(plane):
 """
 
 
-ROOT = (("welcome", WELCOME), ("pulse", PULSE), ("live", LIVE), ("feed", FEED))
+ROOT = (
+    ("welcome", WELCOME),
+    ("pulse", PULSE),
+    ("live", LIVE),
+    ("feed", FEED),
+)
 
 
 # --- jobs ----------------------------------------------------------------------------------------
@@ -1238,7 +1243,7 @@ def out(plane):
         # The rules as they run now: read off the watchdog's cells, by name, so an edit there shows here.
         def one(name):
             cell = headless.cell_of(worker_of("watchdog"), name)
-            return rules[name].to(ui.CodeRef.slot(language="python", wrap=True)).set(nu.str(nuspace.atomic(nuspace.Space.cells[cell].prog)))
+            return rules[name].to(ui.CodeRef.slot(language="python", wrap=True)).set(nu.str(nuspace.atomic(nuspace.Space.nodes[cell].prog)))
         return nu.Sequential(*(one(name) for name in RULES)) >> nu.ForeverDo(nu.Delay(3600.0))
 
     return kit.on_root(plane, build)

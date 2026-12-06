@@ -19,10 +19,15 @@ from typing import TYPE_CHECKING
 import nu
 import nuspace
 import nuspace.specs
-import nuspace.system.supervisor
 import nuspace.web
+import nuverse.system_planes.supervisor
+from nu.lang import UNSET, Unset
+from nuspace.ops import node
+from nuverse import installs
+from nuverse.progs import parallel
 
 from .. import bases
+from ..names import Slug
 from .job import SYNC
 from .state import JOB, TOKEN, control_at, made_at, memes_at, overview_of
 
@@ -37,7 +42,7 @@ __all__ = ["live", "make_token", "open_token", "restart", "start", "stop"]
 def live(root: nu.StrArg) -> nu.Bool:
     """Whether the sync job has a run now, False before its first start. Bare read."""
     job = nu.Str(made_at(root).job.fallback(""))
-    return nu.Bool(nu.If(job == "", False, nuspace.plane_run.any_live(job)))
+    return nu.Bool(nu.If(job == "", False, nuspace.run.any_live(job)))
 
 
 def _job(root: nu.StrArg) -> nu.Nu:
@@ -49,7 +54,13 @@ def _job(root: nu.StrArg) -> nu.Nu:
     made = made_at(root)
 
     def make(job: nu.ObjectRef) -> nu.Nu:
-        plane = nuspace.plane.add(parent=root, name="sync", backend="mp", spec=JOB, into=job)
+        plane = nuspace.plane.add(
+            root,
+            parallel.once.multiproc.SOURCE,
+            spec=JOB,
+            name=node.free_name(root, "sync"),
+            id_into=job,
+        )
         one = nuspace.cell.add(nu.Str(job), SYNC, name="sync", fabrics=[])
         kept = made.job.set(nu.Str(job)) >> bases.belongs(nu.Str(job), root)
         return nuspace.atomic(plane >> one) >> nuspace.atomic(kept)
@@ -64,11 +75,11 @@ def start(root: nu.StrArg) -> nu.Nu:
     Supervised on failure: a crash brings it back, a stop asked for leaves it down.
     """
     clear = nuspace.atomic(control_at(root).stop.set(False))
-    policy = nuspace.system.supervisor.ON_FAILURE
+    policy = nuverse.system_planes.supervisor.ON_FAILURE
 
     def supervised(job: nu.ObjectRef) -> nu.Nu:
         return nuspace.atomic(
-            nuspace.system.supervisor.supervise(nu.Str(job), policy=policy, exists_ok=True)
+            nuverse.system_planes.supervisor.supervise(nu.Str(job), policy=policy, exists_ok=True)
         )
 
     return _job(root) >> clear >> nu.let(supervised, job=nuspace.atomic(made_at(root).job))
@@ -86,13 +97,13 @@ def restart(root: nu.StrArg, slot: nu.IntArg) -> nu.Nu:
     return nuspace.atomic(over) >> start(root)
 
 
-def make_token(root: nu.StrArg, mint: nu.StrArg, name: nu.StrArg | None = None) -> nu.Nu:
+def make_token(root: nu.StrArg, mint: nu.StrArg, name: nu.StrArg | Unset = UNSET) -> nu.Nu:
     """Make ``mint``'s page under the Overview if the root holds none yet, without opening it.
 
     A new page is a row of commits: the plane with its cells and its web row,
     its meta (its mint), then its id kept in the root's state and the root
     in its own (:mod:`nudemos.bases`). It is named ``name`` (the mint when
-    none) until its first run names it by its ticker.
+    unset) until its first run names it by its ticker.
     """
     from .token import CELLS
 
@@ -100,9 +111,7 @@ def make_token(root: nu.StrArg, mint: nu.StrArg, name: nu.StrArg | None = None) 
         TOKEN,
         "Token",
         icon="coins",
-        cells=CELLS,
-        web=nuspace.specs.WebOptions(editable=True, width="board"),
-        backend="async",
+        install=installs.plane(parallel.serve.async_.SOURCE, cells=CELLS, width="board"),
     )
     held = made_at(root).token_planes[mint]
 
@@ -110,10 +119,14 @@ def make_token(root: nu.StrArg, mint: nu.StrArg, name: nu.StrArg | None = None) 
         pid = nu.Str(page)
         meta = nu.Dict.of(mint=mint)
         return (
-            nuspace.specs.add_plane(
-                spec, parent=nu.Str(under), name=mint if name is None else name, into=page
+            spec.install(
+                spec,
+                parent=nu.Str(under),
+                name=node.free_name(nu.Str(under), Slug(mint if name is UNSET else name)),
+                id_into=page,
+                name_into=UNSET,
             )
-            >> nuspace.atomic(nuspace.plane.set_meta(pid, meta))
+            >> nuspace.atomic(nuspace.cell.set_meta(pid, meta))
             >> nuspace.atomic(held.set(pid) >> bases.belongs(pid, root))
         )
 

@@ -56,7 +56,7 @@ from nudemos.mnist.state import Run
 from nudemos.mnist.trainer import Trainer
 
 #: This run's state: the job's own cell's.
-RUN = nuspace.here(Run)
+RUN = nuspace.Cell.from_entry(nuspace.Here.cell).state(Run)
 
 #: This run's hyperparameters, baked in at launch.
 HP = {}

@@ -3,7 +3,7 @@
 The rows are the data: each one a :class:`~nuverse.contents.row.RowContent`
 item of the cell, by row key, so a search by kind finds them and any
 program reads and writes them by address
-(``nuspace.at.cell(id=c).content(RowContent)[key]``). The order, the
+(``nuspace.Cell.from_id(c).entity(RowContent)[key]``). The order, the
 columns and the sort are how this grid shows them, view preferences, so
 they are the cell's own state (:class:`Sheet`): a row no order names (eg
 one a program added) shows last. ``nustd.ui.table.sync`` stores what the
@@ -18,8 +18,10 @@ import nuspace
 import nustd.kv
 import nustd.ui
 import nustd.ui.table
-from nuspace.places import Here
+from nuspace.kernel.here import here_id
 from nuspace.specs import CellSpec, kind_name
+from nuspace.utils import Typed
+from nuverse import installs
 
 from ...contents.row import Row, RowContent
 from .. import source
@@ -60,11 +62,13 @@ class Rows(nu.Shape):
 
 
 def rows(cell: nu.StrArg) -> nustd.kv.DictRef:
-    """``cell``'s rows: ``State.content_cells["nuverse.Row"].cells[cell].entries``, typed by :class:`Row`.
+    """``cell``'s rows: ``State.entities_by_kind["nuverse.Row"].nodes[cell].entries``, typed by :class:`Row`.
 
-    The same items ``nuspace.at.cell(id=cell).content(RowContent)`` holds.
+    The same items ``nuspace.Cell.from_id(cell).entity(RowContent)`` holds.
     """
-    return Rows.entries.with_parent(nuspace.State.content_cells[kind_name(RowContent)].cells[cell])
+    return Rows.entries.with_parent(
+        nuspace.State.entities_by_kind[kind_name(RowContent)].nodes[cell]
+    )
 
 
 class View(nu.Shape):
@@ -84,7 +88,8 @@ class View(nu.Shape):
 
 def out() -> nu.Nu:
     """Seed once, then the grid as the store holds it, for as long as the cell runs."""
-    held, sheet = rows(Here.cell), nuspace.here(Sheet)
+    # Both by the running node's id, a read of Here: sync brackets State alone, no Space read.
+    held, sheet = rows(here_id()), Typed(nuspace.State.nodes[here_id()], Sheet)
     seed = nu.IfDo(
         sheet.seeded.is_null(),
         nu.Sequential(*(held[k].cells.set(cells) for k, cells in SEED.items()))
@@ -99,8 +104,8 @@ def out() -> nu.Nu:
 CELL = CellSpec(
     "table",
     "Table",
-    source(__name__),
     description="An editable data table, each row kept as row content of the cell.",
     group="Text",
     icon="table",
+    install=installs.cell(source(__name__)),
 )

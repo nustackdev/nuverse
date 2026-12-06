@@ -6,7 +6,8 @@ from _support.agents import entries
 from _support.made import MADE
 
 import nu
-from nuspace.places import inside
+from nuspace import Cell
+from nuspace.kernel.here import inside
 from nuverse import agents
 from nuverse.agents import engine
 
@@ -41,7 +42,7 @@ async def _turn(store, plane: str, items: list[dict]) -> dict[str, dict]:
     turn = engine._begin(plane, nu.Str("q1"), nu.Str("go")) >> engine._folding(
         plane, nu.Iter(items)
     )
-    await store.run(inside(_run(turn), plane=plane))
+    await store.run(inside(_run(turn), cell=Cell.from_entry(["root", plane])))
     return {e["key"]: e for e in await entries(store, plane)}
 
 
@@ -150,7 +151,7 @@ async def test_leftovers_close_only_the_open_turn(store):
             "tool:c", {"kind": "tool", "turn": "t1", "tool": {"status": "pending"}}
         )
     )
-    await store.run(inside(engine._close_leftovers(p), plane=p))
+    await store.run(inside(engine._close_leftovers(p), cell=Cell.from_entry(["root", p])))
     held = {e["key"]: e for e in await entries(store, p)}
     assert held["perm:a"]["permission"]["outcome"] == "expired"
     assert held["tool:b"]["tool"]["status"] == "cancelled"

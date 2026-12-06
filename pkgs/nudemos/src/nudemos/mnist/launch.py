@@ -12,7 +12,9 @@
 
 from __future__ import annotations
 
-from nuspace.specs import PlaneSpec, WebOptions
+from nuspace.specs import PlaneSpec
+from nuverse import installs
+from nuverse.progs import parallel
 
 
 __all__ = ["FORM", "PLANE", "RUNS"]
@@ -22,15 +24,18 @@ FORM = """\
 import importlib.util
 
 import nu
+from nu.lang import UNSET
 import nuspace
 import nuspace.web
-import nuspace.specs
-import nuspace.system.supervisor
+import nuspace.ops.node
+import nuverse.system_planes.supervisor
 import nustd.ui
 from nudemos.mnist import views
 from nudemos.mnist.job import launch_source
 from nudemos.mnist.run import PAGE
 from nudemos.mnist.state import JOB, Made, Runs, runs_of
+from nudemos.names import Slug
+from nuverse.progs import parallel
 
 OPTIMIZERS = ["adam", "adamw", "sgd"]
 RATES = ["0.0001", "0.0003", "0.001", "0.003", "0.01", "0.03"]
@@ -84,16 +89,14 @@ def launch(root, hp, name):
     # Three commits: the page, then the job and its cell (it draws nothing), then its id kept, the run listed and the job supervised.
     def made(page, job):
         p, j = nu.Str(page), nu.Str(job)
-        add = nuspace.plane.add(parent=p, name="train", backend="mp", spec=JOB, into=job) >> nuspace.cell.add(
-            j, launch_source(hp), name="train", fabrics=[]
-        )
-        ids = nuspace.at.plane(id=p).state(Made)
+        add = nuspace.plane.add(p, parallel.once.multiproc.SOURCE, spec=JOB, name="train", id_into=job) >> nuspace.cell.add(j, launch_source(hp), name="train", fabrics=[])
+        ids = nuspace.Cell.from_id(p).state(Made)
         kept = ids.job.set(j)
-        listed = nuspace.at.plane(id=root).state(Runs).planes.set_item(p, True)
-        policy = nuspace.system.supervisor.ON_FAILURE
-        up = nuspace.system.supervisor.supervise(j, policy=policy, exists_ok=True)
+        listed = nuspace.Cell.from_id(root).state(Runs).planes.set_item(p, True)
+        policy = nuverse.system_planes.supervisor.ON_FAILURE
+        up = nuverse.system_planes.supervisor.supervise(j, policy=policy, exists_ok=True)
         return (
-            nuspace.specs.add_plane(PAGE, parent=root, name=name, into=page)
+            PAGE.install(PAGE, parent=root, name=nuspace.ops.node.free_name(root, Slug(name)), id_into=page, name_into=UNSET)
             >> nuspace.atomic(add)
             >> nuspace.atomic(kept >> listed >> up)
         )
@@ -128,7 +131,7 @@ def out(plane):
 
     if not READY:
         return defaults() >> notice.set(MISSING) >> nu.ForeverDo(nu.Delay(3600.0))
-    return defaults() >> nu.let(clicks, root=nuspace.atomic(nuspace.Space.planes[plane].parent))
+    return defaults() >> nu.let(clicks, root=nuspace.atomic(nuspace.utils.tree.parent_of(plane)))
 """
 
 
@@ -161,7 +164,7 @@ def out(plane):
         read = pages.linked(views.rows(views.board(nu.Str(root))), "run")
         return nu.Reconcile(nuspace.atomic(runs_change(nu.Str(root))), nu.let(lambda held: runs.set_rows(held), held=nuspace.atomic(read)), every=2.0)
 
-    return nu.let(follow, root=nuspace.atomic(nuspace.Space.planes[plane].parent))
+    return nu.let(follow, root=nuspace.atomic(nuspace.utils.tree.parent_of(plane)))
 """
 
 
@@ -170,7 +173,10 @@ PLANE = PlaneSpec(
     "Launch",
     icon="rocket",
     description="Start MNIST training runs from a form.",
-    web=WebOptions(editable=True, width="board"),
-    cells=(("form", FORM), ("runs", RUNS)),
-    backend="async",
+    install=installs.plane(
+        parallel.serve.async_.SOURCE,
+        cells=(("form", FORM), ("runs", RUNS)),
+        width="board",
+        name="Launch",
+    ),
 )

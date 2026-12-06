@@ -26,6 +26,7 @@ import nu
 import nuspace
 import nustd.kv
 from nuspace import Space
+from nuspace.utils.tree import parent_of
 
 from . import consts, fmt
 from .store import Opened
@@ -77,13 +78,13 @@ class Config(nu.Shape):
 
 def root_of(plane: nu.StrArg) -> nu.Str:
     """The Log root ``plane`` belongs to: itself, or its parent. Bare read, 2 keys."""
-    row = Space.planes[plane]
-    return nu.Str(nu.If(row.spec.fallback("") == SPEC, plane, row.parent))
+    itself = Space.nodes[plane].spec.fallback("") == SPEC
+    return nu.Str(nu.If(itself, plane, parent_of(plane)))
 
 
 def at_root(root: nu.StrArg) -> Config:
     """The root's config: its plane state read through :class:`Config`. Builds refs, reads nothing."""
-    return nuspace.at.plane(id=root).state(Config)
+    return nuspace.Cell.from_id(root).state(Config)
 
 
 def config(root: nu.StrArg) -> nu.Dict:
@@ -138,13 +139,13 @@ def following(root: nu.StrArg, body: Callable[[nu.Dict], nu.Nu]) -> nu.Nu:
 def child(root: nu.StrArg, spec: str) -> nu.Str:
     """The root's child plane made from the spec named ``spec``, ``""`` when there is none. Bare read.
 
-    Walks the root's own children, three as the root makes them: the spec
-    keeps no ids of the child planes it made.
+    Walks the root's own live children, its three planes and three cells as
+    the root makes them: the spec keeps no ids of the child planes it made.
     """
     found = (
-        Space.planes[root]
-        .children.iter()
-        .filter(lambda p: Space.planes[nu.Str(p)].spec.fallback("") == spec)
+        nuspace.plane.children(root)
+        .iter()
+        .filter(lambda p: Space.nodes[nu.Str(p)].spec.fallback("") == spec)
     )
     return nu.Str(nu.str(found.first(default="")))
 

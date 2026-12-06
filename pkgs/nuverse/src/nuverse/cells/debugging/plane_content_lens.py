@@ -9,9 +9,9 @@ from __future__ import annotations
 
 import nu
 import nuspace
-from nuspace.places import Here
-from nuspace.shapes.content import PLANE
+from nuspace.kernel.here import here_container
 from nuspace.specs import CellSpec, content_specs
+from nuverse import installs
 
 from .. import source
 from ._content_lens import picked
@@ -23,16 +23,16 @@ __all__ = ["CELL", "out"]
 
 def out() -> nu.Nu:
     """The dropdown and the picked plane's items as columns, for as long as the cell runs."""
-    held = nuspace.State.content_planes
-    moved = nu.OnAny(*(held[name].planes.on_children_change() for name in content_specs()))
-    return picked(PLANE, plane_options(Here.plane), Here.plane, moved)
+    held = nuspace.State.entities_by_kind
+    moved = nu.OnAny(*(held[name].nodes.on_children_change() for name in content_specs()))
+    return picked(plane_options(here_container()), here_container(), moved)
 
 
 CELL = CellSpec(
     "plane_content_lens",
     "Plane content lens",
-    source(__name__),
     description="Browses one plane's own content items by kind, raw and rendered. This plane first.",
     group="Debugging",
     icon="folder-open",
+    install=installs.cell(source(__name__)),
 )

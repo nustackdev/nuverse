@@ -2,6 +2,38 @@
 
 The full commit stream, every package. Newest first.
 
+- Sweep nuverse onto nuspace cells: Cell paths, UNSET optionals, checks raised when run
+- Follow nuspace moving cell addressing to CellRef and Here into the kernel
+- Follow nuspace reading cell fabrics from the built term
+- Follow nu's meta level and nuspace selectors replacing load rewrites and rules
+- Split parallel progs into once and serve: web planes now stay live for new cells
+- Installs follow the new id and name rules; the home indexer reads creation order
+- Add install builders so plane and cell specs stay short under the new shape
+- Follow nuspace moving init and system plane installs into the kernel
+- Plane progs live under progs, named by policy and placement, with system planes beside
+- Spec cells that draw carry the web class, so pages draw in tabs again
+- History tiles redraw on their plane's rename or icon, not on its cell edits
+- Core prog tests name the prog a plane runs, not a backend
+- Changelog entries trimmed to the fourteen word limit
+- Tests draw cells under their pane, read views, expect permalinks and the live listing
+- Movie and ops demo pages open again, at the doc width that replaced page
+- The planes plane counts every direct child of a plane, with no cap
+- The planes listing test expects the moved system planes on their core progs
+- The supervisor plane records the spec it was installed from, like other spec-made planes
+- Home, search, settings, indexer, pruner and reactions move in as hidden autoseed planes
+- Tests run cells by their chain and put demo jobs under the installed supervisor
+- Runs and Workers show runs, execs and carriers; demo jobs record specs publicly
+- Owlbridge, the research desk and the ops demo install once per space again
+- An agent's engine belongs to one execution, so a restarted engine cell takes over
+- The empty plane is registered and comes first in the add-plane list
+- The supervisor moves in as a hidden plane every new space installs
+- Planes run real core progs: cells as tasks in one process, or a process each
+- The nuverse extension registers specs only; env factories gave way to rules
+- Demos read their state per node, through paths and ids
+- Cells, lenses and log planes read per-node state and items by path or id
+- Demos find roots by spec and cells by name; trainer notes follow pools
+- Log planes found by spec and path, each on the in-process async core prog
+- Planes and cells live as named nodes; specs name the core prog they run
 - Release nuverse 0.3.14, nulog 0.2.9, nudemos 0.1.12 on nu 0.9.1 and nuspace 0.8.2
 - Cells, demos and log viewer follow nu's context frames, values handed to lambdas
 - Demo jobs and tests follow nu's keyword-only Provide signature

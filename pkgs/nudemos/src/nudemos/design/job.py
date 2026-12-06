@@ -20,11 +20,16 @@ from typing import Any
 import nu
 import nuspace
 import nuspace.specs
-import nuspace.system.supervisor
 import nustd.kv
+import nuverse.system_planes.supervisor
+from nu.lang import UNSET
 from nuspace import Space
+from nuspace.ops import node
+from nuverse import installs
+from nuverse.progs import parallel
 
 from .. import bases
+from ..names import Slug
 from . import logo, raster
 from . import spec as specs
 from .draw import tokens_css
@@ -78,17 +83,17 @@ class Made(nu.Shape):
 
 def job_of(page: nu.StrArg) -> nu.Str:
     """A release page's job, ``""`` while it has none. Bare read."""
-    return nu.Str(nuspace.at.plane(id=page).state(Made).job.fallback(""))
+    return nu.Str(nuspace.Cell.from_id(page).state(Made).job.fallback(""))
 
 
 def job_cell(job: nu.StrArg) -> nu.Str:
     """The job's one cell, NULL for a job with none. Bare read: one seek."""
-    return nu.Str(Space.planes[job].cells.first(default=nu.NullForm()))
+    return nu.Str(nuspace.plane.children(job).iter().first(default=nu.NullForm()))
 
 
 def build_at(job: nu.StrArg) -> Build:
     """A release's build, at its job's cell, typed as :class:`Build`."""
-    return nuspace.at.cell(id=job_cell(job)).state(Build)
+    return nuspace.Cell.from_id(job_cell(job)).state(Build)
 
 
 def export_of(base: nu.StrArg) -> nu.Str:
@@ -96,9 +101,9 @@ def export_of(base: nu.StrArg) -> nu.Str:
 
     One page of the plane's first children: the spec makes Export among them.
     """
-    first = nu.List(Space.planes[base].children.keys(limit=_FIRST))
+    first = nu.List(nuspace.plane.children(base)[:_FIRST])
     found = first.iter().filter(
-        lambda p: Space.planes[nu.Str(p)].spec.fallback("") == "design_export"
+        lambda p: Space.nodes[nu.Str(p)].spec.fallback("") == "design_export"
     )
     return nu.str(found.first(default=""))
 
@@ -131,9 +136,7 @@ def cut(base: nu.StrArg, export: nu.StrArg, version: nu.StrArg, spec: nu.Nu) -> 
         PAGE,
         "Release",
         icon="tag",
-        cells=RELEASE,
-        web=nuspace.specs.WebOptions(editable=True, width="board"),
-        backend="async",
+        install=installs.plane(parallel.serve.async_.SOURCE, cells=RELEASE, width="board"),
     )
     held = system(base).release_planes[_slug(version)]
     source = build_source(version, spec)
@@ -142,20 +145,26 @@ def cut(base: nu.StrArg, export: nu.StrArg, version: nu.StrArg, spec: nu.Nu) -> 
         p, j = nu.Str(page), nu.Str(job)
         meta = nu.Dict.of(version=version)
         add = nuspace.plane.add(
-            parent=p, name="build", backend="mp", spec=JOB, into=job
+            p, parallel.once.multiproc.SOURCE, spec=JOB, name="build", id_into=job
         ) >> nuspace.cell.add(j, source, name="build", fabrics=[])
-        ids = nuspace.at.plane(id=p).state(Made)
-        policy = nuspace.system.supervisor.ON_FAILURE
+        ids = nuspace.Cell.from_id(p).state(Made)
+        policy = nuverse.system_planes.supervisor.ON_FAILURE
         kept = (
             held.set(p)
             >> ids.job.set(j)
             >> bases.belongs(p, base)
             >> bases.belongs(j, base)
-            >> nuspace.system.supervisor.supervise(j, policy=policy, exists_ok=True)
+            >> nuverse.system_planes.supervisor.supervise(j, policy=policy, exists_ok=True)
         )
         return (
-            nuspace.specs.add_plane(page_spec, parent=export, name=version, into=page)
-            >> nuspace.atomic(nuspace.plane.set_meta(p, meta) >> add)
+            page_spec.install(
+                page_spec,
+                parent=export,
+                name=node.free_name(export, Slug(version)),
+                id_into=page,
+                name_into=UNSET,
+            )
+            >> nuspace.atomic(nuspace.cell.set_meta(p, meta) >> add)
             >> nuspace.atomic(kept)
         )
 
@@ -262,9 +271,10 @@ import nustd.time
 from nudemos.design import job
 from nudemos.design.job import Build
 from nudemos.design.kit import root_of, system
+from nuspace.utils.tree import parent_of
 
 #: This release's build: the job's own cell's state.
-BUILT = nuspace.here(Build)
+BUILT = nuspace.Cell.from_entry(nuspace.Here.cell).state(Build)
 
 #: This release: its version and the spec it was cut from, baked in when it was cut.
 VERSION = ""
@@ -314,7 +324,7 @@ def one(item):
 
 
 def out(plane):
-    page = nuspace.atomic(nuspace.Space.planes[plane].parent)
+    page = nuspace.atomic(parent_of(plane))
     fresh = nuspace.atomic(
         BUILT.version.set(VERSION) >> BUILT.status.set("building") >> BUILT.done.set(0)
         >> BUILT.index.set([]) >> BUILT.total.set(count()) >> BUILT.started.set(nustd.time.time())

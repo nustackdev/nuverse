@@ -204,8 +204,9 @@ def links(kids):
 
 
 def out(plane):
-    # The spec makes Overview, Monitor and Sync as the root's first three children.
-    first = nuspace.Space.planes[plane].children.keys(limit=3)
+    # The spec makes Overview, Monitor and Sync as the root's first three child planes.
+    kids = nuspace.plane.children(plane).iter()
+    first = kids.filter(lambda p: nuspace.Space.nodes[nu.Str(p)].kind == "plane").to_list()[:3]
     shown = nu.let(lambda kids: links(kids), kids=first)
     return text.set(TEXT) >> nuspace.atomic(shown) >> nu.ForeverDo(nu.Delay(3600.0))
 '''
@@ -270,4 +271,10 @@ def out(plane):
 """)
 
 
-ROOT = (("intro", INTRO), ("sync", BAR), ("tiles", TILES), ("pulse", PULSE), ("launches", LAUNCHES))
+ROOT = (
+    ("intro", INTRO),
+    ("sync", BAR),
+    ("tiles", TILES),
+    ("pulse", PULSE),
+    ("launches", LAUNCHES),
+)

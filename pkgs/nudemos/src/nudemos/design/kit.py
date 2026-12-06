@@ -24,6 +24,7 @@ import nuspace
 import nustd.kv
 import nustd.time
 from nuspace import Space
+from nuspace.utils.tree import parent_of
 
 from .. import bases
 from . import checks, color
@@ -86,17 +87,17 @@ class System(nu.Shape):
 
 def system(base: nu.StrArg) -> System:
     """The Design plane ``base``'s :class:`System`: its plane's state."""
-    return nuspace.at.plane(id=base).state(System)
+    return nuspace.Cell.from_id(base).state(System)
 
 
 def is_root(plane: nu.StrArg) -> nu.Bool:
     """Whether ``plane`` is a Design plane. Bare read."""
-    spec = Space.planes[plane].spec.fallback("")
+    spec = Space.nodes[plane].spec.fallback("")
     return nu.Bool((spec == ROOTS[0]).or_(spec == ROOTS[1]))
 
 
 def _parent(plane: nu.StrArg) -> nu.Str:
-    return nu.Str(Space.planes[plane].parent.fallback(""))
+    return parent_of(plane)
 
 
 def root_of(plane: nu.StrArg) -> nu.Str:
@@ -115,7 +116,7 @@ def root_of(plane: nu.StrArg) -> nu.Str:
     walk = nu.If(
         is_root(plane), plane, nu.If(is_root(up), up, nu.If(is_root(up2), up2, _parent(up2)))
     )
-    held = nuspace.at.plane(id=plane).state(bases.Belongs).base
+    held = nuspace.Cell.from_id(plane).state(bases.Belongs).base
     return nu.Str(nu.If(held.exists(), bases.recorded(plane), walk))
 
 

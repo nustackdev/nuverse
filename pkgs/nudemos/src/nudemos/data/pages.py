@@ -11,7 +11,9 @@ Every dashboard cell is the same few lines: :func:`~.kit.read` a view from
 
 from __future__ import annotations
 
-from nuspace.specs import PlaneSpec, WebOptions
+from nuspace.specs import PlaneSpec
+from nuverse import installs
+from nuverse.progs import parallel
 
 from .cells import BAR, FILTERS, cell
 
@@ -25,9 +27,9 @@ def _page(name: str, label: str, icon: str, description: str, cells: tuple) -> P
         label,
         icon=icon,
         description=description,
-        cells=cells,
-        web=WebOptions(editable=True, width="board"),
-        backend="async",
+        install=installs.plane(
+            parallel.serve.async_.SOURCE, cells=cells, width="board", name=label
+        ),
     )
 
 

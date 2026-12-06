@@ -6,16 +6,19 @@ import asyncio
 import shutil
 
 import pytest
+from _support import fixed
 from _support.agents import until
 
 import nu
 import nuspace
-from nuspace.places import inside
+from nuspace.kernel.here import inside
+from nuspace.utils.tree import parent_of
 from nustd.ui.core import OP_NOTIFY, Frame, WsSession
 from nustd.ui.core.session import Session
 from nuverse import agents
 from nuverse.agents import terms
 from nuverse.cells.agents import chat
+from nuverse.progs import parallel
 
 
 pytestmark = pytest.mark.timeout(30)
@@ -77,10 +80,10 @@ def _installs(monkeypatch, *names: str, sdk: bool = True) -> None:
 
 
 async def _running(store, browser: _Browser) -> asyncio.Task:
-    await store.do(nuspace.plane.add(id="p", backend="async"))
-    await store.do(nuspace.specs.add_cell("p", chat.CELL, id="c"))
+    await store.do(fixed.plane("root", parallel.serve.async_.SOURCE, id="p"))
+    await store.do(fixed.spec_cell("p", chat.CELL, id="c"))
     await store.do(nuspace.Space.info.path.set("/srv/space"))
-    term = inside(chat.out(), plane="p", cell="c")
+    term = inside(chat.out(), cell=nuspace.Cell.from_entry(["root", "p", "c"]))
     return asyncio.create_task(nu.arun(term, store.ctx.bind(Session, browser)))
 
 
@@ -115,7 +118,7 @@ async def _chatting(store, browser: _Browser, monkeypatch) -> tuple[asyncio.Task
     await _wait(lambda: browser.has("start"))
     await asyncio.sleep(0.1)
     browser.notify("start", {"event": "click"})
-    held = nuspace.at.cell(id="c").state(chat.Chat).plane
+    held = nuspace.Cell.from_id("c").state(chat.Chat).plane
     plane = await until(store, held.fallback(""), bool)
     await _wait(lambda: browser.has("composer") and browser.has("status"))
     return task, plane
@@ -134,14 +137,14 @@ async def test_setup_starts_a_chat_and_the_chat_draws_the_trace(store, monkeypat
         assert browser.last("agent") == "claude"
         await asyncio.sleep(0.1)
         browser.notify("start", {"event": "click"})
-        held = nuspace.at.cell(id="c").state(chat.Chat).plane
+        held = nuspace.Cell.from_id("c").state(chat.Chat).plane
         plane = await until(store, held.fallback(""), bool)
         spec = agents.spec(plane)
         assert await store.read(nu.Dict.of(agent=spec.agent, cwd=spec.cwd)) == {
             "agent": "claude",
             "cwd": "/srv/space",
         }
-        assert await store.read(nuspace.Space.planes[plane].parent) == "p"
+        assert await store.read(parent_of(plane)) == "p"
         await _wait(lambda: browser.has("composer"))
         await _wait(lambda: browser.has("status"))
         assert browser.last("title") == {"label": "New chat"}

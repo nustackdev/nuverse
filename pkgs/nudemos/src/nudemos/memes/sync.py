@@ -14,7 +14,9 @@ sync uses ``$NUVERSE_MEMES_RPC``, then the public mainnet endpoint.
 
 from __future__ import annotations
 
-from nuspace.specs import PlaneSpec, WebOptions
+from nuspace.specs import PlaneSpec
+from nuverse import installs
+from nuverse.progs import parallel
 
 from .cells import BAR, cell
 
@@ -149,7 +151,10 @@ PLANE = PlaneSpec(
     "Sync",
     icon="cog",
     description="Where the memes sync reads from, how fast, and from which slot.",
-    web=WebOptions(editable=True, width="board"),
-    cells=(("sync", BAR), ("settings", SETTINGS), ("state", STATE), ("about", ABOUT)),
-    backend="async",
+    install=installs.plane(
+        parallel.serve.async_.SOURCE,
+        cells=(("sync", BAR), ("settings", SETTINGS), ("state", STATE), ("about", ABOUT)),
+        width="board",
+        name="Sync",
+    ),
 )

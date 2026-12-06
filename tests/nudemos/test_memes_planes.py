@@ -11,13 +11,13 @@ import asyncio
 import dataclasses
 import json
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
 
 import nu
 import nuspace
-import nuspace.places
-import nuspace.specs
+import nuspace.kernel.here
 import nuspace.web
 import nustd.http
 import nustd.ui
@@ -27,10 +27,15 @@ from nudemos.memes.chain import decode_block
 from nudemos.memes.job import written
 from nudemos.memes.state import OVERVIEW, TOKEN, made_at, memes_at, overview_of, root_of
 from nuspace import Space
-from nuspace.specs import PlaneSpec, SpecCells
-from nuspace.web.env import session_env
+from nuspace.web.shell import Shell
+from nuspace.web.utils import CellRoot
 from nustd.ui.core import Frame, WsSession
 from nustd.ui.core.session import Session
+from nuverse.progs import parallel
+
+
+if TYPE_CHECKING:
+    from nuspace.specs import PlaneSpec
 
 
 FIXTURES = Path(__file__).parent / "fixtures" / "memes"
@@ -77,40 +82,50 @@ class _Browser(WsSession):
 
 def _small(spec: PlaneSpec) -> PlaneSpec:
     """``spec`` with two launch cards, not twelve: the same cells, a smaller program to check."""
-    cells = tuple((name, src.replace("\nN = 12\n", "\nN = 2\n")) for name, src in spec.cells)
-    return dataclasses.replace(spec, cells=cells, children=tuple(map(_small, spec.children)))
+    cells = tuple(
+        c._replace(source=c.source.replace("\nN = 12\n", "\nN = 2\n")) for c in spec.install.cells
+    )
+    planes = tuple(map(_small, spec.install.planes))
+    return dataclasses.replace(
+        spec, install=dataclasses.replace(spec.install, cells=cells, planes=planes)
+    )
 
 
 #: The memes tree as the tests make it: :func:`_small`, so a run stays quick.
 SMALL = _small(PLANE)
 
 
-async def _seed(store) -> None:
-    """The root ``m`` and its children, and the state a sync over the fixtures writes."""
-    await store.run(nuspace.specs.add_plane(SMALL, "m"))
+async def _seed(store) -> str:
+    """The memes root and its children, and the state a sync over the fixtures writes. The root's id."""
+    m = await store.installed(SMALL)
     book = Book(clock=lambda: 1791888300.0)
     book.tip, book.tip_at, book.epoch = 456413700, book.clock(), 0
     for slot, block in BLOCKS.items():
         book.cursor = slot
         book.on_reply({"what": "block", "slot": slot, "sent": book.clock()}, {"result": block})
-    await store.run(nuspace.atomic(written(memes_at("m"), book.flush())))
+    await store.run(nuspace.atomic(written(memes_at(m), book.flush())))
+    return m
 
 
 async def _cells(store, plane: str) -> dict:
-    """``{cell name: cell id}`` of a plane made from a spec."""
-    return await store.read(nuspace.at.plane(id=plane).state(SpecCells).ids.extract())
+    """``{name: id}`` of a plane's live entries: its cells by the names its spec gave them."""
+    return await store.read(Space.indexes.by_name[plane].ids.extract())
 
 
 async def _kids(store, plane: str) -> list[str]:
-    return await store.read(nu.list(Space.planes[plane].children.keys()))
+    """A plane's live child planes, in order."""
+    kids = nuspace.plane.children(plane).iter()
+    return await store.read(kids.filter(lambda n: Space.nodes[nu.Str(n)].kind == "plane").to_list())
 
 
 async def _drive(store, plane: str, cell: str, quiet: float = 0.25, most: float = 8.0) -> _Browser:
     """Run the cell as the kernel would till it draws and goes quiet, then cancel it. Raises what it raised."""
     browser = _Browser()
-    env = session_env(lambda: "127.0.0.1:9")("s1")
-    load = Space.cells[cell].prog.load(scope={"plane": plane, "cell": cell}, rewrite=env.rewrite)
-    term = nuspace.places.inside(await store.run(nuspace.atomic(load)), plane=plane, cell=cell)
+    rewrite = CellRoot(Shell.viewer, "pane", cell)
+    load = Space.nodes[cell].prog.construct(scope={"plane": plane, "cell": cell}).transform(rewrite)
+    term = nuspace.kernel.here.inside(
+        await store.run(nuspace.atomic(load)), cell=nuspace.Cell.from_entry(["root", plane, cell])
+    )
     task = asyncio.create_task(nu.arun(term, store.ctx.bind(Session, browser)))
     loop = asyncio.get_running_loop()
     deadline, seen, still = loop.time() + most, -1, loop.time()
@@ -129,16 +144,18 @@ async def _drive(store, plane: str, cell: str, quiet: float = 0.25, most: float 
 
 async def test_every_cell_runs_and_draws(store):
     # One seed for every plane: making the memes tree is most of a test's time.
-    await _seed(store)
-    kids = await _kids(store, "m")
-    planes = [(SMALL, "m"), *zip(SMALL.children, kids, strict=True)]
+    m = await _seed(store)
+    kids = await _kids(store, m)
+    planes = [(SMALL, m), *zip(SMALL.install.planes, kids, strict=True)]
     # Every plane finds its root: the root itself, and those its spec hangs under it.
     for _, plane in planes:
-        assert await store.read(root_of(plane)) == "m"
+        assert await store.read(root_of(plane)) == m
     runs = []
     for spec, plane in planes:
         ids = await _cells(store, plane)
-        runs += [(f"{spec.name}.{name}", _drive(store, plane, ids[name])) for name, _ in spec.cells]
+        runs += [
+            (f"{spec.name}.{c.name}", _drive(store, plane, ids[c.name])) for c in spec.install.cells
+        ]
     drawn = dict(
         zip([n for n, _ in runs], await asyncio.gather(*(r for _, r in runs)), strict=True)
     )
@@ -163,57 +180,64 @@ async def test_every_cell_runs_and_draws(store):
 
 
 async def test_opening_a_token_makes_its_page_once_under_the_overview(store):
-    await _seed(store)
+    m = await _seed(store)
     history = nustd.ui.HistoryRef("history")
     session = store.ctx.bind(Session, _Browser())
-    await nu.arun(control.open_token("m", CAP, history), session)
-    page = await store.read(made_at("m").token_planes[CAP])
-    overview = await store.read(overview_of("m"))
-    assert await store.read(Space.planes[overview].spec) == OVERVIEW
-    assert await store.read(Space.planes[page].parent) == overview
-    assert await store.read(Space.planes[page].spec) == TOKEN
-    assert await store.read(Space.planes[page].meta.extract()) == {"mint": CAP}
-    assert await store.read(nuspace.plane.title(page)) == "cap"
-    assert await store.read(Space.planes[page].icon) == "lucide:coins"
-    assert await store.read(nuspace.web.Web.planes[page].width) == "board"
-    assert await store.read(root_of(page)) == "m"
-    await nu.arun(control.open_token("m", CAP, history), session)
+    await nu.arun(control.open_token(m, CAP, history), session)
+    page = await store.read(made_at(m).token_planes[CAP])
+    overview = await store.read(overview_of(m))
+    assert await store.read(Space.nodes[overview].spec) == OVERVIEW
+    assert await store.read(nuspace.utils.tree.parent_of(page)) == overview
+    assert await store.read(Space.nodes[page].spec) == TOKEN
+    assert await store.read(Space.nodes[page].meta.extract()) == {"mint": CAP}
+    assert await store.read(nuspace.cell.title(nuspace.Cell.from_id(page))) == "cap"
+    assert await store.read(Space.nodes[page].icon) == "lucide:coins"
+    assert await store.read(nuspace.web.Web.views[page].width) == "board"
+    assert await store.read(root_of(page)) == m
+    await nu.arun(control.open_token(m, CAP, history), session)
     assert await _kids(store, overview) == [page]
 
 
 async def test_a_block_makes_a_token_page_without_opening_it(store):
-    await _seed(store)
-    await nu.arun(control.make_token("m", CAP, name="CAP"), store.ctx.bind(Session, _Browser()))
-    page = await store.read(made_at("m").token_planes[CAP])
-    overview = await store.read(overview_of("m"))
-    assert await store.read(Space.planes[page].parent) == overview
-    assert await store.read(Space.planes[page].spec) == TOKEN
-    assert await store.read(nuspace.plane.title(page)) == "CAP"
-    assert await store.read(root_of(page)) == "m"
-    await nu.arun(control.make_token("m", CAP, name="CAP"), store.ctx.bind(Session, _Browser()))
+    m = await _seed(store)
+    await nu.arun(control.make_token(m, CAP, name="CAP"), store.ctx.bind(Session, _Browser()))
+    page = await store.read(made_at(m).token_planes[CAP])
+    overview = await store.read(overview_of(m))
+    assert await store.read(nuspace.utils.tree.parent_of(page)) == overview
+    assert await store.read(Space.nodes[page].spec) == TOKEN
+    assert await store.read(nuspace.cell.title(nuspace.Cell.from_id(page))) == "CAP"
+    assert await store.read(root_of(page)) == m
+    await nu.arun(control.make_token(m, CAP, name="CAP"), store.ctx.bind(Session, _Browser()))
     assert await _kids(store, overview) == [page]
 
 
 async def test_a_token_page_shows_its_token(store):
-    await _seed(store)
+    m = await _seed(store)
     history = nustd.ui.HistoryRef("history")
-    await nu.arun(control.open_token("m", CAP, history), store.ctx.bind(Session, _Browser()))
-    page = await store.read(made_at("m").token_planes[CAP])
+    await nu.arun(control.open_token(m, CAP, history), store.ctx.bind(Session, _Browser()))
+    page = await store.read(made_at(m).token_planes[CAP])
     ids = await _cells(store, page)
     head, numbers, trades = await asyncio.gather(
         *(_drive(store, page, ids[name]) for name in ("head", "numbers", "trades"))
     )
     assert head.drawn("title")[-1]["label"] == "dog wif cap"
     assert head.drawn("face")[0]["src"].startswith("data:image/svg+xml")
-    assert await store.read(nuspace.plane.title(page)) == "cap"
+    assert await store.read(nuspace.cell.title(nuspace.Cell.from_id(page))) == "cap"
     assert numbers.tile("mc")[-1]["value"].endswith(" SOL")
     rows = [p["rows"] for p in trades.drawn("table") if isinstance(p, dict) and "rows" in p][-1]
     assert [r["side"] for r in rows] == [{"label": "buy", "variant": "ok"}]
 
 
 def test_the_planes_hang_as_the_docs_say():
-    assert [c.name for c in PLANE.children] == ["memes_overview", "memes_monitor", "memes_sync"]
-    assert [n for n, _ in PLANE.cells] == ["intro", "sync", "tiles", "pulse", "launches"]
-    assert all(dict(p.cells)["sync"] == cells.BAR for p in PLANE.children)
-    assert PLANE.group == "Demos" and PLANE.backend == "async"
-    assert "\nN = 2\n" in dict(SMALL.cells)["launches"]
+    assert [c.name for c in PLANE.install.planes] == [
+        "memes_overview",
+        "memes_monitor",
+        "memes_sync",
+    ]
+    assert [c.name for c in PLANE.install.cells] == ["intro", "sync", "tiles", "pulse", "launches"]
+    assert all(
+        {c.name: c.source for c in p.install.cells}["sync"] == cells.BAR
+        for p in PLANE.install.planes
+    )
+    assert PLANE.group == "Demos" and PLANE.install.prog == parallel.serve.async_.SOURCE
+    assert "\nN = 2\n" in {c.name: c.source for c in SMALL.install.cells}["launches"]

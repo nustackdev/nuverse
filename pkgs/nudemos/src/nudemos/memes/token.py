@@ -24,11 +24,13 @@ __all__ = ["CELLS", "CHART", "HEAD", "NUMBERS", "TRADES"]
 
 #: What every token cell adds to the shared imports: where its token is, and how to read it.
 _PAGE = """\
-from nuspace import Space
+from nudemos.names import Slug
+from nuspace import Cell, Space
+from nuspace.utils.tree import parent_of
 
 
 def mint_of(plane):
-    return nu.str(Space.planes[plane].meta["mint"].fallback(""))
+    return nu.str(Space.nodes[plane].meta["mint"].fallback(""))
 
 
 def view_of(root, mint):
@@ -92,9 +94,11 @@ def draw(v):
 
 def out(plane):
     def build(root, mint):
-        # The page named after the coin's ticker, once it is known.
+        # The page named after the coin's ticker as a name, once it is known, when no sibling holds that name.
         first = nuspace.atomic(view_of(root, mint))
-        named = nu.let(lambda v: nu.IfDo(nu.Bool(v["found"]), nuspace.atomic(nuspace.plane.rename(plane, v["symbol"]))), v=first)
+        free = lambda name: (name != "").and_(Space.indexes.by_name[parent_of(plane)].ids.get_item(name, "") == "")
+        rename = lambda name: nuspace.atomic(nu.IfDo(free(name), nuspace.cell.rename(Cell.from_id(plane), name)))
+        named = nu.let(lambda v: nu.IfDo(nu.Bool(v["found"]), rename(nu.Str(Slug(v["symbol"])))), v=first)
         return named >> following(root, mint, draw)
 
     return on_token(plane, build)
@@ -208,4 +212,9 @@ def out(plane):
 """)
 
 
-CELLS = (("head", HEAD), ("numbers", NUMBERS), ("chart", CHART), ("trades", TRADES))
+CELLS = (
+    ("head", HEAD),
+    ("numbers", NUMBERS),
+    ("chart", CHART),
+    ("trades", TRADES),
+)

@@ -6,8 +6,8 @@
   piece of evidence added on a source page moves the claim, the board, the
   week's digest and the notebook at once.
 - :func:`on_desk`: a cell's body over :data:`DESK`, wherever in the tree
-  the cell's page sits. One desk per space: its plane is keyed :data:`KEY`,
-  so every cell finds it in one index read.
+  the cell's page sits. One desk per space: its plane is the newest made
+  from :data:`SPEC`, so every cell finds it in one index read.
 - Plane ids are minted. The desk keeps them (:class:`Planes`): sections by
   name, sources, claims and runs by key, each run's job, the probe. Any cell
   links any page with one read, never by building an id.
@@ -29,11 +29,15 @@ import nu
 import nuspace
 import nustd.kv
 import nustd.time
+from nu.lang import UNSET
 from nuspace import Space
-from nuspace.specs import PlaneSpec, WebOptions
-from nuspace.utils import MintId
+from nuspace.ops import node
+from nuspace.specs import PlaneSpec
+from nuverse import installs
+from nuverse.progs import parallel
 
-from .. import headless
+from .. import bases, headless
+from ..names import Slug
 from . import views
 
 
@@ -44,8 +48,8 @@ if TYPE_CHECKING:
 __all__ = [
     "BASE_ID",
     "DESK",
-    "KEY",
     "ROOT",
+    "SPEC",
     "Desk",
     "Planes",
     "add_claim",
@@ -73,11 +77,12 @@ ROOT = "research"
 #: ``spec`` of a run's job, and of the probe's.
 RUN_JOB, PROBE_JOB = "research_run_job", "research_probe_job"
 
-#: The desk plane's key: one desk per space.
-KEY = "nudemos_research"
+#: The name the desk's spec registers under: one desk per space, the newest
+#: plane made from it. Spelled out so no module reads the registry while it loads.
+SPEC = "nudemos.research"
 
 #: The desk plane's id, one index read. NULL while the space has no desk.
-BASE_ID = Space.indexes.plane_keys[KEY]
+BASE_ID = bases.newest(SPEC)
 
 
 class Planes(nu.Shape):
@@ -112,7 +117,7 @@ class Desk(nu.Shape):
 
 
 #: The desk, in the desk plane's state: what every page reads and writes.
-DESK = nuspace.at.plane(KEY).state(Desk)
+DESK = nuspace.Cell.from_id(BASE_ID).state(Desk)
 
 
 # --- where things are -----------------------------------------------------------------------
@@ -120,7 +125,7 @@ DESK = nuspace.at.plane(KEY).state(Desk)
 
 def about(plane: nu.StrArg) -> nu.Str:
     """What a page is about, from its meta: a source's, a claim's or a run's key."""
-    return nu.str(Space.planes[plane].meta["subject"].fallback(""))
+    return nu.str(Space.nodes[plane].meta["subject"].fallback(""))
 
 
 def on_desk(plane: str, build: Callable[[nu.Str], nu.Nu]) -> nu.Nu:
@@ -224,26 +229,22 @@ def _page(
     spec = PlaneSpec(
         f"{ROOT}_{kind}",
         kind.title(),
-        cells=tuple(cells),
-        web=WebOptions(editable=True, width="board"),
-        backend="async",
+        install=installs.plane(parallel.serve.async_.SOURCE, cells=cells, width="board"),
     )
 
-    def make(made: nu.ObjectRef, under: nu.ObjectRef) -> nu.Nu:
-        pid = nu.Str(made)
-        marked = nuspace.plane.set_icon(pid, icon) >> nuspace.plane.set_meta(
+    def placed(into: nu.Ref, under: nu.ObjectRef) -> nu.Nu:
+        pid, up = nu.Str(into), nu.Str(under)
+        marked = nuspace.cell.set_icon(pid, icon) >> nuspace.cell.set_meta(
             pid, nu.Dict.of(subject=subject)
         )
-        return (
-            nuspace.specs.add_plane(spec, parent=nu.Str(under), name=name, into=made)
-            >> nuspace.atomic(marked)
-            >> nuspace.atomic(held.set(pid))
-        )
+        named = node.free_name(up, Slug(name))
+        made = spec.install(spec, parent=up, name=named, id_into=into, name_into=UNSET)
+        return made >> nuspace.atomic(marked)
 
-    new = nu.let(
-        lambda made: nu.let(lambda under: make(made, under), under=nuspace.atomic(parent)), made=""
-    )
-    return nu.IfDo(nu.Bool(nuspace.atomic(held.exists())).not_(), new)
+    def make(into: nu.Ref) -> nu.Nu:
+        return nu.let(lambda under: placed(into, under), under=nuspace.atomic(parent))
+
+    return headless.kept(held, make)
 
 
 def wear(held: nu.Nu, icon: nu.StrArg) -> nu.Nu:
@@ -254,10 +255,12 @@ def wear(held: nu.Nu, icon: nu.StrArg) -> nu.Nu:
     pid = nu.Str(held)
     differs = nu.If(
         held.exists(),
-        nuspace.plane.exists(pid).and_(Space.planes[pid].icon.fallback("") != icon),
+        nuspace.cell.exists(nuspace.Cell.from_id(pid)).and_(
+            Space.nodes[pid].icon.fallback("") != icon
+        ),
         False,
     )
-    return nuspace.atomic(nu.IfDo(differs, nuspace.plane.set_icon(pid, icon)))
+    return nuspace.atomic(nu.IfDo(differs, nuspace.cell.set_icon(pid, icon)))
 
 
 #: A source page's icon by its status, and a claim page's by its standing.
@@ -450,23 +453,28 @@ def launch_run(base: nu.Str, run: nu.Nu) -> nu.Nu:
         rd = nu.Dict(r)
         key = nu.Str(rd["key"])
 
-        def job(ids: nu.ObjectRef) -> nu.Nu:
-            page, jid = nu.Str(nu.List(ids)[0]), nu.Str(nu.List(ids)[1])
-            cells = [("ask", source(rd))]
-            make = headless.make(
-                jid, parent=page, name="job", backend="mp", spec=RUN_JOB, cells=cells
-            )
-            return headless.once(jid, make) >> headless.supervise(jid)
+        def job(page: nu.ObjectRef) -> nu.Nu:
+            def make(into: nu.Ref) -> nu.Nu:
+                cells = [("ask", source(rd))]
+                return headless.make(
+                    parent=nu.Str(page),
+                    name="job",
+                    prog=parallel.once.multiproc.SOURCE,
+                    spec=RUN_JOB,
+                    cells=cells,
+                    id_into=into,
+                )
 
-        # The job's id minted and kept with the run's page, then the job under the page.
+            return headless.kept(held, make)
+
+        # The run's page, then its job under the page, its id kept with the run.
         held = DESK.planes.jobs[key]
-        claimed = _keep(base, held.init(MintId("p")))
-        ids = nuspace.atomic(nu.List.of(run_plane(key), held))
+        up = nu.let(lambda jid: headless.supervise(nu.Str(jid)), jid=nuspace.atomic(held))
         return (
             _keep(base, DESK.runs[key].set(rd))
             >> _run_page(base, key, run_title(rd))
-            >> claimed
-            >> nu.let(job, ids=ids)
+            >> nu.let(job, page=nuspace.atomic(run_plane(key)))
+            >> up
         )
 
     return nu.let(made, r=run)
@@ -476,22 +484,23 @@ def start_probe(base: nu.Str) -> nu.Nu:
     """The probe: a headless job under Watch, put under the supervisor. Once per desk."""
     from .job import probe_source
 
-    def made(ids: nu.ObjectRef) -> nu.Nu:
-        pid, watch = nu.Str(nu.List(ids)[0]), nu.Str(nu.List(ids)[1])
-        make = headless.make(
-            pid,
-            parent=watch,
-            name="probe",
-            backend="mp",
-            spec=PROBE_JOB,
-            cells=[("probe", probe_source())],
-        )
-        return headless.once(pid, make) >> headless.supervise(pid)
+    def make(into: nu.Ref) -> nu.Nu:
+        def made(watch: nu.ObjectRef) -> nu.Nu:
+            return headless.make(
+                parent=nu.Str(watch),
+                name="probe",
+                prog=parallel.once.multiproc.SOURCE,
+                spec=PROBE_JOB,
+                cells=[("probe", probe_source())],
+                id_into=into,
+            )
 
-    # Its id minted once and kept on the desk, then the job under Watch.
-    claimed = _keep(base, DESK.planes.probe.init(MintId("p")))
-    ids = nuspace.atomic(nu.List.of(DESK.planes.probe, section_plane("watch")))
-    return claimed >> nu.let(made, ids=ids)
+        return nu.let(made, watch=nuspace.atomic(section_plane("watch")))
+
+    # Made once under Watch, its id kept on the desk, then supervised.
+    held = DESK.planes.probe
+    up = nu.let(lambda pid: headless.supervise(nu.Str(pid)), pid=nuspace.atomic(held))
+    return headless.kept(held, make) >> up
 
 
 # --- what is typed ---------------------------------------------------------------------------

@@ -12,12 +12,13 @@ from _support.made import MADE
 import nu
 import nuspace
 from nuspace.errors import Missing, Refused
-from nuspace.shapes import Space
-from nuspace.specs import SpecCells
+from nuspace.shapes import ROOT, Space
 from nuspace.web import Web
 from nuverse import agents
 from nuverse.agents import terms
+from nuverse.agents.owner import owner_live
 from nuverse.planes import agent as agent_plane
+from nuverse.progs import parallel
 
 
 async def _plane(store, **kw) -> str:
@@ -25,18 +26,20 @@ async def _plane(store, **kw) -> str:
 
 
 async def _live(store, plane: str) -> list[str]:
-    ids = Space.exec.indexes.live.plane_to_plane_runs[plane].ids
+    ids = Space.run_indexes.live_by_node[plane].ids
     return await store.read(nu.If(ids.exists(), nu.list(ids.keys()), []))
 
 
 async def test_add_makes_a_headless_asleep_plane_with_its_spec(store):
     p = await _plane(store, system_prompt="be brief")
-    row = await store.read(Space.planes[p].extract())
-    assert (row["spec"], row["backend"], row["name"]) == ("nuverse.agent", "async", "Agent")
-    assert not await store.read(Web.planes.contains(p))
-    cells = await store.read(nuspace.at.plane(id=p).state(SpecCells).ids.extract())
+    row = await store.read(Space.nodes[p].extract())
+    assert (row["spec"], row["prog"]) == ("nuverse.agent", parallel.once.async_.SOURCE)
+    # Named by its install: the agent plane has no own name, so its id.
+    assert await store.read(nuspace.cell.title(nuspace.Cell.from_id(p))) == p
+    assert not await store.read(Web.views.contains(p))
+    cells = await store.read(Space.indexes.by_name[p].ids.extract())
     assert list(cells) == ["engine"]
-    assert await store.read(Space.cells[cells["engine"]].prog) == agent_plane.ENGINE
+    assert await store.read(Space.nodes[cells["engine"]].prog) == agent_plane.ENGINE
     spec = agents.spec(p)
     held = nu.Dict.of(agent=spec.agent, cwd=spec.cwd, system_prompt=spec.system_prompt)
     assert await store.read(held) == {
@@ -55,11 +58,11 @@ async def test_add_makes_a_headless_asleep_plane_with_its_spec(store):
     assert await _live(store, p) == []
 
 
-def test_add_refuses_an_unknown_agent_and_a_relative_cwd():
+async def test_add_refuses_an_unknown_agent_and_a_relative_cwd(store):
     with pytest.raises(ValueError, match="no agent preset"):
-        agents.add("gpt", "/srv")
+        await store.run(agents.add("gpt", "/srv"))
     with pytest.raises(ValueError, match="absolute"):
-        agents.add("claude", "repo")
+        await store.run(agents.add("claude", "repo"))
 
 
 async def test_ask_appends_and_wakes_an_asleep_plane(store):
@@ -72,23 +75,57 @@ async def test_ask_appends_and_wakes_an_asleep_plane(store):
     assert isinstance(prompt["at"], int)
     runs = await _live(store, p)
     assert len(runs) == 1
-    assert await store.read(Space.exec.plane_runs[runs[0]].by) == "nuverse.agents"
+    assert await store.read(Space.runs[runs[0]].by) == "nuverse.agents"
 
 
 async def test_ask_leaves_a_live_owner_alone_and_wakes_past_a_dead_one(store):
     p = await _plane(store)
-    r = await store.made(nuspace.atomic(nuspace.plane_run.add(p, into=MADE)))
-    await store.do(agents.session(p).owner.set(r))
+    r = await store.made(nuspace.atomic(nuspace.run.add(nuspace.Cell.from_id(p), into=MADE)))
+    # The engine cell's exec in that run owns it: run, exec key, restart token.
+    cell = await store.read(Space.indexes.by_name[p].ids["engine"])
+    begun = nuspace.execs.begin(r, cell, [ROOT, p, cell], version=1, ran="t1", into=MADE)
+    await store.made(nuspace.atomic(begun))
+    await store.do(agents.session(p).owner.set(f"{r}|{cell}|t1"))
     await store.run(agents.ask(p, "one"))
     await store.run(agents.ask(p, "two"))
     assert await _live(store, p) == [r]
     # The owner's run ended without clearing it: the next ask starts one.
-    await store.do(nuspace.plane_run.end(r, "failed", "boom"))
+    await store.do(nuspace.run.end(r, "failed", "boom"))
     await store.run(agents.ask(p, "three"))
     runs = await _live(store, p)
     assert len(runs) == 1
     assert runs != [r]
     assert len(await store.read(nu.list(agents.asks(p).prompts.keys()))) == 3
+
+
+async def test_an_owner_is_live_only_while_its_exec_runs_under_its_token(store):
+    """A restart of the engine cell in the same run is a new owner: the old token is dead."""
+    p = await _plane(store)
+    r = await store.made(nuspace.atomic(nuspace.run.add(nuspace.Cell.from_id(p), into=MADE)))
+    cell = await store.read(Space.indexes.by_name[p].ids["engine"])
+    attempt = await store.made(
+        nuspace.atomic(
+            nuspace.execs.begin(r, cell, [ROOT, p, cell], version=1, ran="t1", into=MADE)
+        )
+    )
+    old, mine = f"{r}|{cell}|t1", f"{r}|{cell}|t2"
+    assert await store.read(owner_live(old)) is True
+    assert await store.read(owner_live(mine)) is False
+    # The next attempt starts under the bumped token: the old owner is no longer live.
+    await store.do(nuspace.execs.end(r, cell, attempt, "interrupted"))
+    await store.made(
+        nuspace.atomic(
+            nuspace.execs.begin(r, cell, [ROOT, p, cell], version=1, ran="t2", into=MADE)
+        )
+    )
+    assert await store.read(owner_live(old)) is False
+    assert await store.read(owner_live(mine)) is True
+    # A run's own body (no exec key) is live while its run is; "" never is.
+    assert await store.read(owner_live(f"{r}||")) is True
+    assert await store.read(owner_live("")) is False
+    await store.do(nuspace.run.end(r, "ok"))
+    assert await store.read(owner_live(f"{r}||")) is False
+    assert await store.read(owner_live(mine)) is False
 
 
 async def test_ask_refuses_blank_text(store):
