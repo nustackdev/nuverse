@@ -13,7 +13,7 @@ _SOURCE = '''\
 """A lens on this plane. Point the shape and the prefix elsewhere to browse something else."""
 
 import nuspace
-from nuspace.places import here_container, here_id
+from nuspace.kernel.here import here_container, here_id
 from nuverse.cells.debugging.lens import out as lens
 
 

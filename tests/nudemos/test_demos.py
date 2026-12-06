@@ -29,7 +29,7 @@ from nudemos import (
     tour,
 )
 from nuspace import Space
-from nuspace.places import inside
+from nuspace.kernel.here import inside
 from nuspace.shapes import CELL
 from nuspace.shapes import PLANE as PLANE_KIND
 from nuspace.web import view

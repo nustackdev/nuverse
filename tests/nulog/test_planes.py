@@ -21,7 +21,7 @@ import nustd.kv
 from nulog import planes
 from nulog.planes import state
 from nuspace import Space
-from nuspace.places import inside
+from nuspace.kernel.here import inside
 from nuspace.web.shell import Shell
 from nuspace.web.specs import Specs, listing
 from nuspace.web.utils import CellRoot

@@ -35,7 +35,7 @@ import nu
 import nuspace
 import nustd.kv
 import nustd.ui
-from nuspace.places import here_container, here_id
+from nuspace.kernel.here import here_container, here_id
 from nuspace.specs import CellSpec
 from nuverse import agents, installs
 

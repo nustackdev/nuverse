@@ -18,7 +18,7 @@ from _support import fixed
 import nu
 import nuspace
 import nustd.blob
-from nuspace.places import inside
+from nuspace.kernel.here import inside
 from nuspace.shapes.content import entries
 from nuspace.web.shell import Shell
 from nuspace.web.utils import CellRoot

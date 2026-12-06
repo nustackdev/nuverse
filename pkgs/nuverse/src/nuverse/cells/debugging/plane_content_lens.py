@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import nu
 import nuspace
-from nuspace.places import here_container
+from nuspace.kernel.here import here_container
 from nuspace.specs import CellSpec, content_specs
 from nuverse import installs
 

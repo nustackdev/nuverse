@@ -16,7 +16,7 @@ import pytest
 
 import nu
 import nuspace
-import nuspace.places
+import nuspace.kernel.here
 import nuspace.web
 import nustd.http
 from nudemos.memes import PLANE, control
@@ -121,7 +121,9 @@ async def _run_job(store, m: str) -> asyncio.Task:
     job = await store.read(made_at(m).job)
     cell = await store.read(nu.List(_cells(job))[0])
     load = Space.nodes[cell].prog.construct(scope={"plane": job, "cell": cell})
-    term = nuspace.places.inside(await store.run(nuspace.atomic(load)), cell=("root", job, cell))
+    term = nuspace.kernel.here.inside(
+        await store.run(nuspace.atomic(load)), cell=("root", job, cell)
+    )
     return asyncio.create_task(nu.arun(term, store.ctx))
 
 

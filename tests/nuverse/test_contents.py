@@ -11,7 +11,7 @@ from _support.made import MADE
 import nu
 import nuspace
 import nuverse
-from nuspace.places import inside
+from nuspace.kernel.here import inside
 from nuspace.shapes import Space, State
 from nuspace.shapes.content import entries
 from nuspace.specs import content_spec, kind_name

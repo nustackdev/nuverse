@@ -16,7 +16,7 @@ from typing import TYPE_CHECKING, Any
 import nu
 import nuspace
 from _support.made import MADE
-from nuspace.places import inside
+from nuspace.kernel.here import inside
 from nuspace.shapes import ROOT
 from nuverse import agents
 from nuverse.agents import engine, terms

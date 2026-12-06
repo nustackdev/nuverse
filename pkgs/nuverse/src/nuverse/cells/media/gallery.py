@@ -21,7 +21,7 @@ import nu
 import nuspace
 import nustd.kv
 import nustd.ui
-from nuspace.places import here_id
+from nuspace.kernel.here import here_id
 from nuspace.shapes.content import entries
 from nuspace.specs import CellSpec
 from nuspace.utils import MintId

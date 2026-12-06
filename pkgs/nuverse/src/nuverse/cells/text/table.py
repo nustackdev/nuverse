@@ -18,7 +18,7 @@ import nuspace
 import nustd.kv
 import nustd.ui
 import nustd.ui.table
-from nuspace.places import here_id
+from nuspace.kernel.here import here_id
 from nuspace.specs import CellSpec, kind_name
 from nuverse import installs
 

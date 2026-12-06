@@ -1,6 +1,6 @@
 """What the blocks read of the running plane's children: exec keys, who is out, what moves the set.
 
-Each reads :class:`~nuspace.places.Here`: the blocks run inside a plane's
+Each reads :class:`~nuspace.kernel.here.Here`: the blocks run inside a plane's
 ``cell_body``, under its run, in whatever process its prog runs.
 """
 
@@ -8,8 +8,8 @@ from __future__ import annotations
 
 import nu
 from nuspace import ops
+from nuspace.kernel.here import Here, here_id
 from nuspace.ops.brackets import atomic
-from nuspace.places import Here, here_id
 from nuspace.shapes import Space
 
 

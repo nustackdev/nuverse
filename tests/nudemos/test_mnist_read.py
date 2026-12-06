@@ -12,7 +12,7 @@ from _support import fixed
 
 import nu
 import nuspace
-import nuspace.places
+import nuspace.kernel.here
 from nudemos.mnist import views
 from nudemos.mnist.ink import blank
 from nudemos.mnist.interactions import Classify, Holds, MnistDigit, Use
@@ -106,7 +106,7 @@ async def _trained(store, parent: str = "root") -> None:
         >> fixed.cell("job", source, id="job_main", fabrics=[])
     )
     load = Space.nodes["job_main"].prog.construct(scope={"plane": "job", "cell": "job_main"})
-    term = nuspace.places.inside(
+    term = nuspace.kernel.here.inside(
         await store.run(nuspace.atomic(load)), cell=("root", "job", "job_main")
     )
     await asyncio.wait_for(nu.arun(term, store.ctx), 60)

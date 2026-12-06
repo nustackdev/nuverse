@@ -20,7 +20,7 @@ import nuspace
 import nuspace.web as web
 import nustd.kv
 import nuverse
-from nuspace.places import inside
+from nuspace.kernel.here import inside
 from nuspace.shapes import ROOT, Space
 from nuspace.shapes.content import address
 from nuspace.shapes.node import NOOP
@@ -615,7 +615,7 @@ async def test_a_search_walks_only_the_live_holders_of_its_kind(store, monkeypat
     from virtuals.container import container_ops
 
     import nuspace
-    from nuspace.places import inside
+    from nuspace.kernel.here import inside
 
     scanned = []
     strict, absent = container_ops._strict_child_scan, container_ops.scan_or_absent

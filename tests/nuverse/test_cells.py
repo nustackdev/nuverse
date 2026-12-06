@@ -12,7 +12,7 @@ from _support import fixed
 import nu
 import nuspace
 import nuverse
-from nuspace.places import inside
+from nuspace.kernel.here import inside
 from nuspace.shapes.content import kind_name
 from nuspace.utils.tree import parent_of
 from nuspace.web.shell import Shell

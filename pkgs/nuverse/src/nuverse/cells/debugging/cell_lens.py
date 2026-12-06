@@ -62,7 +62,7 @@ _SOURCE = f'''\
 """A lens on one cell of this plane, picked from a dropdown. Point the shape and the prefix elsewhere to browse something else of it."""
 
 import nuspace
-from nuspace.places import here_container, here_id
+from nuspace.kernel.here import here_container, here_id
 from {__name__} import out as lens
 
 

@@ -17,7 +17,7 @@ import nuspace
 import nustd.kv
 import nustd.ui
 import nuverse
-from nuspace.places import here_id, inside
+from nuspace.kernel.here import here_id, inside
 from nuspace.shapes import Space
 from nuspace.specs import registered_name
 from nuspace.web import Web

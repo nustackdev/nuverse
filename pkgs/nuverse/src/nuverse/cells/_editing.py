@@ -34,7 +34,7 @@ import nustd.ui
 from nu.engine import Declared
 from nu.lang import ScalarQuery
 from nuspace.errors import Exists, Missing, Refused
-from nuspace.places import here_container, here_id
+from nuspace.kernel.here import here_container, here_id
 from nuspace.shapes.content import entries
 from nuspace.shapes.node import ROOT
 from nuspace.specs import content_spec, content_specs

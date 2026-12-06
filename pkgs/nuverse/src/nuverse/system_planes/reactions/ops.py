@@ -20,8 +20,8 @@ import nu
 import nu.meta
 from nuspace import ops
 from nuspace.errors import Missing
+from nuspace.kernel.here import at
 from nuspace.ops.brackets import atomic
-from nuspace.places import at
 from nuspace.shapes import ROOT, Space
 from nuspace.utils import keys_of
 from nuspace.utils.checks import node_live, refuse
@@ -48,7 +48,7 @@ import nu
 import nustd.kv
 import nuspace
 from nuspace import Space, State
-from nuspace.places import here_id
+from nuspace.kernel.here import here_id
 from nuverse.system_planes.reactions import react
 """
 

@@ -13,7 +13,7 @@ import nuspace
 import nuspace.web
 import nustd.kv
 import nustd.ui
-from nuspace.places import here_container
+from nuspace.kernel.here import here_container
 from nuspace.specs import CellSpec
 from nuverse import installs
 from nuverse.planes import empty

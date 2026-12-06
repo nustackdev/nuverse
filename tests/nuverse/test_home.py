@@ -17,7 +17,7 @@ from _support.system import catch_up, install_indexer
 import nu
 import nuspace
 import nuspace.web as web
-from nuspace.places import inside
+from nuspace.kernel.here import inside
 from nuspace.shapes import ROOT, Space
 from nustd.ui import Session
 from nuverse.system_planes import home

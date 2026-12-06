@@ -10,8 +10,8 @@ from typing import TYPE_CHECKING
 import nu
 from nuspace import cell_body, ops
 from nuspace.kernel import lost_text
+from nuspace.kernel.here import Here
 from nuspace.ops.brackets import atomic
-from nuspace.places import Here
 from nuspace.shapes import EXIT_FAILED, Space
 from nuspace.utils.policies import report
 

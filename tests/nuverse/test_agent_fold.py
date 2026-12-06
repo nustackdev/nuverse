@@ -6,7 +6,7 @@ from _support.agents import entries
 from _support.made import MADE
 
 import nu
-from nuspace.places import inside
+from nuspace.kernel.here import inside
 from nuverse import agents
 from nuverse.agents import engine
 

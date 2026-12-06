@@ -11,7 +11,7 @@ from _support.agents import until
 
 import nu
 import nuspace
-from nuspace.places import inside
+from nuspace.kernel.here import inside
 from nuspace.utils.tree import parent_of
 from nustd.ui.core import OP_NOTIFY, Frame, WsSession
 from nustd.ui.core.session import Session

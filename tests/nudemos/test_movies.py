@@ -11,7 +11,7 @@ from _support import fixed
 
 import nu
 import nuspace
-import nuspace.places
+import nuspace.kernel.here
 import nuspace.web
 from nudemos.movies import PLANE, cells, kit
 from nudemos.movies.data import FILMS, slug
@@ -116,7 +116,9 @@ async def _run(store, plane: str, cell: str, browser: _Browser) -> asyncio.Task:
     """The cell's program run as the kernel runs it, inside its ``Here`` frame."""
     rewrite = CellRoot(Shell.viewer, "pane", cell)
     load = Space.nodes[cell].prog.construct(scope={"plane": plane, "cell": cell}).transform(rewrite)
-    term = nuspace.places.inside(await store.run(nuspace.atomic(load)), cell=("root", plane, cell))
+    term = nuspace.kernel.here.inside(
+        await store.run(nuspace.atomic(load)), cell=("root", plane, cell)
+    )
     return asyncio.create_task(nu.arun(term, store.ctx.bind(Session, browser)))
 
 

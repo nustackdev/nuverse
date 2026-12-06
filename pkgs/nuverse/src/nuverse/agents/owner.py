@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import nu
 from nuspace import execs
-from nuspace.places import Here
+from nuspace.kernel.here import Here
 from nuspace.shapes import Space
 
 

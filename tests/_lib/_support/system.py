@@ -2,7 +2,7 @@
 
 A system plane's id is minted, so a test asks for it by its name under
 root. A program that reads its own plane (``nuspace.at("..")``) runs inside
-a cell run; a test runs it with :class:`~nuspace.places.Here` bound to that
+a cell run; a test runs it with :class:`~nuspace.kernel.here.Here` bound to that
 plane. The service planes boot through ``/.init``, so their installs here
 seed it first (``init.ensure``, idempotent).
 """
@@ -11,8 +11,8 @@ from __future__ import annotations
 
 import nu
 from nuspace.kernel import init
+from nuspace.kernel.here import inside
 from nuspace.kernel.init import plane_named
-from nuspace.places import inside
 from nuspace.shapes import ROOT
 from nuspace.specs import registered_name
 from nuspace.web.driver import ensure_favorites

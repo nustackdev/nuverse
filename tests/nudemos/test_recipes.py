@@ -20,7 +20,7 @@ from nu import Context
 from nudemos import recipes
 from nudemos.recipes import meridian
 from nuspace import Space
-from nuspace.places import inside
+from nuspace.kernel.here import inside
 from nuspace.web import url
 from nuspace.web.shell import Shell
 from nuspace.web.utils import CellRoot

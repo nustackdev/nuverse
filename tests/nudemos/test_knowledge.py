@@ -252,7 +252,7 @@ async def test_a_doc_page_links_the_pages_the_base_made(store) -> None:
 
     import nu
     import nuspace
-    import nuspace.places
+    import nuspace.kernel.here
     import nuspace.specs
     from nudemos.knowledge import PLANE, kit
     from nuspace import Space
@@ -279,7 +279,7 @@ async def test_a_doc_page_links_the_pages_the_base_made(store) -> None:
     load = (
         Space.nodes[cell].prog.construct(scope={"plane": pricing, "cell": cell}).transform(rewrite)
     )
-    term = nuspace.places.inside(
+    term = nuspace.kernel.here.inside(
         await store.run(nuspace.atomic(load)), cell=("root", pricing, cell)
     )
     browser = Browser()

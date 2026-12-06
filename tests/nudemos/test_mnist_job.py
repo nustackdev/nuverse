@@ -14,7 +14,7 @@ from _support import fixed
 
 import nu
 import nuspace
-import nuspace.places
+import nuspace.kernel.here
 from nudemos.mnist.interactions import Evaluate, Histograms, Predict, TrainChunk
 from nudemos.mnist.job import job_source
 from nudemos.mnist.state import Run
@@ -127,7 +127,7 @@ async def _load(store, cell: str) -> nu.Nu:
 
 
 async def _start(store, cell: str) -> asyncio.Task:
-    term = nuspace.places.inside(await _load(store, cell), cell=("root", "job", cell))
+    term = nuspace.kernel.here.inside(await _load(store, cell), cell=("root", "job", cell))
     return asyncio.create_task(nu.arun(term, store.ctx))
 
 

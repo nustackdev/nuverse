@@ -17,7 +17,7 @@ The two shapes a prog takes::
     def out():
         return dispatch()  # once: over when every child is
 
-Both read :class:`~nuspace.places.Here`: they run inside a plane's
+Both read :class:`~nuspace.kernel.here.Here`: they run inside a plane's
 ``cell_body``, under its run. A child plane started here runs its own prog
 in turn.
 """

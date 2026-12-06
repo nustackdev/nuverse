@@ -19,8 +19,8 @@ import nu
 import nuspace
 import nuverse
 from nuspace.kernel import init
+from nuspace.kernel.here import here_id, inside
 from nuspace.kernel.init import ensure, plane_named
-from nuspace.places import here_id, inside
 from nuspace.shapes import ROOT, Space, State
 from nuspace.web import Web, url
 from nuspace.web.shell import Shell

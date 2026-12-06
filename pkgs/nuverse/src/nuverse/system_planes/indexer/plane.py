@@ -44,10 +44,10 @@ from typing import TYPE_CHECKING
 
 import nu
 import nustd.kv
+from nuspace.kernel.here import at
 from nuspace.kernel.init import install as installed
 from nuspace.kernel.init import plane_named
 from nuspace.ops.brackets import atomic
-from nuspace.places import at
 from nuspace.shapes import Space
 from nuspace.specs import PlaneSpec, registered_name
 from nuspace.utils.tree import parent_of

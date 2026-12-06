@@ -221,7 +221,7 @@ async def test_the_first_open_seeds_once(store):
 
     import nu
     import nuspace
-    import nuspace.places
+    import nuspace.kernel.here
     from nuspace import Space
     from nuspace.utils.tree import parent_of
     from nuspace.web.shell import Shell
@@ -243,7 +243,9 @@ async def test_the_first_open_seeds_once(store):
     s = kit.system(d)
 
     async def opened() -> None:
-        term = nuspace.places.inside(await store.run(nuspace.atomic(load)), cell=("root", d, cell))
+        term = nuspace.kernel.here.inside(
+            await store.run(nuspace.atomic(load)), cell=("root", d, cell)
+        )
         task = asyncio.create_task(nu.arun(term, store.ctx.bind(Session, Browser())))
         try:
             for _ in range(400):
