@@ -1,9 +1,9 @@
 """What the capture Cells share: a take recorded in the tab, kept as the cell's File item.
 
-A mic or camera cell keeps one :class:`~nuverse.contents.file.FileContent`
+A mic or camera cell keeps one :class:`~nuverse.entities.file.File`
 item, as an audio or image cell does (:mod:`._media`): the cell's own
 ``value`` unless its Config points it elsewhere. The kept file draws above
-by its type (:func:`~nuverse.contents.file.draw`), from the blob store, so
+by its type (:func:`~nuverse.entities.file.draw`), from the blob store, so
 every tab and every cell on the item shows it.
 
 A take reads as an upload (``nustd.ui.MicCaptureRef``,
@@ -21,7 +21,7 @@ from typing import TYPE_CHECKING
 import nu
 import nustd.ui
 
-from ...contents.file import slots
+from ...entities.file import slots
 from .._editing import ENTRY
 from ._media import keeping
 
@@ -29,7 +29,7 @@ from ._media import keeping
 if TYPE_CHECKING:
     from nu.domains.shape import Slot
 
-    from ...contents.file import File
+    from ...entities.file import File
 
 
 __all__ = ["Parts", "keep", "order", "parts", "shown"]

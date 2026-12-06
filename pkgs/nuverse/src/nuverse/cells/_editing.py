@@ -4,7 +4,7 @@ An editor of one item (a text input, a number input, ...) edits its own
 cell's :data:`ITEM` by default. Its Config's Item tab can point it at
 another item of its kind: the scope's level (a cell, a plane, the space),
 the scope's id or path (blank for this cell or this plane; an inline switch
-says which the input holds, id by default) and the item's content key
+says which the input holds, id by default) and the item's key
 (blank for :data:`ITEM`). Where it points is the cell's own state
 (:class:`Target`), so two editors pointed at one item edit it together, and
 a program can point one by writing it
@@ -33,11 +33,11 @@ import nustd.kv
 import nustd.ui
 from nu.engine import Declared
 from nu.lang import UNSET, ScalarQuery, Unset
+from nuspace.entity import entries
 from nuspace.errors import Exists, Missing, Refused
 from nuspace.kernel.here import here_container, here_id
-from nuspace.shapes.content import entries
 from nuspace.shapes.node import ROOT
-from nuspace.specs import content_spec, content_specs
+from nuspace.specs import entity_spec, entity_specs
 from nustd.ui.core import Ref as UiRef
 
 
@@ -46,7 +46,7 @@ if TYPE_CHECKING:
 
     from nu.domains.shape import Slot, StructuredRef
     from nu.lang.runtime import Runtime
-    from nuspace.shapes.content import Content
+    from nuspace.entity import Entity
 
 
 __all__ = [
@@ -98,7 +98,7 @@ __all__ = [
 #: items are the root plane's.
 CELL, PLANE, SPACE = "cell", "plane", "space"
 
-#: The content key of the item an editor edits when its Config names none.
+#: The key of the item an editor edits when its Config names none.
 ITEM = "value"
 
 #: The scope levels a Config offers.
@@ -148,7 +148,7 @@ ROWS = 2
 LEVEL = nustd.ui.SelectRef.slot(options=LEVEL_OPTIONS, size="sm")
 
 #: The select a viewer's Config picks the kind with, the control of a "Kind" row.
-KIND = nustd.ui.SelectRef.slot(placeholder="No content kinds registered", size="sm")
+KIND = nustd.ui.SelectRef.slot(placeholder="No entity kinds registered", size="sm")
 
 #: The scope's id or path, the control of an "Identity" row.
 IDENTITY = nustd.ui.InputRef.slot(placeholder="This cell or plane", size="sm")
@@ -156,7 +156,7 @@ IDENTITY = nustd.ui.InputRef.slot(placeholder="This cell or plane", size="sm")
 #: The switch at the end of the "Identity" row: what the identity is.
 BY = nustd.ui.SegmentedControlRef.slot(options=BY_OPTIONS, value=BY_ID, size="sm")
 
-#: The item's content key, the control of a "Key" row.
+#: The item's key, the control of a "Key" row.
 KEY = nustd.ui.InputRef.slot(placeholder=ITEM, size="sm")
 
 
@@ -264,7 +264,7 @@ def pointed(
 
     ``level`` is a python str, one of the three; the node id (root's for
     the space) and the key are terms, so ``body`` builds the item's ref on
-    them (:func:`~nuspace.shapes.content.entries`).
+    them (:func:`~nuspace.entity.entries`).
 
     Named by path (``../notes``, ``/team``, ``~id/draft``; relative paths
     from this cell), the scope is resolved to its id, one read per segment,
@@ -310,7 +310,7 @@ def pointed(
 
 
 def editing(
-    kind: type[Content[Any]],
+    kind: type[Entity],
     body: Callable[[Any], nu.Nu],
     *,
     missing: Callable[[nu.Str], nu.Nu] | None = None,
@@ -393,7 +393,7 @@ def named() -> tuple[nu.Nu, list[nu.Nu]]:
 
 
 def editor(
-    kind: type[Content[Any]],
+    kind: type[Entity],
     body: Callable[[Any], nu.Nu],
     *,
     first: nu.Nu | Unset = UNSET,
@@ -463,7 +463,7 @@ def bounded(state: nu.Shape, control: nu.Nu) -> tuple[nu.Nu, list[nu.Nu]]:
 
 def kind_options() -> list[dict[str, str]]:
     """The installed kinds as select options, ``{value: name, label}``, off the registry where the cell is built."""
-    return [{"value": name, "label": spec.label} for name, spec in content_specs().items()]
+    return [{"value": name, "label": spec.label} for name, spec in entity_specs().items()]
 
 
 def _ui(ref: StructuredRef) -> bool:
@@ -480,10 +480,10 @@ class ForKind(ScalarQuery):
     """The term ``build(kind, *args)`` makes for a kind known only at run time. Run it with ``nu.MEval``.
 
     The kind is found by name, through its installed spec
-    (:func:`~nuspace.specs.content_spec`), and ``build`` called with it and
+    (:func:`~nuspace.specs.entity_spec`), and ``build`` called with it and
     the arguments' values, plain python, so it can use the kind's own
     behaviors (``find``, ``render``) and build refs on it
-    (:func:`~nuspace.shapes.content.entries`). What it builds is a program of
+    (:func:`~nuspace.entity.entries`). What it builds is a program of
     its own: its bare ui chains land under ``under``, and each of its store
     accesses is bracketed (``nuspace.bracketed``). Places in it resolve as
     the cell's own do.
@@ -500,7 +500,7 @@ class ForKind(ScalarQuery):
 
     Raises:
         LookupError: When it runs, no installed kind has the name
-            (:func:`~nuspace.specs.content_spec`).
+            (:func:`~nuspace.specs.entity_spec`).
     """
 
     _structural = Declared(value=frozenset({1}), name="structural")
@@ -516,7 +516,7 @@ class ForKind(ScalarQuery):
         self.build = build
 
     def _term(self, kind: object, args: Sequence[object]) -> nu.Nu:
-        made = self.build(content_spec(str(kind)).kind, *args)
+        made = self.build(entity_spec(str(kind)).kind, *args)
         return nuspace.bracketed(landed(made, self._children[1]))
 
     def _compile(self, nid: int, children: tuple[Callable, ...]) -> Callable:
@@ -536,12 +536,12 @@ class ForKind(ScalarQuery):
         return athunk
 
 
-def render(kind: type[Content[Any]], node: str, key: str) -> nu.Nu:
+def render(kind: type[Entity], node: str, key: str) -> nu.Nu:
     """One item drawn in full by its kind's ``render``: a :class:`ForKind` build."""
     return kind.render(entries(kind, node)[key])
 
 
-def render_hit(kind: type[Content[Any]], node: str, key: str) -> nu.Nu:
+def render_hit(kind: type[Entity], node: str, key: str) -> nu.Nu:
     """One item drawn as a search hit by its kind's ``render_hit``: a :class:`ForKind` build."""
     return kind.render_hit(entries(kind, node)[key])
 

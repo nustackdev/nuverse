@@ -6,14 +6,16 @@ What number input and slider cells keep, one item each.
 from __future__ import annotations
 
 import nu
+import nuspace
 import nustd.kv
 import nustd.ui
+from nu.lang import NULL
 from nu.lang.sentinels import UNSET, Unset
-from nuspace.shapes.content import Content
-from nuspace.specs import ContentSpec
+from nuspace.entity import NUMBER_INPUT, SearchField
+from nuspace.specs import EntitySpec
 
 
-__all__ = ["CONTENT", "Number", "NumberContent", "Shown"]
+__all__ = ["ENTITY", "Number", "Shown"]
 
 
 def _shown(value: float) -> str:
@@ -24,14 +26,10 @@ def _shown(value: float) -> str:
 Shown = nu.host(_shown, name="NumberShown")
 
 
-class Number(nu.Shape):
-    """A number item: the value."""
+class Number(nuspace.Entity, name="nuverse.Number"):
+    """The number kind: the value, matched within bounds, drawn as a person writes it."""
 
     value = nustd.kv.FloatRef.slot()
-
-
-class NumberContent(Content[Number], name="nuverse.Number"):
-    """The number kind: matched within bounds, drawn as a person writes it."""
 
     @classmethod
     def match(
@@ -54,15 +52,26 @@ class NumberContent(Content[Number], name="nuverse.Number"):
         return nu.Bool(nu.And(*checks))
 
     @classmethod
-    def render(cls, item: Number) -> nu.Nu:
-        """The value as a stat, ``0`` before one is set."""
-        return nustd.ui.StatRef("view").set_value(Shown(item.value.fallback(0.0)))
+    def search_fields(cls) -> list[SearchField]:
+        """The bounds, both included."""
+        return [SearchField("min", NUMBER_INPUT, "Min"), SearchField("max", NUMBER_INPUT, "Max")]
 
     @classmethod
-    def render_hit(cls, item: Number) -> nu.Nu:
-        """The value on one line."""
-        return nustd.ui.TextRef("hit").set(Shown(item.value.fallback(0.0)))
+    def repr(cls, item: Number) -> nu.Str:
+        """The value as a person writes it, ``0`` before one is set."""
+        return nu.Str(Shown(item.value.fallback(0.0)))
+
+    @classmethod
+    def render(cls, item: Number) -> nu.Nu:
+        """The value as a stat, ``0`` before one is set."""
+        return nustd.ui.StatRef("view").set_value(cls.repr(item))
+
+    @classmethod
+    def render_form(cls, item: Number = NULL) -> nu.Nu:
+        """The value in a number input, ``0`` for a new one."""
+        value = 0.0 if item is NULL else item.value.fallback(0.0)
+        return nustd.ui.NumberInputRef("form").set(value)
 
 
 #: The spec nuverse registers the kind with, as ``nuverse.Number``.
-CONTENT = ContentSpec(NumberContent, description="A number, found within bounds.")
+ENTITY = EntitySpec(Number, description="A number, found within bounds.")

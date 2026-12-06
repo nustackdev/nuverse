@@ -70,7 +70,7 @@ SOURCE = "https://github.com/nustackdev/nuspace"
 #: The nav row's planes: ``(role, what it is, its keys)``, in the sidebar's order.
 NAV = (
     ("home", "A live pulse of the space", ["mod", "shift", "H"]),
-    ("search", "Find content across the space", ["mod", "K"]),
+    ("search", "Find entities across the space", ["mod", "K"]),
     ("settings", "This page", ["mod", ","]),
 )
 

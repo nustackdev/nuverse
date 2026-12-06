@@ -12,7 +12,7 @@
   prose, agents, media, inputs, planes, items, lenses, examples.
 - :mod:`.agents`: a coding agent run on a headless plane, which the
   agents cells view.
-- :mod:`.contents`: the content kinds the Cells keep their findable data
+- :mod:`.entities`: the entity kinds the Cells keep their findable data
   in, Text, Number, Flag, Date, Row and File.
 
 nuspace finds this package through the ``nuspace.extensions`` entry point,
@@ -33,9 +33,9 @@ __all__ = ["extension"]
 
 
 def extension() -> Extension:
-    """Every nuverse Plane, Cell and content kind, as one extension.
+    """Every nuverse Plane, Cell and entity kind, as one extension.
 
-    Each spec lives beside its code, ``PLANE``, ``CELL`` or ``CONTENT`` in
+    Each spec lives beside its code, ``PLANE``, ``CELL`` or ``ENTITY`` in
     its module, gathered here in order: Planes as the picker lists them
     (the empty plane first; dot-named system ones hidden from it, last,
     the reactions before the indexer and the pruner, which add a reaction),
@@ -66,8 +66,8 @@ def extension() -> Extension:
     from .cells.media import audio, camera, file, gallery, image, mic, video
     from .cells.planes import plane
     from .cells.text import table, text_editor
-    from .contents import date, flag, number, row, text
-    from .contents import file as file_kind
+    from .entities import date, flag, number, row, text
+    from .entities import file as file_kind
     from .planes import empty, jobs, planes, quickstart, runs, workers
     from .system_planes.home import plane as home
     from .system_planes.indexer import plane as indexer
@@ -113,5 +113,5 @@ def extension() -> Extension:
     return Extension(
         planes=tuple(m.PLANE for m in (empty, quickstart, jobs, runs, workers, planes, *system)),
         cells=tuple(m.CELL for m in cells),
-        contents=tuple(m.CONTENT for m in (text, number, flag, date, row, file_kind)),
+        entities=tuple(m.ENTITY for m in (text, number, flag, date, row, file_kind)),
     )

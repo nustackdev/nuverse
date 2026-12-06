@@ -2,27 +2,26 @@
 
 Its Config names the kind, by name, from the installed kinds
 (:mod:`._editing`); left as it is, text. It lists every item of the kind,
-from every scope, as ``Content.find`` walks them, each drawn with its kind's
+from every scope, as ``Entity.search`` walks them, each drawn with its kind's
 ``render_hit`` and a Pick button. The picked item's address,
 ``{"kind", "node", "key"}``
-(:func:`nuspace.shapes.content.address`), is the cell's own state,
+(:func:`nuspace.entity.address`), is the cell's own state,
 :data:`LINK`: a program follows the link with
-``nuspace.specs.content_spec(kind).kind`` and
-:func:`~nuspace.shapes.content.entries`. One item relates to another by
+``nuspace.specs.entity_spec(kind).kind`` and
+:func:`~nuspace.entity.entries`. One item relates to another by
 address, never by holding it.
 """
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 import nu
 import nuspace
 import nustd.kv
 import nustd.ui
-from nuspace.shapes.content import kind_name
 from nuspace.shapes.node import ROOT
-from nuspace.specs import CellSpec
+from nuspace.specs import CellSpec, kind_name
 from nuverse import installs
 
 from .. import source
@@ -41,7 +40,7 @@ from .._editing import (
 
 
 if TYPE_CHECKING:
-    from nuspace.shapes.content import Content
+    from nuspace.entity import Entity
 
 
 __all__ = ["CELL", "LINK", "Link", "out"]
@@ -105,7 +104,7 @@ class About(nustd.ui.Column):
 
     # Where the item's hit lands.
     hit = nustd.ui.ColumnRef.slot()
-    # Its scope, then its content key.
+    # Its scope, then its key.
     where = nustd.ui.LineRef.slot()
 
 
@@ -136,7 +135,7 @@ def _drawn(address: nu.Nu, under: nu.Nu, *, catch: nu.Nu) -> nu.Nu:
     return nu.TryCatch(drawn, catch=lambda _: catch)
 
 
-def _candidates(kind: type[Content[Any]]) -> nu.Nu:
+def _candidates(kind: type[Entity]) -> nu.Nu:
     """Every item of ``kind``, each with Pick, listed again whenever an item of the kind changes."""
     rows = Candidates.rows
 
@@ -175,7 +174,9 @@ def _candidates(kind: type[Content[Any]]) -> nu.Nu:
 
     # Any item of the kind, at any node: its one subtree.
     changed = nuspace.State.entities_by_kind[kind_name(kind)].on_change()
-    return nu.ReactLatest(changed, nu.let(listed, found=nuspace.atomic(kind.find())), initial=True)
+    return nu.ReactLatest(
+        changed, nu.let(listed, found=nuspace.atomic(kind.search())), initial=True
+    )
 
 
 def _shown(held: nu.Nu) -> nu.Nu:

@@ -1,6 +1,6 @@
 """A switch cell: one on or off, a Flag item, flipped in place and kept live both ways.
 
-The on or off is a :class:`~nuverse.contents.flag.FlagContent` item: the
+The on or off is a :class:`~nuverse.entities.flag.Flag` item: the
 cell's own ``value`` unless its Config points it elsewhere
 (:mod:`._editing`). Its label is the cell's name, edited under Config.
 """
@@ -12,7 +12,7 @@ import nustd.ui
 from nuspace.specs import CellSpec
 from nuverse import installs
 
-from ...contents.flag import Flag, FlagContent
+from ...entities.flag import Flag
 from .. import source
 from .._editing import ENTRY, editor
 
@@ -35,13 +35,13 @@ def _edit(item: Flag) -> nu.Nu:
 
 def out() -> nu.Nu:
     """The switch and its Config, for as long as the cell runs."""
-    return editor(FlagContent, _edit)
+    return editor(Flag, _edit)
 
 
 CELL = CellSpec(
     "switch",
     "Switch",
-    description="An on or off kept as flag content, the cell's own or any other.",
+    description="An on or off kept as a flag entity, the cell's own or any other.",
     group="Inputs",
     icon="toggle-right",
     install=installs.cell(source(__name__)),

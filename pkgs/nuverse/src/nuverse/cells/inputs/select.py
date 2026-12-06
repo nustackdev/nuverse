@@ -1,6 +1,6 @@
 """A select cell: one option, a Text item, picked in place and kept live both ways.
 
-The option picked is a :class:`~nuverse.contents.text.TextContent` item:
+The option picked is a :class:`~nuverse.entities.text.Text` item:
 the cell's own ``value`` unless its Config points it elsewhere
 (:mod:`._editing`). Its label is the cell's name and its options a list
 that configures the cell, so its own state. Both are edited under Config,
@@ -16,7 +16,7 @@ import nustd.ui
 from nuspace.specs import CellSpec
 from nuverse import installs
 
-from ...contents.text import Text, TextContent
+from ...entities.text import Text
 from .. import source
 from .._editing import ENTRY, editor, setting
 
@@ -64,7 +64,7 @@ def out() -> nu.Nu:
         return CONTROL.set_options(options) >> OPTIONS_INPUT.set(options)
 
     return editor(
-        TextContent,
+        Text,
         _edit,
         first=seed >> show_options(),
         also=(
@@ -77,7 +77,7 @@ def out() -> nu.Nu:
 CELL = CellSpec(
     "select",
     "Select",
-    description="One option of a list kept as text content, its options under Config.",
+    description="One option of a list kept as a text entity, its options under Config.",
     group="Inputs",
     icon="list",
     install=installs.cell(source(__name__)),

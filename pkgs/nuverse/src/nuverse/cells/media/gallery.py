@@ -1,8 +1,8 @@
 """A gallery cell: images, videos and sounds dropped in, kept as File items, shown in a grid.
 
-Each file is a :class:`~nuverse.contents.file.FileContent` item in the cell's
-own scope, under a fresh, time ordered content key (``nuspace.utils.MintId``),
-so search, the items cell and the content lenses see them like any other.
+Each file is a :class:`~nuverse.entities.file.File` item in the cell's
+own scope, under a fresh, time ordered key (``nuspace.utils.MintId``),
+so search, the items cell and the lenses see them like any other.
 
 A drop shows a tile per file with a progress bar and pulls each file to the
 server. As each lands it streams from the upload intake into the space's
@@ -11,7 +11,7 @@ item is written in one commit and the file leaves the selection.
 
 The grid is the items: one arm per item, kept in step with the scope
 (``nu.ReconcileLatestEach``), newest first. An arm draws its tile by the
-file's type (:func:`~nuverse.contents.file.draw`), with a Remove button. A
+file's type (:func:`~nuverse.entities.file.draw`), with a Remove button. A
 click erases the item; its blob stays readable, as a removed cell's do.
 """
 
@@ -21,13 +21,13 @@ import nu
 import nuspace
 import nustd.kv
 import nustd.ui
+from nuspace.entity import entries
 from nuspace.kernel.here import here_id
-from nuspace.shapes.content import entries
 from nuspace.specs import CellSpec
 from nuspace.utils import MintId
 from nuverse import installs
 
-from ...contents.file import FileContent, draw, slots
+from ...entities.file import File, draw, slots
 from .. import source
 
 
@@ -46,7 +46,7 @@ VIDEO = {"aspect": "16/9", "radius": "md"}
 class Tile(nustd.ui.Column):
     """One item: its file, then Remove."""
 
-    # The file lands here, in the one slot its type names (:func:`~nuverse.contents.file.slots`).
+    # The file lands here, in the one slot its type names (:func:`~nuverse.entities.file.slots`).
     shown = nustd.ui.ColumnRef.slot()
     delete = nustd.ui.ButtonRef.slot(label="Remove", icon="trash-2", variant="ghost", size="sm")
 
@@ -78,8 +78,8 @@ GRID, DROP = BODY.grid, BODY.drop
 
 
 def _items() -> nustd.kv.DictRef:
-    """The cell's own file items, by content key."""
-    return entries(FileContent, here_id())
+    """The cell's own file items, by key."""
+    return entries(File, here_id())
 
 
 # ---- the grid -------------------------------------------------------------------------
@@ -191,7 +191,7 @@ def out() -> nu.Nu:
 CELL = CellSpec(
     "gallery",
     "Gallery",
-    description="Images, videos and sound dropped in a grid, kept as file content.",
+    description="Images, videos and sound dropped in a grid, kept as file entities.",
     group="Media",
     icon="images",
     install=installs.cell(source(__name__)),

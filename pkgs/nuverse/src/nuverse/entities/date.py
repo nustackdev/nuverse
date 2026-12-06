@@ -6,29 +6,22 @@ What date picker cells keep, one item each.
 from __future__ import annotations
 
 import nu
+import nuspace
 import nustd.datetime.kv
 import nustd.ui
+from nu.lang import NULL
 from nu.lang.sentinels import UNSET, Unset
-from nuspace.shapes.content import Content
-from nuspace.specs import ContentSpec
+from nuspace.entity import TEXT_INPUT, SearchField
+from nuspace.specs import EntitySpec
 
 
-__all__ = ["CONTENT", "Date", "DateContent", "iso"]
+__all__ = ["ENTITY", "Date", "iso"]
 
 
-class Date(nu.Shape):
-    """A date item: the day, stored ISO ``YYYY-MM-DD``."""
+class Date(nuspace.Entity, name="nuverse.Date"):
+    """The date kind: the day, stored ISO ``YYYY-MM-DD``, matched within bounds, drawn ISO."""
 
     value = nustd.datetime.kv.DateRef.slot()
-
-
-def iso(item: Date) -> nu.Str:
-    """The item's date as ISO ``YYYY-MM-DD``, ``""`` before one is set."""
-    return nu.Str(nu.If(item.value.exists(), nu.ToStr(item.value), ""))
-
-
-class DateContent(Content[Date], name="nuverse.Date"):
-    """The date kind: matched within bounds, drawn ISO."""
 
     @classmethod
     def match(
@@ -52,15 +45,30 @@ class DateContent(Content[Date], name="nuverse.Date"):
         return nu.Bool(nu.And(*checks))
 
     @classmethod
+    def search_fields(cls) -> list[SearchField]:
+        """The bounds, ISO dates, both included."""
+        return [SearchField("min", TEXT_INPUT, "Min"), SearchField("max", TEXT_INPUT, "Max")]
+
+    @classmethod
+    def repr(cls, item: Date) -> nu.Str:
+        """The date, ISO, ``""`` before one is set."""
+        return iso(item)
+
+    @classmethod
     def render(cls, item: Date) -> nu.Nu:
         """The date, ISO."""
         return nustd.ui.TextRef("view").set(iso(item))
 
     @classmethod
-    def render_hit(cls, item: Date) -> nu.Nu:
-        """The date, ISO, on one line."""
-        return nustd.ui.TextRef("hit").set(iso(item))
+    def render_form(cls, item: Date = NULL) -> nu.Nu:
+        """The date on a date picker, none for a new one."""
+        return nustd.ui.DatePickerRef("form").set("" if item is NULL else iso(item))
+
+
+def iso(item: Date) -> nu.Str:
+    """The item's date as ISO ``YYYY-MM-DD``, ``""`` before one is set."""
+    return nu.Str(nu.If(item.value.exists(), nu.ToStr(item.value), ""))
 
 
 #: The spec nuverse registers the kind with, as ``nuverse.Date``.
-CONTENT = ContentSpec(DateContent, description="A day, found within bounds.")
+ENTITY = EntitySpec(Date, description="A day, found within bounds.")

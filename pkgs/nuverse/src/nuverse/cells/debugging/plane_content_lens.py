@@ -10,7 +10,7 @@ from __future__ import annotations
 import nu
 import nuspace
 from nuspace.kernel.here import here_container
-from nuspace.specs import CellSpec, content_specs
+from nuspace.specs import CellSpec, entity_specs
 from nuverse import installs
 
 from .. import source
@@ -24,7 +24,7 @@ __all__ = ["CELL", "out"]
 def out() -> nu.Nu:
     """The dropdown and the picked plane's items as columns, for as long as the cell runs."""
     held = nuspace.State.entities_by_kind
-    moved = nu.OnAny(*(held[name].nodes.on_children_change() for name in content_specs()))
+    moved = nu.OnAny(*(held[name].nodes.on_children_change() for name in entity_specs()))
     return picked(plane_options(here_container()), here_container(), moved)
 
 

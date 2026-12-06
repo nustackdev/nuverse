@@ -1,6 +1,6 @@
 """An image cell: one image, dropped in place and shown in the viewer, kept live across tabs.
 
-The file is a :class:`~nuverse.contents.file.FileContent` item: the
+The file is a :class:`~nuverse.entities.file.File` item: the
 cell's own ``value`` unless its Config points it elsewhere (:mod:`._media`).
 """
 
@@ -30,7 +30,7 @@ def out() -> nu.Nu:
 CELL = CellSpec(
     "image",
     "Image",
-    description="An image dropped in place, kept as file content in the blob store.",
+    description="An image dropped in place, kept as a file entity in the blob store.",
     group="Media",
     icon="image",
     install=installs.cell(source(__name__)),

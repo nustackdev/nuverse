@@ -20,9 +20,10 @@ import nu
 import nuspace
 import nustd.kv
 import nustd.ui
+from nu.lang import NULL
 from nu.lang.sentinels import UNSET, Unset
-from nuspace.shapes.content import Content
-from nuspace.specs import ContentSpec
+from nuspace.entity import TEXT_INPUT, SearchField
+from nuspace.specs import EntitySpec
 
 from .text import matches
 
@@ -33,13 +34,13 @@ if TYPE_CHECKING:
 
 __all__ = [
     "AUDIO",
-    "CONTENT",
+    "ENTITY",
     "FILE",
     "IMAGE",
     "VIDEO",
     "File",
-    "FileContent",
     "Hit",
+    "Line",
     "MimeIs",
     "Shown",
     "Slots",
@@ -52,15 +53,6 @@ __all__ = [
 
 #: What a mime's first part names, as :func:`kind` reads it. Any other is a :data:`FILE`.
 IMAGE, VIDEO, AUDIO, FILE = "image", "video", "audio", "file"
-
-
-class File(nu.Shape):
-    """A file item: the blob it is kept in, its name, mime type and size in bytes."""
-
-    blob = nustd.kv.StrRef.slot()
-    name = nustd.kv.StrRef.slot()
-    mime = nustd.kv.StrRef.slot()
-    size = nustd.kv.IntRef.slot()
 
 
 def _mime_is(mime: object, query: object) -> bool:
@@ -93,6 +85,17 @@ def _hit(name: object, size: object) -> str:
 
 #: A file on one line: its name, then its size (``report.pdf · 48.2 KB``).
 Hit = nu.host(_hit, name="FileHit")
+
+
+def _line(name: object, mime: object, size: object) -> str:
+    shown = str(name or "").strip() or "Unnamed file"
+    parts = [shown, str(mime or "").strip(), _bytes(size) if isinstance(size, int) else ""]
+    return " · ".join(p for p in parts if p)
+
+
+#: A file said whole on one line: its name, its type, its size
+#: (``report.pdf · application/pdf · 48.2 KB``).
+Line = nu.host(_line, name="FileLine")
 
 
 def kind(mime: nu.StrArg) -> nu.Str:
@@ -186,8 +189,16 @@ def _pick(k: nu.Str, only: Callable[[str], nu.Nu]) -> nu.Nu:
     )
 
 
-class FileContent(Content[File], name="nuverse.File"):
-    """The file kind: matched by the words in its name and by its type, drawn by its type."""
+class File(nuspace.Entity, name="nuverse.File"):
+    """The file kind: the blob it is kept in, its name, mime type and size in bytes.
+
+    Matched by the words in its name and by its type, drawn by its type.
+    """
+
+    blob = nustd.kv.StrRef.slot()
+    name = nustd.kv.StrRef.slot()
+    mime = nustd.kv.StrRef.slot()
+    size = nustd.kv.IntRef.slot()
 
     @classmethod
     def match(
@@ -214,17 +225,38 @@ class FileContent(Content[File], name="nuverse.File"):
         return nu.Bool(found)
 
     @classmethod
+    def search_fields(cls) -> list[SearchField]:
+        """The words to find in the name, and the type."""
+        return [SearchField("text", TEXT_INPUT, "Text"), SearchField("type", TEXT_INPUT, "Type")]
+
+    @classmethod
+    def repr(cls, item: File) -> nu.Str:
+        """The file on one line: its name, type and size (see :data:`Line`)."""
+        fields = (item.name.fallback(""), item.mime.fallback(""), item.size.fallback(None))
+        return nu.Str(Line(*fields))
+
+    @classmethod
     def render(cls, item: File) -> nu.Nu:
         """The file whole: the image, the video, the sound or the file row."""
         return draw(item, Shown)
 
     @classmethod
     def render_hit(cls, item: File) -> nu.Nu:
-        """The file's name and size on one line."""
+        """The file's name and size on one line: a hit's kind already says what it is."""
         return nustd.ui.TextRef("hit").set(
             nu.Str(Hit(item.name.fallback(""), item.size.fallback(None)))
         )
 
+    @classmethod
+    def render_form(cls, item: File = NULL) -> nu.Nu:
+        """A drop zone taking the file, prompting to replace the one held."""
+        drop = nustd.ui.UploadFileRef("form")
+        if item is NULL:
+            return drop.set_prompt("Drop a file")
+        name = nu.Str(item.name.fallback(""))
+        held = nu.Str(item.blob.fallback("")) != ""
+        return drop.set_prompt(nu.If(held, nu.Str("Drop a file to replace ") + name, "Drop a file"))
+
 
 #: The spec nuverse registers the kind with, as ``nuverse.File``.
-CONTENT = ContentSpec(FileContent, description="A file kept in the blob store, found by its name.")
+ENTITY = EntitySpec(File, description="A file kept in the blob store, found by its name.")

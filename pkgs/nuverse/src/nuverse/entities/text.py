@@ -8,25 +8,16 @@ from __future__ import annotations
 import re
 
 import nu
+import nuspace
 import nustd.kv
 import nustd.ui
+from nu.lang import NULL
 from nu.lang.sentinels import UNSET, Unset
-from nuspace.shapes.content import Content
-from nuspace.specs import ContentSpec
+from nuspace.entity import TEXT_INPUT, SearchField
+from nuspace.specs import EntitySpec
 
 
-__all__ = [
-    "CONTENT",
-    "HIT_WIDTH",
-    "Text",
-    "TextContent",
-    "WordAt",
-    "matches",
-]
-
-
-#: How many characters of the text a hit shows.
-HIT_WIDTH = 80
+__all__ = ["ENTITY", "Text", "WordAt", "matches"]
 
 
 def _word_at(value: object, query: object) -> int:
@@ -48,14 +39,10 @@ def matches(value: nu.StrArg, query: nu.StrArg) -> nu.Bool:
     return nu.Int(WordAt(value, query)) >= 0
 
 
-class Text(nu.Shape):
-    """A text item: the string, markdown or a plain line."""
+class Text(nuspace.Entity, name="nuverse.Text"):
+    """The text kind: the string, markdown or a plain line, matched by whole words, drawn as markdown."""
 
     value = nustd.kv.StrRef.slot()
-
-
-class TextContent(Content[Text], name="nuverse.Text"):
-    """The text kind: matched by whole words, drawn as markdown."""
 
     @classmethod
     def match(cls, item: Text, *, text: nu.StrArg | Unset = UNSET) -> nu.Bool:
@@ -70,17 +57,25 @@ class TextContent(Content[Text], name="nuverse.Text"):
         return nu.Bool(nu.And(held, matches(nu.str(item.value), text)))
 
     @classmethod
-    def render(cls, item: Text) -> nu.Nu:
-        """The text whole, as markdown."""
-        return nustd.ui.MarkdownRef("view").set(nu.str(item.value.fallback("")))
+    def search_fields(cls) -> list[SearchField]:
+        """The words to find."""
+        return [SearchField("text", TEXT_INPUT, "Text")]
 
     @classmethod
-    def render_hit(cls, item: Text) -> nu.Nu:
-        """The text's first :data:`HIT_WIDTH` characters on one line, an ellipsis where cut."""
-        body = nu.Str(nu.str(item.value.fallback(""))).replace("\n", " ").strip()
-        cut = body[:HIT_WIDTH] + nu.If(body.len() > HIT_WIDTH, "…", "")
-        return nustd.ui.TextRef("hit").set(cut)
+    def repr(cls, item: Text) -> nu.Str:
+        """The text as written, ``""`` before one is."""
+        return nu.Str(nu.str(item.value.fallback("")))
+
+    @classmethod
+    def render(cls, item: Text) -> nu.Nu:
+        """The text whole, as markdown."""
+        return nustd.ui.MarkdownRef("view").set(cls.repr(item))
+
+    @classmethod
+    def render_form(cls, item: Text = NULL) -> nu.Nu:
+        """The text in a text area, empty for a new one."""
+        return nustd.ui.TextAreaRef("form").set("" if item is NULL else cls.repr(item))
 
 
 #: The spec nuverse registers the kind with, as ``nuverse.Text``.
-CONTENT = ContentSpec(TextContent, description="A string, found by its words.")
+ENTITY = EntitySpec(Text, description="A string, found by its words.")

@@ -1,4 +1,4 @@
-"""Search: a content search is a plane that runs once, and a web plane that asks and shows them.
+"""Search: an entity search is a plane that runs once, and a web plane that asks and shows them.
 
 Search is by kind, never by CellSpec or by who made a cell. Three parts,
 all planes and cells:
@@ -22,15 +22,16 @@ all planes and cells:
   other keywords on a line under it. Its ``pick`` cell heads the results
   with the searches, newest first, and its ``results`` cell draws the
   picked one's hits, live, a table row each: its kind's ``render_hit``,
-  the kind, where the item lives. The kinds are read from the installed
-  specs where the cell is built (:func:`kinds`), never from the store.
+  the kind, the plane it opens and the path of the node holding it. The
+  kinds are read from the installed specs where the cell is built
+  (:func:`kinds`), never from the store.
 
 A search's cell runs on a worker, where the host's registry is not. Its
 prog names the request, and each kind is found there by its registered
-name, through its installed spec (:func:`~nuspace.specs.content_spec`).
+name, through its installed spec (:func:`~nuspace.specs.entity_spec`).
 Like a system plane's prog, it is a thin shim over this module.
 
-Content search reads every item of a kind: there is no index for it yet.
+Entity search reads every item of a kind: there is no index for it yet.
 
 Workers import this module: nothing here may pull in a server.
 """
@@ -47,14 +48,13 @@ import nuspace
 import nustd.kv
 import nustd.time
 from nu.lang import UNSET, Unset
+from nuspace.entity import Entity, address, holders, matched
 from nuspace.kernel.init import install as installed
 from nuspace.kernel.init import plane_named
 from nuspace.ops.brackets import atomic
 from nuspace.ops.node import free_name
-from nuspace.shapes import content
-from nuspace.shapes.content import address
 from nuspace.shapes.node import NOOP
-from nuspace.specs import PlaneSpec, content_spec, content_specs, registered_name, short_name
+from nuspace.specs import PlaneSpec, entity_spec, entity_specs, registered_name, short_name
 from nuverse.progs import parallel
 
 from .. import roles
@@ -63,7 +63,7 @@ from .. import roles
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
 
-    from nuspace.shapes.content import Content
+    from nuspace.specs import EntitySpec
 
 
 __all__ = [
@@ -89,6 +89,7 @@ __all__ = [
     "kinds",
     "run",
     "search",
+    "searchable",
     "source",
     "walk",
 ]
@@ -117,7 +118,7 @@ BY = "search"
 
 
 class Hit(nu.Shape):
-    """One hit: the item's address. ``node`` holds it, ``key`` is the item's content key."""
+    """One hit: the item's address. ``node`` holds it, ``key`` is the item's key there."""
 
     kind = nustd.kv.StrRef.slot()
     node = nustd.kv.StrRef.slot()
@@ -142,7 +143,7 @@ class Search(nu.Shape):
 # --- Walking a kind ---------------------------------------------------------------------
 
 
-def _asked(kind: type[Content[Any]], keywords: Mapping[str, Any]) -> dict[str, Any]:
+def _asked(kind: type[Entity], keywords: Mapping[str, Any]) -> dict[str, Any]:
     """The keywords ``kind``'s ``match`` takes, the rest dropped: a form older than the kind asks no more."""
     params = inspect.signature(kind.match).parameters
     if any(p.kind is inspect.Parameter.VAR_KEYWORD for p in params.values()):
@@ -151,16 +152,16 @@ def _asked(kind: type[Content[Any]], keywords: Mapping[str, Any]) -> dict[str, A
 
 
 def walk(
-    kind: type[Content[Any]],
+    kind: type[Entity],
     keywords: Mapping[str, Any],
     found: Callable[[nu.StrArg, nu.ObjectRef], nu.Nu],
 ) -> nu.Nu:
     """Every item of one kind searched: node by node, each node holding items of it.
 
-    Only the kind's holders are read (:func:`~nuspace.shapes.content.holders`),
+    Only the kind's holders are read (:func:`~nuspace.entity.holders`),
     in id order: cells, then planes, then root (the space's own). A removed
     node is skipped. Per node its matches are read in a snapshot of their
-    own (:func:`~nuspace.shapes.content.matched`), then handed to ``found``
+    own (:func:`~nuspace.entity.matched`), then handed to ``found``
     with the node, so nothing is held open across the walk. The keywords
     are filtered to what ``match`` takes (:func:`_asked`).
 
@@ -173,11 +174,11 @@ def walk(
     question = _asked(kind, keywords)
 
     def one(node: nu.StrArg) -> nu.Nu:
-        hits = atomic(content.matched(kind, node, question).to_list())
+        hits = atomic(matched(kind, node, question).to_list())
         return nu.let(lambda keys: found(node, keys), keys=hits)
 
     there = lambda at: nuspace.cell.exists(nuspace.Cell.from_id(at))  # noqa: E731
-    held = atomic(content.holders(kind).iter().filter(there).to_list())
+    held = atomic(holders(kind).iter().filter(there).to_list())
     return nu.ForEachDo(held, lambda at: one(nu.Str(at)))
 
 
@@ -189,7 +190,7 @@ def _found() -> Search:
     return nuspace.Cell.from_entry(nuspace.Here.cell).parent().state(Search)
 
 
-def _hits(kind: type[Content[Any]], node: nu.StrArg, keys: nu.ObjectRef) -> nu.Nu:
+def _hits(kind: type[Entity], node: nu.StrArg, keys: nu.ObjectRef) -> nu.Nu:
     """One node's hits appended, in one commit, when there are any."""
 
     def one(item: nu.Nu) -> nu.Nu:
@@ -215,8 +216,10 @@ def run(request: Mapping[str, Mapping[str, Any]]) -> nu.Nu:
     kinds: list[nu.Nu] = []
     for name, keywords in request.items():
         try:
-            kind = content_spec(name).kind
+            kind = entity_spec(name).kind
         except LookupError:
+            continue
+        if not issubclass(kind, Entity):
             continue
         kinds.append(walk(kind, keywords, lambda node, ids, kind=kind: _hits(kind, node, ids)))
     walked = nu.Sequential(*kinds) if kinds else nu.Noop()
@@ -258,7 +261,7 @@ def describe(request: Mapping[str, Mapping[str, Any]]) -> str:
     parts = []
     for name, keywords in request.items():
         try:
-            short = content_spec(name).label
+            short = entity_spec(name).label
         except LookupError:
             short = short_name(name)
         asked = ", ".join(said(k, v) for k, v in keywords.items()) or "all"
@@ -271,14 +274,22 @@ def kinds() -> dict[str, dict[str, Any]]:
     """Every installed kind by name, as the viewer offers it: ``{label, fields}``, plain data.
 
     ``label`` is its spec's, ``fields`` its search form, ``{name, input,
-    label}`` per ``match`` keyword, in order (:meth:`~nuspace.shapes.Content.form`).
-    Built in whatever process asks, from the installed specs
-    (:func:`~nuspace.specs.content_specs`).
+    label}`` per ``match`` keyword it asks, in order, as the kind writes them
+    (:meth:`~nuspace.Entity.search_fields`). Built in whatever process asks,
+    from the installed specs of the kinds it can ask (:func:`searchable`).
     """
     return {
-        name: {"label": spec.label, "fields": [asdict(f) for f in spec.kind.form()]}
-        for name, spec in content_specs().items()
+        name: {"label": spec.label, "fields": [asdict(f) for f in spec.kind.search_fields()]}
+        for name, spec in searchable().items()
     }
+
+
+def searchable() -> dict[str, EntitySpec]:
+    """The installed specs of the kinds a search asks, by name: every :class:`~nuspace.Entity`.
+
+    A bare :class:`~nuspace.BaseEntity` is read and drawn, never searched.
+    """
+    return {n: spec for n, spec in entity_specs().items() if issubclass(spec.kind, Entity)}
 
 
 #: :func:`source` of a request known only at run time.
@@ -386,7 +397,7 @@ GO = BAR[2].to(ui.ButtonRef.slot(label="Search", icon="search"))
 MORE = View.ask[1].to(ui.ColumnRef.slot(gap=0))
 NONE = View.ask[2].to(
     ui.EmptyStateRef.slot(
-        label="No content kinds installed",
+        label="No entity kinds installed",
         description="Search finds the items of the kinds extensions register. Install one to search it.",
         icon="search-x",
         size="sm",
@@ -604,9 +615,9 @@ import nustd.kv
 import nustd.ui as ui
 import nuspace
 import nuspace.web as web
+from nuspace.entity import entries
+from nuspace.errors import Missing
 from nuspace.shapes import ROOT
-from nuspace.shapes.content import entries
-from nuspace.specs import content_specs
 from nuspace.utils.tree import parent_of
 from nuverse.system_planes.search import plane as search
 from nuspace.web.utils import rooted
@@ -617,7 +628,7 @@ SHOWN = 200
 # Every installed kind's label, read off the registry as the cell is built.
 LABELS = nu.Dict(nu.Literal({name: kind["label"] for name, kind in search.kinds().items()}))
 # Every installed kind, read off the registry as the cell is built: a hit draws with one of them.
-KINDS = {name: spec.kind for name, spec in content_specs().items()}
+KINDS = {name: spec.kind for name, spec in search.searchable().items()}
 
 
 class Chosen(nu.Shape):
@@ -655,7 +666,7 @@ def drawing(kind, at, key):
     # A hit's render_hit, one branch per installed kind, picked by the hit's
     # own. An unknown one raises, and the hit says so.
     kinds = {name: found.render_hit(entries(found, at)[key]) for name, found in KINDS.items()}
-    unknown = nu.Raise(nu.Str("No content kind ") + kind + " installed", exc_cls=LookupError)
+    unknown = nu.Raise(nu.Str("No entity kind ") + kind + " installed", exc_cls=LookupError)
     return nu.SwitchDo(kind, kinds, default=unknown)
 
 
@@ -667,8 +678,9 @@ def hit(i, h):
     item = body[0].to(ui.ColumnRef.slot(gap=0))
     where = HITS[i, 2].to(ui.ColumnRef.slot(gap=0))
     # The plane a hit opens: its cell's, its own, none for root's (the space's).
-    # What it is kept at: its node's kind, "space" for root.
+    # Where it is kept: its node's path, "/" for root, its id when it has none.
     shape = nu.Str(nuspace.Space.nodes[at].kind.fallback("cell"))
+    path = nu.TryCatch(web.path(at), errors=(Missing,), catch=lambda _: at)
     place = nuspace.atomic(
         nu.Dict.of(
             plane=nu.If(
@@ -676,19 +688,18 @@ def hit(i, h):
                 "",
                 nu.If(shape == "cell", parent_of(at), at),
             ),
-            level=nu.If(at == ROOT, "space", shape),
+            path=path,
             label=LABELS.get_item(kind, kind),
         )
     )
 
     def head(found):
         plane, label = nu.str(found["plane"]), nu.str(found["label"])
-        level = nu.str(found["level"])
         page = where[0].to(ui.PageLinkRef.slot(variant="inline"))
         linked = nuspace.atomic(web.link(page, plane))
         space = where[0].to(ui.TextRef.slot(size="sm", weight="medium")).set("Space")
-        # Under it, the level it is kept at and its key: "cell · t1".
-        said = level + nu.Str(" \\u00b7 ") + key
+        # Under it, the path of the node keeping it and its key: "/garden/notes · t1".
+        said = nu.str(found["path"]) +nu.Str(" \\u00b7 ") + key
         return (
             HITS[i, 1].to(ui.BadgeRef.slot(size="sm")).set(label)
             >> nu.IfDo(plane != "", linked, space)
@@ -830,7 +841,7 @@ PLANE = PlaneSpec(
     ".search",
     NAME,
     icon=ICON,
-    description="Find content across the space.",
+    description="Find entities across the space.",
     autoseed=True,
     install=install,
 )

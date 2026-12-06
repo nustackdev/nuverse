@@ -11,7 +11,7 @@ import asyncio
 
 import pytest
 from _support import fixed
-from _support.contents import NoteContent, PlainContent, registered, write
+from _support.entities import Note, Plain, registered, write
 from _support.made import MADE
 from _support.system import install_favorites, install_roles, install_searches
 
@@ -20,9 +20,9 @@ import nuspace
 import nuspace.web as web
 import nustd.kv
 import nuverse
+from nuspace.entity import address
 from nuspace.kernel.here import inside
 from nuspace.shapes import ROOT, Space
-from nuspace.shapes.content import address
 from nuspace.shapes.node import NOOP
 from nuspace.utils.tree import entry, parent_of
 from nustd.ui import Session
@@ -202,12 +202,12 @@ async def _garden(store) -> None:
     for c in ("c1", "c2"):
         await do(store, fixed.cell("p1", "x = 1", id=c, fabrics=[]))
     await store.run(
-        write(NoteContent, "c1", "a", body="Tomato needs sun", stars=4.0)
-        >> write(NoteContent, "c1", "b", body="Basil", stars=1.0, done=True)
-        >> write(NoteContent, "c2", "a", body="Buy TOMATO seeds", stars=2.0)
-        >> write(NoteContent, "p1", "t", body="Tomato plan", stars=5.0, done=True)
-        >> write(NoteContent, ROOT, "r", body="Read me")
-        >> write(PlainContent, "c1", "z", body="tomato, plainly")
+        write(Note, "c1", "a", body="Tomato needs sun", stars=4.0)
+        >> write(Note, "c1", "b", body="Basil", stars=1.0, done=True)
+        >> write(Note, "c2", "a", body="Buy TOMATO seeds", stars=2.0)
+        >> write(Note, "p1", "t", body="Tomato plan", stars=5.0, done=True)
+        >> write(Note, ROOT, "r", body="Read me")
+        >> write(Plain, "c1", "z", body="tomato, plainly")
     )
 
 
@@ -237,6 +237,24 @@ def test_describe_says_what_was_asked():
     )
     assert search.describe({NOTE: {}, PLAIN: {}}) == "Note-all-Plain-note-all"
     assert search.describe({}) == "Nothing-asked"
+
+
+def test_a_bare_entity_kind_is_never_offered_or_searched(monkeypatch):
+    class Seen(nuspace.BaseEntity, name="testing.Seen"):
+        body = nustd.kv.StrRef.slot()
+
+        @classmethod
+        def repr(cls, item):
+            return nu.Str(item.body.fallback(""))
+
+        @classmethod
+        def render(cls, item):
+            return nu.Noop()
+
+    specs = {**search.entity_specs(), "testing.Seen": nuspace.EntitySpec(Seen)}
+    monkeypatch.setattr(search, "entity_specs", lambda: specs)
+    assert NOTE in search.kinds()
+    assert "testing.Seen" not in search.kinds()
 
 
 async def test_search_makes_a_plane_under_searches_its_state_and_its_run(store):
@@ -455,7 +473,7 @@ async def test_results_follow_hits_as_they_land_and_end_once_done(store):
         await _until(lambda: session.last(RESULTS_COUNT) == {"value": "0 hits"})
         assert session.last(RESULTS_STATE) == {"label": "Searching", "tone": "info"}
         assert not task.done()
-        await do(store, state.hits.append(address(NoteContent, "c1", "a")))
+        await do(store, state.hits.append(address(Note, "c1", "a")))
         await _until(lambda: session.last(RESULTS_COUNT) == {"value": "1 hit"})
         await do(store, state.finished_at.set(1.0))
         await asyncio.wait_for(task, 3.0)
@@ -467,14 +485,14 @@ async def test_results_follow_hits_as_they_land_and_end_once_done(store):
         # The hit links to its cell's plane by permalink, titled with its name.
         link = session.last((*RESULTS_HITS, "0", "2", "0"))
         assert link["href"] == "/c/@p1" and link["title"] == "p1"
-        assert session.last((*RESULTS_HITS, "0", "2", "1")) == {"value": "cell \u00b7 a"}
+        assert session.last((*RESULTS_HITS, "0", "2", "1")) == {"value": "/p1/c1 \u00b7 a"}
     finally:
         await _stop(task)
 
 
 @pytest.mark.parametrize(
     ("kind", "node", "said"),
-    [("testing.Gone", "c1", "No content kind testing.Gone installed")],
+    [("testing.Gone", "c1", "No entity kind testing.Gone installed")],
 )
 async def test_results_say_so_when_a_hit_cannot_be_drawn(store, kind, node, said):
     await _garden(store)
@@ -643,11 +661,11 @@ async def test_a_search_walks_only_the_live_holders_of_its_kind(store, monkeypat
         ops = ops >> fixed.cell("p", "s", id=c, name=c)
     await store.run(nuspace.atomic(ops))
     await store.run(
-        write(NoteContent, "c1", "a", body="tomato in a cell")
-        >> write(NoteContent, "c2", "a", body="tomato, removed")
-        >> write(NoteContent, "p", "t", body="tomato on a plane")
-        >> write(NoteContent, ROOT, "r", body="tomato in the space")
-        >> write(PlainContent, "o0", "z", body="tomato, plainly")
+        write(Note, "c1", "a", body="tomato in a cell")
+        >> write(Note, "c2", "a", body="tomato, removed")
+        >> write(Note, "p", "t", body="tomato on a plane")
+        >> write(Note, ROOT, "r", body="tomato in the space")
+        >> write(Plain, "o0", "z", body="tomato, plainly")
         >> nuspace.atomic(nuspace.cell.remove(nuspace.Cell.from_id("c2")))
     )
 
@@ -670,7 +688,7 @@ async def test_a_search_walks_only_the_live_holders_of_its_kind(store, monkeypat
     assert few == [(NOTE, "c1", "a"), (NOTE, "p", "t"), (NOTE, ROOT, "r")]
     # Thirty holders of another kind: the same hits, and nothing more scanned.
     for i in range(1, 30):
-        await store.run(write(PlainContent, f"o{i}", "z", body="tomato, plainly"))
+        await store.run(write(Plain, f"o{i}", "z", body="tomato, plainly"))
     many, many_reads = await searched("s2")
     assert many == few
     assert many_reads == few_reads > 0

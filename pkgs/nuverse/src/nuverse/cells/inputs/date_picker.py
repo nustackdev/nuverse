@@ -1,6 +1,6 @@
 """A date picker cell: one day, a Date item, picked in place and kept live both ways.
 
-The day is a :class:`~nuverse.contents.date.DateContent` item: the cell's
+The day is a :class:`~nuverse.entities.date.Date` item: the cell's
 own ``value`` unless its Config points it elsewhere (:mod:`._editing`). Its
 label is the cell's name, edited under Config. Cleared, the date is gone.
 """
@@ -12,7 +12,7 @@ import nustd.ui
 from nuspace.specs import CellSpec
 from nuverse import installs
 
-from ...contents.date import Date, DateContent, iso
+from ...entities.date import Date, iso
 from .. import source
 from .._editing import ENTRY, editor
 
@@ -36,13 +36,13 @@ def _edit(item: Date) -> nu.Nu:
 
 def out() -> nu.Nu:
     """The date picker and its Config, for as long as the cell runs."""
-    return editor(DateContent, _edit)
+    return editor(Date, _edit)
 
 
 CELL = CellSpec(
     "date_picker",
     "Date picker",
-    description="A date kept as date content, picked from a calendar.",
+    description="A date kept as a date entity, picked from a calendar.",
     group="Inputs",
     icon="calendar",
     install=installs.cell(source(__name__)),

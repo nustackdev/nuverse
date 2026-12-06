@@ -2,6 +2,7 @@
 
 The full commit stream, every package. Newest first.
 
+- Kinds become entities with written search forms; search hits show the cell path
 - Content kinds declare their full name, so cells start without loading every package
 - Builtin and spec cells declare classes and fabrics and skip validation on write
 - Plane progs run only their own cells; child planes run when opened

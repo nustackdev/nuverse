@@ -1,7 +1,7 @@
 """An item cell: any one item, of any kind, drawn in full by its kind's ``render``.
 
 Its Config says which: the kind, by name, from the installed kinds, the
-scope (by id or key) and the item's content key (:mod:`._editing`). Left
+scope (by id or key) and the item's key (:mod:`._editing`). Left
 as it is, it shows its own cell's ``value`` text item. It only shows: an
 editor of the same item edits it, and every change of the item draws it
 again.
@@ -11,12 +11,12 @@ What it draws is built for the kind when it runs (:class:`._editing.ForKind`).
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 import nu
 import nuspace
 import nustd.ui
-from nuspace.shapes.content import entries
+from nuspace.entity import entries
 from nuspace.specs import CellSpec
 from nuverse import installs
 
@@ -38,7 +38,7 @@ from .._editing import (
 
 
 if TYPE_CHECKING:
-    from nuspace.shapes.content import Content
+    from nuspace.entity import Entity
 
 
 __all__ = ["CELL", "out"]
@@ -91,7 +91,7 @@ WHICH = FRAME.config["which"].to(Which.slot(gap=ROWS))
 KINDS = WHICH.kind.control.to(KIND)
 
 
-def _drawn(kind: type[Content[Any]], node: str, key: str) -> nu.Nu:
+def _drawn(kind: type[Entity], node: str, key: str) -> nu.Nu:
     """One item drawn by its kind's ``render``, and again whenever it changes, for as long as it is shown."""
     item = entries(kind, node)[key]
     drawn = kind.render(item)

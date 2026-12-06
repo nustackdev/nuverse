@@ -14,7 +14,7 @@ is what is stored.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 import nu
 import nuspace
@@ -22,8 +22,8 @@ import nustd.kv
 import nustd.ui
 import nustd.ui.lens
 from nu.lang import Cardinality
-from nuspace.shapes.content import entries
-from nuspace.specs import content_specs, kind_name
+from nuspace.entity import entries
+from nuspace.specs import entity_specs, kind_name
 from nustd.ui.lens.columns import LensFailed
 
 from .._editing import drawing
@@ -32,8 +32,8 @@ from .._editing import drawing
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
-    from nuspace.shapes.content import Content
-    from nuspace.specs import ContentSpec
+    from nuspace.entity import Entity
+    from nuspace.specs import EntitySpec
 
 
 __all__ = ["ContentColumns", "Item", "View", "browse", "content_columns", "picked"]
@@ -62,9 +62,9 @@ class View(nustd.ui.Column):
     item = Item.slot(gap=2)
 
 
-def _specs() -> dict[str, ContentSpec]:
+def _specs() -> dict[str, EntitySpec]:
     """The installed kinds' specs, by registered name, sorted."""
-    return dict(sorted(content_specs().items()))
+    return dict(sorted(entity_specs().items()))
 
 
 def _column(kind: str, rows: nu.Nu, max_rows: int) -> nu.Nu:
@@ -84,16 +84,16 @@ def _door(key: nu.Nu, kind: str, preview: str = "") -> nu.Nu:
     return nu.Dict.of(key=key, kind=kind, preview=preview, navigable=True, vtype="")
 
 
-def _keys(kind: type[Content[Any]], scope: str, limit: int) -> nu.List:
+def _keys(kind: type[Entity], scope: str, limit: int) -> nu.List:
     """One page of the content keys of ``kind``'s items at node ``scope``, ``[]`` for a node with none."""
     held = entries(kind, scope)
     return nu.List(nu.If(held.exists(), nu.List(held.keys(limit=limit)), []))
 
 
-def _kinds_column(specs: dict[str, ContentSpec], scope: str, max_rows: int) -> nu.Nu:
+def _kinds_column(specs: dict[str, EntitySpec], scope: str, max_rows: int) -> nu.Nu:
     """The kinds holding items in ``scope``, one row each, its spec's label as preview."""
 
-    def held(name: str, spec: ContentSpec) -> nu.Nu:
+    def held(name: str, spec: EntitySpec) -> nu.Nu:
         count = nu.Len(_keys(spec.kind, scope, 1))
         return nu.List.of(count, _door(nu.Str(name), "mapping", spec.label))
 
@@ -107,7 +107,7 @@ def _kinds_column(specs: dict[str, ContentSpec], scope: str, max_rows: int) -> n
     return _column("mapping", rows, max_rows)
 
 
-def _keys_column(kind: type[Content[Any]], scope: str, max_rows: int) -> nu.Nu:
+def _keys_column(kind: type[Entity], scope: str, max_rows: int) -> nu.Nu:
     """The content keys of ``kind``'s items in ``scope``, one page, one row each."""
     keys = _keys(kind, scope, max_rows)
     return _column(
@@ -115,7 +115,7 @@ def _keys_column(kind: type[Content[Any]], scope: str, max_rows: int) -> nu.Nu:
     )
 
 
-def _raw(kind: type[Content[Any]], node: str, key: str) -> nu.Nu:
+def _raw(kind: type[Entity], node: str, key: str) -> nu.Nu:
     """The item's own ref, under which the kind's fields are stored: what a lens browses from."""
     return nuspace.State.entities_by_kind[kind_name(kind)].nodes[node].entries[key]
 
@@ -152,7 +152,7 @@ def content_columns(
         return head
     kind = specs[steps[0]].kind
     item = nustd.ui.lens.column_terms(
-        kind.schema(), steps[2:], prefix=_raw(kind, scope, steps[1]), max_rows=max_rows
+        kind, steps[2:], prefix=_raw(kind, scope, steps[1]), max_rows=max_rows
     )
     return nu.List.of(head, item).iter().flatten().to_list()
 

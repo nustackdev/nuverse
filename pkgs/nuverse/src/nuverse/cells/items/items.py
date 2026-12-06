@@ -3,8 +3,8 @@
 Its Config says which: the kind, by name, from the installed kinds, and
 the scope, by id or key (:mod:`._editing`). Left as it is, it lists its
 own cell's text items, in an Items card. Each item is a line drawn with its
-kind's ``render_hit``, with Open and Remove, keyed by its content key. Add
-makes one under a fresh, time ordered content key
+kind's ``render_hit``, with Open and Remove, keyed by its key. Add
+makes one under a fresh, time ordered key
 (``nuspace.utils.MintId``) and opens it. The item open is drawn in full
 with ``render``, in a card of its own. Editing is an editor cell's, pointed
 at the item by its address. Which item is open is the cell's own state;
@@ -12,18 +12,18 @@ the items are everyone's.
 
 What it draws is built for the kind when it runs (:class:`._editing.ForKind`),
 so it reads the kind's items as a place holds them
-(:func:`~nuspace.shapes.content.entries`).
+(:func:`~nuspace.entity.entries`).
 """
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 import nu
 import nuspace
 import nustd.kv
 import nustd.ui
-from nuspace.shapes.content import entries
+from nuspace.entity import entries
 from nuspace.specs import CellSpec
 from nuspace.utils import MintId
 from nuverse import installs
@@ -47,14 +47,14 @@ from .._editing import (
 
 
 if TYPE_CHECKING:
-    from nuspace.shapes.content import Content
+    from nuspace.entity import Entity
 
 
 __all__ = ["CELL", "OPENED", "Open", "out"]
 
 
 class Open(nu.Shape):
-    """Which item the cell has open, by content key. ``""`` or missing: none."""
+    """Which item the cell has open, by key. ``""`` or missing: none."""
 
     opened = nustd.kv.StrRef.slot()
 
@@ -123,12 +123,12 @@ class Listing(nu.Shape):
 
     actions = nustd.ui.ButtonRef.slot(label="Add", icon="plus", variant="secondary", size="sm")
     empty = nustd.ui.EmptyStateRef.slot()
-    # One line per item, keyed by its content key.
+    # One line per item, keyed by its key at the node.
     lines = nustd.ui.ColumnRef.slot(Line.slot(gap=2, align="center", grow={"hit": 1}), gap=1)
     opened = nustd.ui.CardRef.slot(variant="outline")
 
 
-def _listing(kind: type[Content[Any]], node: str) -> nu.Nu:
+def _listing(kind: type[Entity], node: str) -> nu.Nu:
     """One scope's items of ``kind``: the lines, Add, and the item open, for as long as it is shown."""
     items = entries(kind, node)
     # A scope no item landed in yet has no mapping: it lists none.

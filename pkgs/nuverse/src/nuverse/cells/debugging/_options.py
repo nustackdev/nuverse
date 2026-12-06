@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING
 import nu
 import nuspace
 from nuspace.shapes import CELL, PLANE, ROOT
-from nuspace.specs import content_specs
+from nuspace.specs import entity_specs
 from nuspace.utils.tree import stamped
 
 
@@ -94,7 +94,7 @@ def content_planes() -> list[nu.Nu]:
         return kept.to_list()
 
     held = nuspace.State.entities_by_kind
-    return [page(held[name].nodes) for name in content_specs()]
+    return [page(held[name].nodes) for name in entity_specs()]
 
 
 def plane_options(first: nu.StrArg) -> nu.List:
