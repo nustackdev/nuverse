@@ -24,6 +24,7 @@ FORM = """\
 import importlib.util
 
 import nu
+from nu.lang import UNSET
 import nuspace
 import nuspace.web
 import nuspace.ops.node
@@ -89,13 +90,13 @@ def launch(root, hp, name):
     def made(page, job):
         p, j = nu.Str(page), nu.Str(job)
         add = nuspace.plane.add(p, parallel.once.multiproc.SOURCE, spec=JOB, name="train", id_into=job) >> nuspace.cell.add(j, launch_source(hp), name="train", fabrics=[])
-        ids = nuspace.at.id(p).state(Made)
+        ids = nuspace.Cell.from_id(p).state(Made)
         kept = ids.job.set(j)
-        listed = nuspace.at.id(root).state(Runs).planes.set_item(p, True)
+        listed = nuspace.Cell.from_id(root).state(Runs).planes.set_item(p, True)
         policy = nuverse.system_planes.supervisor.ON_FAILURE
         up = nuverse.system_planes.supervisor.supervise(j, policy=policy, exists_ok=True)
         return (
-            PAGE.install(PAGE, parent=root, name=nuspace.ops.node.free_name(root, Slug(name)), id_into=page, name_into=None)
+            PAGE.install(PAGE, parent=root, name=nuspace.ops.node.free_name(root, Slug(name)), id_into=page, name_into=UNSET)
             >> nuspace.atomic(add)
             >> nuspace.atomic(kept >> listed >> up)
         )

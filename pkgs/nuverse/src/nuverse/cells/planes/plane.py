@@ -13,6 +13,7 @@ import nuspace
 import nuspace.web
 import nustd.kv
 import nustd.ui
+from nu.lang import UNSET
 from nuspace.kernel.here import here_container
 from nuspace.specs import CellSpec
 from nuverse import installs
@@ -38,7 +39,7 @@ def _make(held: nu.Ref) -> nu.Nu:
     spec = empty.PLANE
     return nu.let(
         lambda parent: spec.install(
-            spec, parent=nu.Str(parent), name=None, id_into=held, name_into=None
+            spec, parent=nu.Str(parent), name=UNSET, id_into=held, name_into=UNSET
         ),
         parent=nu.Str(here_container()),
     )
@@ -53,7 +54,7 @@ def _shown(plane: nu.Nu) -> nu.Nu:
 
 def out() -> nu.Nu:
     """Make the plane on the first run, then show the link to it for as long as the cell runs."""
-    held = nuspace.at(".").state(Made).plane
+    held = nuspace.Cell.from_entry(nuspace.Here.cell).state(Made).plane
     first = nu.let(
         lambda made: nu.IfDo(nu.Str(made) == "", _make(held)),
         made=nuspace.atomic(held.fallback("")),

@@ -89,7 +89,7 @@ def _edit(item: File) -> nu.Nu:
 
 def out() -> nu.Nu:
     """The camera, the kept take and Config, for as long as the cell runs."""
-    shot = nuspace.at(".").state(Shot)
+    shot = nuspace.Cell.from_entry(nuspace.Here.cell).state(Shot)
 
     def apply() -> nu.Nu:
         mode = _mode(shot)

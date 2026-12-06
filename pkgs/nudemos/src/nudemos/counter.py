@@ -34,7 +34,7 @@ class Counter(nu.Shape):
 
 
 #: The count, in this cell's own state.
-count = nuspace.at('.').state(Counter)
+count = nuspace.Cell.from_entry(nuspace.Here.cell).state(Counter)
 
 tile = nustd.ui.StatRef("count")
 

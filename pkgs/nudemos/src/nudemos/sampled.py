@@ -45,7 +45,7 @@ class Series(nu.Shape):
 
 
 #: The series, in the plane's state: every cell of the plane meets there.
-series = nuspace.at('..').state(Series)
+series = nuspace.Cell.from_entry(nuspace.Here.cell).parent().state(Series)
 
 
 tile = nustd.ui.StatRef("points")
@@ -96,7 +96,7 @@ class Series(nu.Shape):
 
 
 #: The series, in the plane's state: every cell of the plane meets there.
-series = nuspace.at('..').state(Series)
+series = nuspace.Cell.from_entry(nuspace.Here.cell).parent().state(Series)
 
 
 class View(nustd.ui.Column):

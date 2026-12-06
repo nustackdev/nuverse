@@ -155,7 +155,9 @@ async def cell(store, p: str) -> str:
 
 
 async def run(store, p: str, **kwargs) -> str:
-    return await store.made(nuspace.atomic(nuspace.run.add(p, into=MADE, **kwargs)))
+    return await store.made(
+        nuspace.atomic(nuspace.run.add(nuspace.Cell.from_id(p), into=MADE, **kwargs))
+    )
 
 
 async def system_plane(store, p: str, name: str = "") -> str:
@@ -187,7 +189,7 @@ async def test_an_older_homes_runs_cell_draws_nothing(store):
 
 @pytest.mark.parametrize("module", [space, history, now, runs], ids=lambda m: m.__name__)
 def test_each_cell_builds_and_validates(module):
-    term = inside(module.out(), cell="home_x")
+    term = inside(module.out(), cell=nuspace.Cell.from_id("home_x"))
     nu.validate(nu.compile(term))
 
 
@@ -257,7 +259,7 @@ async def test_space_draws_again_on_totals_and_not_while_idle(store):
         seen = await _quiet(session, 0.5)
         # Runs and other writes wake nothing here.
         p = await plane(store)
-        await do(store, nuspace.run.add(p))
+        await do(store, nuspace.run.add(nuspace.Cell.from_id(p)))
         assert await _quiet(session, 0.5) == seen
     finally:
         await _stop(task)
@@ -283,7 +285,7 @@ async def test_history_on_an_empty_space(store):
 
 async def test_history_shows_recents(store):
     p = await plane(store, name="Seen")
-    await do(store, web.visit(p))
+    await do(store, web.visit(nuspace.Cell.from_id(p)))
     drawn = (await _draw(store, history.draw())).drawn()
     assert [t["title"] for t in _tiles(drawn)] == ["Seen"]
     assert ("history", "empty") not in drawn
@@ -292,8 +294,8 @@ async def test_history_shows_recents(store):
 async def test_history_recent_shows_the_newest_eight_still_there_icon_and_title_only(store):
     ids = [await plane(store, name=f"R{i}", icon="lucide:rocket") for i in range(12)]
     for p in ids:
-        await do(store, web.visit(p))
-    await do(store, nuspace.cell.remove(ids[-1]))
+        await do(store, web.visit(nuspace.Cell.from_id(p)))
+    await do(store, nuspace.cell.remove(nuspace.Cell.from_id(ids[-1])))
     tiles = _tiles((await _draw(store, history.draw())).drawn())
     assert [t["title"] for t in tiles] == [f"R{i}" for i in range(10, 2, -1)]
     assert set(tiles[0]) == {"href", "title", "icon"}
@@ -302,7 +304,7 @@ async def test_history_recent_shows_the_newest_eight_still_there_icon_and_title_
 
 async def test_history_redraws_on_a_visit_and_a_shown_rename_only(store):
     a, b, c = [await plane(store, name=n) for n in ("Alpha", "Beta", "Gamma")]
-    await do(store, web.visit(a))
+    await do(store, web.visit(nuspace.Cell.from_id(a)))
     session, task = await _live(store, history.out())
 
     def titles() -> list:
@@ -313,16 +315,16 @@ async def test_history_redraws_on_a_visit_and_a_shown_rename_only(store):
         idle = await _quiet(session, 0.5)
         assert await _quiet(session, 0.5) == idle
         # A plane it does not show, renamed: nothing drawn.
-        await do(store, nuspace.cell.rename(c, "Gee"))
+        await do(store, nuspace.cell.rename(nuspace.Cell.from_id(c), "Gee"))
         assert await _quiet(session, 0.5) == idle
         # A shown one, renamed: its own tile again, keyed by the plane.
-        await do(store, nuspace.cell.rename(a, "Ay"))
+        await do(store, nuspace.cell.rename(nuspace.Cell.from_id(a), "Ay"))
         await _until(lambda: (session.last(_tile(a)) or {}).get("title") == "Ay")
         # A visit: the tiles again, newest first.
-        await do(store, web.visit(b))
+        await do(store, web.visit(nuspace.Cell.from_id(b)))
         await _until(lambda: titles() == ["Beta", "Ay"])
         # A shown plane removed: its tile goes.
-        await do(store, nuspace.cell.remove(b))
+        await do(store, nuspace.cell.remove(nuspace.Cell.from_id(b)))
         await _until(lambda: titles() == ["Ay"])
         assert _tile(b) not in session.drawn()
     finally:
@@ -332,7 +334,7 @@ async def test_history_redraws_on_a_visit_and_a_shown_rename_only(store):
 async def test_history_tiles_never_redraw_on_cells_written_under_their_planes(store):
     a, b = [await plane(store, name=n) for n in ("Alpha", "Beta")]
     for p in (a, b):
-        await do(store, web.visit(p))
+        await do(store, web.visit(nuspace.Cell.from_id(p)))
     session, task = await _live(store, history.out())
     try:
         await _until(lambda: (session.last(_tile(a)) or {}).get("title") == "Alpha")
@@ -341,10 +343,10 @@ async def test_history_tiles_never_redraw_on_cells_written_under_their_planes(st
         await do(store, fixed.cell(a, "x = 1", id="c_one", name="one"))
         await do(store, fixed.cell(a, "y = 1", id="c_two", name="two"))
         await do(store, nuspace.cell.set_prog("c_one", "x = 2"))
-        await do(store, nuspace.cell.move("c_two", before="c_one"))
+        await do(store, nuspace.cell.move(nuspace.Cell.from_id("c_two"), before="c_one"))
         assert await _quiet(session, 0.5) == idle
         # The other shown plane renamed: its tile only.
-        await do(store, nuspace.cell.rename(b, "Bee"))
+        await do(store, nuspace.cell.rename(nuspace.Cell.from_id(b), "Bee"))
         await _until(lambda: (session.last(_tile(b)) or {}).get("title") == "Bee")
         assert session.last(_tile(a))["title"] == "Alpha"
     finally:

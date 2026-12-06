@@ -244,7 +244,7 @@ async def test_the_first_open_seeds_once(store):
 
     async def opened() -> None:
         term = nuspace.kernel.here.inside(
-            await store.run(nuspace.atomic(load)), cell=("root", d, cell)
+            await store.run(nuspace.atomic(load)), cell=nuspace.Cell.from_entry(["root", d, cell])
         )
         task = asyncio.create_task(nu.arun(term, store.ctx.bind(Session, Browser())))
         try:

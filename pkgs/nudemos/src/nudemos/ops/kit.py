@@ -28,6 +28,7 @@ import nu
 import nuspace
 import nustd.itertools
 import nustd.time
+from nu.lang import UNSET, Unset
 from nuspace import Space
 from nuspace.ops import node
 from nuspace.specs import PlaneSpec
@@ -145,10 +146,13 @@ def _line(level: str, msg: str, fields: dict) -> list[dict[str, Any]]:
 
 
 def said(
-    name: str | nu.Str, level: nu.StrArg, msg: nu.StrArg, fields: nu.Nu | dict | None = None
+    name: str | nu.Str,
+    level: nu.StrArg,
+    msg: nu.StrArg,
+    fields: nu.DictArg[str, Any] | Unset = UNSET,
 ) -> nu.Nu:
     """One line into job ``name``'s stream. Bare."""
-    return logged(name, _line(level, msg, fields or {}))
+    return logged(name, _line(level, msg, nu.Dict.of() if fields is UNSET else fields))
 
 
 def event(kind: nu.StrArg, text: nu.StrArg, link: nu.StrArg = "") -> nu.Nu:
@@ -251,9 +255,9 @@ def _job_note(root: nu.StrArg, name: nu.StrArg, fields: dict, text: nu.StrArg) -
 
 def run_now(root: nu.StrArg, name: nu.StrArg) -> nu.Nu:
     """Run job ``name`` once now, beside its schedule."""
-    return nuspace.atomic(nuspace.run.add(worker_of(name), by="ops")) >> nuspace.atomic(
-        event("job", nu.Str(name) + " run by hand", nu.Str("jobs.") + name)
-    )
+    return nuspace.atomic(
+        nuspace.run.add(nuspace.Cell.from_id(worker_of(name)), by="ops")
+    ) >> nuspace.atomic(event("job", nu.Str(name) + " run by hand", nu.Str("jobs.") + name))
 
 
 @nu.host
@@ -271,11 +275,8 @@ def _scheduled(root: nu.StrArg, name: nu.StrArg, move: Callable[..., nu.Nu]) -> 
 
     def moved(held: nu.ObjectRef) -> nu.Nu:
         jid = nu.Str(held)
-        if isinstance(name, str):
-            every = float(model.JOBS[name]["every"])
-            return move(jid, ALWAYS, every) if every else move(jid, ON_FAILURE, None)
         every = nu.Float(_every(name))
-        return nu.IfDo(every > 0.0, move(jid, ALWAYS, every), move(jid, ON_FAILURE, None))
+        return nu.IfDo(every > 0.0, move(jid, ALWAYS, every), move(jid, ON_FAILURE, UNSET))
 
     return nu.let(moved, held=nuspace.atomic(worker_of(name)))
 
@@ -559,7 +560,7 @@ def _page(
     def placed(into: nu.Ref, under: nu.ObjectRef) -> nu.Nu:
         pid, up = nu.Str(into), nu.Str(under)
         named = node.free_name(up, Slug(name))
-        made = page.install(page, parent=up, name=named, id_into=into, name_into=None)
+        made = page.install(page, parent=up, name=named, id_into=into, name_into=UNSET)
         marked = nuspace.cell.set_icon(pid, icon) >> nuspace.cell.set_meta(pid, about)
         return made >> nuspace.atomic(marked)
 

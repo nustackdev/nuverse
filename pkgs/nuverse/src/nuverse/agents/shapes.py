@@ -119,19 +119,19 @@ class Trace(nu.Shape):
 
 def spec_of(plane: nu.StrArg) -> Spec:
     """Agent plane ``plane``'s :class:`Spec`. A ref, nothing read."""
-    return nuspace.at.id(plane).state(Spec)
+    return nuspace.Cell.from_id(plane).state(Spec)
 
 
 def session_of(plane: nu.StrArg) -> Session:
     """Agent plane ``plane``'s :class:`Session`. A ref, nothing read."""
-    return nuspace.at.id(plane).state(Session)
+    return nuspace.Cell.from_id(plane).state(Session)
 
 
 def asks_of(plane: nu.StrArg) -> Asks:
     """Agent plane ``plane``'s :class:`Asks`. A ref, nothing read."""
-    return nuspace.at.id(plane).state(Asks)
+    return nuspace.Cell.from_id(plane).state(Asks)
 
 
 def trace_of(plane: nu.StrArg) -> Trace:
     """Agent plane ``plane``'s :class:`Trace`. A ref, nothing read."""
-    return nuspace.at.id(plane).state(Trace)
+    return nuspace.Cell.from_id(plane).state(Trace)

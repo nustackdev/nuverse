@@ -32,6 +32,7 @@ import nu
 import nu.meta
 import nuspace
 import nustd.kv
+from nu.lang import UNSET, Unset
 from nuspace.ops import node
 from nuspace.ops.brackets import atomic
 from nuspace.shapes import ROOT, Space
@@ -73,20 +74,20 @@ class _Made(nu.Shape):
     fabrics = nu.DictRef.slot(list)
 
 
-def _named(parent: nu.StrArg, wanted: nu.StrArg | None, own: str | None) -> nu.StrArg:
-    """``wanted`` unless None or ``""``, else ``own`` when free in ``parent``, else ``""``: the add names it by its id. Read in the commit."""
+def _named(parent: nu.StrArg, wanted: nu.StrArg | Unset, own: str | None) -> nu.StrArg:
+    """``wanted`` unless unset or ``""``, else ``own`` when free in ``parent``, else ``""``: the add names it by its id. Read in the commit."""
     fallback: nu.StrArg = "" if own is None else node.free_name(parent, own)
-    if wanted is None:
+    if wanted is UNSET:
         return fallback
     return nu.Str(nu.If(nu.Str(wanted) == "", fallback, wanted))
 
 
 def _handed(
-    id_into: nu.Ref | None, name_into: nu.Ref | None, id: nu.StrArg, name: nu.StrArg
+    id_into: nu.Ref | Unset, name_into: nu.Ref | Unset, id: nu.StrArg, name: nu.StrArg
 ) -> list[nu.Nu]:
     """The caller's refs set to what was made, each in its own commit (a store ref) or as is (a ref in memory)."""
     pairs = ((id_into, id), (name_into, name))
-    return [nustd.kv.atomic(ref.set(value)) for ref, value in pairs if ref is not None]
+    return [nustd.kv.atomic(ref.set(value)) for ref, value in pairs if ref is not UNSET]
 
 
 def _icon(icon: str) -> str:
@@ -107,13 +108,13 @@ class CellInstall:
         self,
         spec: CellSpec,
         *,
-        parent: nu.StrArg | None = None,
-        name: nu.StrArg | None = None,
-        id_into: nu.Ref | None = None,
-        name_into: nu.Ref | None = None,
+        parent: nu.StrArg | Unset = UNSET,
+        name: nu.StrArg | Unset = UNSET,
+        id_into: nu.Ref | Unset = UNSET,
+        name_into: nu.Ref | Unset = UNSET,
     ) -> nu.Nu:
         """The cell, its fabrics worked out first, outside its one commit."""
-        if parent is None:
+        if parent is UNSET:
             msg = f"cell install {spec.name!r} takes a plane: parent="
             raise TypeError(msg)
 
@@ -168,10 +169,10 @@ def _tree(
     spec: PlaneSpec,
     made: PlaneInstall,
     parent: nu.Str,
-    name: nu.StrArg | None,
+    name: nu.StrArg | Unset,
     origin: Literal["", "system"],
-    id_into: nu.Ref | None,
-    name_into: nu.Ref | None,
+    id_into: nu.Ref | Unset,
+    name_into: nu.Ref | Unset,
 ) -> nu.Nu:
     """The plane in ``parent`` with its cells (one Space commit), its view (one Web commit), then its child planes.
 
@@ -235,7 +236,7 @@ def _tree(
 
         steps.append(atomic(web.set_view(pid, editable=made.editable, width=made.width)))
     steps += [
-        child.install(child, parent=pid, name=None, id_into=None, name_into=None)
+        child.install(child, parent=pid, name=UNSET, id_into=UNSET, name_into=UNSET)
         for child in made.planes
     ]
     steps += _handed(id_into, name_into, pid, nu.Str(_Made.name))
@@ -263,14 +264,14 @@ class PlaneInstall:
         self,
         spec: PlaneSpec,
         *,
-        parent: nu.StrArg | None = None,
-        name: nu.StrArg | None = None,
-        id_into: nu.Ref | None = None,
-        name_into: nu.Ref | None = None,
+        parent: nu.StrArg | Unset = UNSET,
+        name: nu.StrArg | Unset = UNSET,
+        id_into: nu.Ref | Unset = UNSET,
+        name_into: nu.Ref | Unset = UNSET,
     ) -> nu.Nu:
         """The plane, placed as asked, or seeded under root when no parent is given."""
-        if parent is None:
-            made = _tree(spec, self, nu.Str(ROOT), None, "system", id_into, name_into)
+        if parent is UNSET:
+            made = _tree(spec, self, nu.Str(ROOT), UNSET, "system", id_into, name_into)
             if self.name is None:
                 return made
             free = Space.indexes.by_name[ROOT].ids.get_item(self.name, "") == ""
@@ -300,7 +301,7 @@ def plane(
 
     Called as ``spec.install(spec, parent=, name=, id_into=, name_into=)``.
     With a ``parent`` (``+``, ``--with``, code) the plane lands there,
-    named the placement's ``name`` when one is wanted (not None, not
+    named the placement's ``name`` when one is wanted (set, not
     ``""``), else its own ``name`` when free there, else its id. With none
     (seeding) it lands under root, told to telemetry as made by the system:
     with its own ``name``, only while root holds no such name (safe to run

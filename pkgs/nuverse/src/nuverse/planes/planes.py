@@ -98,7 +98,7 @@ def _spec_row(at: nu.ObjectRef) -> nu.List:
     # Newest first, one page: the planes still in the space, removed ones and cells skipped.
     newest = nu.List(SPECS[spec].ids.reversed_keys(limit=PAGE + 1))
     planes = newest.iter().filter(_is(shapes.PLANE)).to_list()
-    there = planes.iter().filter(lambda p: nuspace.cell.exists(nu.Str(p))).to_list()
+    there = planes.iter().filter(lambda p: nuspace.cell.exists(nuspace.Cell.from_id(p))).to_list()
     # A capped count is a label, not a number.
     count = nu.If(newest.len() > PAGE, nu.str(PAGE) + "+", nu.str(there.len()))
     last = nu.If(there.len() > 0, web.plane_link(nu.Str(there[0])), "")

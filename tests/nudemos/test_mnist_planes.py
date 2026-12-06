@@ -71,7 +71,10 @@ async def test_the_mnist_plane_is_created_with_its_children(store):
     for kid, spec in zip(kids, PLANE.install.planes, strict=True):
         ids = await store.read(_cells(kid))
         cells = [
-            (await store.read(nuspace.cell.title(c)), await store.read(Space.nodes[c].prog))
+            (
+                await store.read(nuspace.cell.title(nuspace.Cell.from_id(c))),
+                await store.read(Space.nodes[c].prog),
+            )
             for c in ids
         ]
         assert cells == [(c.name, c.source) for c in spec.install.cells]
@@ -107,15 +110,15 @@ async def test_compare_ticks_are_made_once_and_kept(store):
     kids = await store.read(_planes(m))
     specs = [await store.read(Space.nodes[k].spec) for k in kids]
     c = kids[specs.index("mnist_compare")]
-    ticks = nuspace.at.id(c).state(Pick).planes
+    ticks = nuspace.Cell.from_id(c).state(Pick).planes
     read = nuspace.atomic(nu.list(ticks.fallback([])))
     # A fresh Compare has no ticks container: its table and overlay read them first.
     with pytest.raises(Exception, match="Container does not exist"):
         await store.read(read)
-    await store.run(nuspace.atomic(picks_made(nuspace.at.id(c).state(Pick))))
+    await store.run(nuspace.atomic(picks_made(nuspace.Cell.from_id(c).state(Pick))))
     assert await store.read(read) == []
     await store.run(nuspace.atomic(ticks.set(["r"])))
-    await store.run(nuspace.atomic(picks_made(nuspace.at.id(c).state(Pick))))
+    await store.run(nuspace.atomic(picks_made(nuspace.Cell.from_id(c).state(Pick))))
     assert await store.read(read) == ["r"]
 
 
@@ -130,7 +133,7 @@ async def test_a_series_never_written_samples_as_empty(store):
 
     await store.do(fixed.plane("root", parallel.serve.async_.SOURCE, id="j"))
     await store.do(fixed.cell("j", "def out(cell):\n    return None\n", id="c"))
-    run = nuspace.at.id("c").state(Run)
+    run = nuspace.Cell.from_id("c").state(Run)
     # A fresh run has no test scores before its first eval: the curves read nothing, not fail.
     assert await store.read(nuspace.atomic(nu.list(sampled(run.test_loss, 10)))) == []
     await store.run(nuspace.atomic(run.test_loss.set_item(200, 0.5)))

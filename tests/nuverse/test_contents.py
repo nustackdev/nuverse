@@ -5,6 +5,7 @@ from __future__ import annotations
 import datetime
 
 import pytest
+import pytest_asyncio
 from _support import fixed
 from _support.made import MADE
 
@@ -38,6 +39,9 @@ from nuverse.progs import parallel
 from nuverse.system_planes.search import plane as search
 
 
+#: A program that does nothing: the nodes items are kept on never run.
+PROG = "def out():\n    return nu.Noop()\n"
+
 CONTENTS = nuverse.extension().contents
 
 
@@ -57,7 +61,15 @@ class _Browser(WsSession):
 
 def _at(kind: type, key: str = "x", cell: str = "c") -> nu.Shape:
     """An item of ``kind`` on cell ``cell``, by content key."""
-    return nuspace.at.id(cell).entity(kind)[key]
+    return nuspace.Cell.from_id(cell).entity(kind)[key]
+
+
+@pytest_asyncio.fixture
+async def placed(store) -> None:
+    """Plane ``p`` with cells ``c``, ``n`` and ``s``: the nodes the items here are kept on."""
+    await store.do(fixed.plane("root", PROG, id="p"))
+    for cid in ("c", "n", "s"):
+        await store.do(fixed.cell("p", PROG, id=cid))
 
 
 async def _put(store, *writes: nu.Nu) -> None:
@@ -103,14 +115,14 @@ def test_each_kind_asks_by_its_keywords():
 # --- match ----------------------------------------------------------------------------
 
 
-async def test_text_matches_whole_words_ignoring_case(store):
+async def test_text_matches_whole_words_ignoring_case(store, placed):
     await _put(store, _at(TextContent).value.set("Water the Basil daily"))
     item = _at(TextContent)
     for asked, hit in [("basil", True), ("WATER THE", True), ("bas", False), ("mint", False)]:
         assert await store.read(TextContent.match(item, text=asked)) is hit, asked
 
 
-async def test_number_matches_within_either_bound(store):
+async def test_number_matches_within_either_bound(store, placed):
     await _put(store, _at(NumberContent).value.set(42.0))
     item = _at(NumberContent)
     cases = [
@@ -125,7 +137,7 @@ async def test_number_matches_within_either_bound(store):
         assert await store.read(NumberContent.match(item, **asked)) is hit, asked
 
 
-async def test_flag_matches_on_or_off(store):
+async def test_flag_matches_on_or_off(store, placed):
     await _put(store, _at(FlagContent, "on").value.set(True))
     await _put(store, _at(FlagContent, "off").value.set(False))
     on, off = _at(FlagContent, "on"), _at(FlagContent, "off")
@@ -134,7 +146,7 @@ async def test_flag_matches_on_or_off(store):
     assert await store.read(FlagContent.match(off, on=False)) is True
 
 
-async def test_date_matches_within_iso_bounds(store):
+async def test_date_matches_within_iso_bounds(store, placed):
     await _put(store, _at(DateContent).value.set(datetime.date(2026, 10, 6)))
     item = _at(DateContent)
     cases = [
@@ -148,7 +160,7 @@ async def test_date_matches_within_iso_bounds(store):
         assert await store.read(DateContent.match(item, **asked)) is hit, asked
 
 
-async def test_row_matches_words_in_any_cell(store):
+async def test_row_matches_words_in_any_cell(store, placed):
     row = _at(RowContent, "r1")
     await _put(
         store,
@@ -170,7 +182,7 @@ async def test_row_matches_words_in_any_cell(store):
     ],
     ids=lambda v: getattr(v, "__name__", None),
 )
-async def test_asked_nothing_every_item_holding_a_value_matches(store, kind, value):
+async def test_asked_nothing_every_item_holding_a_value_matches(store, placed, kind, value):
     await _put(store, _at(kind, "held").value.set(value))
     assert await store.read(kind.match(_at(kind, "held"))) is True
     assert await store.read(kind.match(_at(kind, "never"))) is False
@@ -188,11 +200,11 @@ async def test_asked_nothing_every_item_holding_a_value_matches(store, kind, val
     ],
     ids=lambda v: getattr(v, "__name__", None) or ",".join(v),
 )
-async def test_an_item_never_written_is_nothing_to_find(store, kind, asked):
+async def test_an_item_never_written_is_nothing_to_find(store, placed, kind, asked):
     assert await store.read(kind.match(_at(kind, "never"), **asked)) is False
 
 
-async def test_a_row_never_written_is_not_listed(store):
+async def test_a_row_never_written_is_not_listed(store, placed):
     await _put(store, _at(RowContent, "r1").cells["name"].set("Mint"))
     assert await store.read(RowContent.match(_at(RowContent, "r1"))) is True
     assert await store.read(RowContent.match(_at(RowContent, "never"))) is False
@@ -208,7 +220,7 @@ async def _drawn(store, term: nu.Nu) -> _Browser:
     return browser
 
 
-async def test_each_kind_draws_a_hit_on_one_line(store):
+async def test_each_kind_draws_a_hit_on_one_line(store, placed):
     row = _at(RowContent, "r1")
     await _put(
         store,
@@ -233,7 +245,7 @@ async def test_each_kind_draws_a_hit_on_one_line(store):
     assert badge == {"label": "on", "variant": "ok"}
 
 
-async def test_each_kind_draws_in_full(store):
+async def test_each_kind_draws_in_full(store, placed):
     await _put(
         store,
         _at(TextContent).value.set("# Basil"),
@@ -247,14 +259,14 @@ async def test_each_kind_draws_in_full(store):
     assert badge == {"label": "off", "variant": "neutral"}
 
 
-async def test_a_long_text_hit_is_cut(store):
+async def test_a_long_text_hit_is_cut(store, placed):
     await _put(store, _at(TextContent).value.set("word " * 40))
     shown = (await _drawn(store, TextContent.render_hit(_at(TextContent)))).last("hit")["value"]
     assert len(shown) == 81
     assert shown.endswith("…")
 
 
-async def test_a_hit_on_an_item_never_written_draws_blank(store):
+async def test_a_hit_on_an_item_never_written_draws_blank(store, placed):
     for kind, shown in [(TextContent, ""), (NumberContent, "0"), (DateContent, "")]:
         drawn = await _drawn(store, kind.render_hit(_at(kind, "never")))
         assert drawn.last("hit") == {"value": shown}
@@ -292,8 +304,8 @@ async def test_an_editor_keeps_its_value_in_its_cells_value_item(store, module, 
     assert "value" not in (await store.read(State.nodes["c"].extract()) or {})
 
 
-async def test_a_table_keeps_one_row_item_per_row(store):
-    rows = nuspace.at.id("c").entity(RowContent)
+async def test_a_table_keeps_one_row_item_per_row(store, placed):
+    rows = nuspace.Cell.from_id("c").entity(RowContent)
     await _put(
         store,
         rows["r1"].cells["name"].set("Basil"),
@@ -303,15 +315,15 @@ async def test_a_table_keeps_one_row_item_per_row(store):
     for key, name in [("r1", "Basil"), ("r2", "Mint")]:
         assert await store.read(RowContent.match(rows[key], text=name)) is True
     # Another node's items of the same kind are apart from this cell's.
-    on_plane = nuspace.at.id("p").entity(RowContent)["r1"]
+    on_plane = nuspace.Cell.from_id("p").entity(RowContent)["r1"]
     assert await store.read(RowContent.match(on_plane)) is False
 
 
-async def test_find_reaches_every_items_of_a_kind_from_a_program(store):
+async def test_find_reaches_every_items_of_a_kind_from_a_program(store, placed):
     await _put(
         store,
         _at(NumberContent, ITEM, cell="n").value.set(250.0),
-        nuspace.at.id("p").entity(NumberContent)["budget"].value.set(40.0),
+        nuspace.Cell.from_id("p").entity(NumberContent)["budget"].value.set(40.0),
         _at(NumberContent, ITEM, cell="s").value.set(25.0),
     )
     found = await store.read(NumberContent.find(min=30))
@@ -332,8 +344,8 @@ async def _hits(store, request: dict) -> list[tuple[str, list, str]]:
     source = await store.read(Space.nodes[cell].prog)
     namespace: dict = {}
     exec(compile(source, "search", "exec"), namespace)  # noqa: S102
-    await store.run(inside(namespace["out"](), cell=("root", pid, cell)))
-    hits = nuspace.at.id(pid).state(search.Search).hits
+    await store.run(inside(namespace["out"](), cell=nuspace.Cell.from_entry(["root", pid, cell])))
+    hits = nuspace.Cell.from_id(pid).state(search.Search).hits
     found = await store.read(nu.If(hits.exists(), hits.extract(), nu.Literal([])))
     return [(h["kind"], h["node"], h["key"]) for h in found]
 

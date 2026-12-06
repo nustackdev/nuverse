@@ -14,6 +14,7 @@ import nuspace
 import nuverse
 from nuspace.kernel.here import inside
 from nuspace.shapes.content import kind_name
+from nuspace.shapes.node import NOOP
 from nuspace.utils.tree import parent_of
 from nuspace.web.shell import Shell
 from nuspace.web.utils import CellRoot
@@ -124,7 +125,7 @@ async def _cell(store, plane: str, prog: str, cell: str, **fields: object) -> No
 
 async def _spec_cell(store, spec: object, cell: str = "c", plane: str = "p") -> None:
     """A cell made from ``spec`` as ``cell``, on ``plane``, made first when missing."""
-    if not await store.read(nuspace.cell.exists(plane)):
+    if not await store.read(nuspace.cell.exists(nuspace.Cell.from_id(plane))):
         await _plane(store, plane)
     await store.do(fixed.spec_cell(plane, spec, id=cell))
 
@@ -136,12 +137,12 @@ async def _write(store, term: nu.Nu) -> None:
 
 def _value(kind: type, cell: str = "c", key: str = ITEM) -> nu.Nu:
     """The ``value`` of an item of ``kind`` on ``cell``, by its address."""
-    return nuspace.at.id(cell).entity(kind)[key].value
+    return nuspace.Cell.from_id(cell).entity(kind)[key].value
 
 
 def _state(cell: str, shape: type) -> object:
     """``cell``'s own state, typed as ``shape``."""
-    return nuspace.at.id(cell).state(shape)
+    return nuspace.Cell.from_id(cell).state(shape)
 
 
 async def _load(store, plane: str, cell: str) -> nu.Nu:
@@ -154,7 +155,9 @@ async def _load(store, plane: str, cell: str) -> nu.Nu:
 
 async def _running(store, plane: str, cell: str, browser: _Browser) -> asyncio.Task:
     """The cell's program run as the kernel runs it: inside its ``Here`` frame."""
-    term = inside(await _load(store, plane, cell), cell=("root", plane, cell))
+    term = inside(
+        await _load(store, plane, cell), cell=nuspace.Cell.from_entry(["root", plane, cell])
+    )
     return asyncio.create_task(nu.arun(term, store.ctx.bind(Session, browser)))
 
 
@@ -237,7 +240,7 @@ async def test_cell_lens_follows_the_select(store):
         # A cell added shows up in the list, a cell removed leaves it.
         await _cell(store, "p", "three", "c3", name="c3")
         await _until(lambda: browser.options()[-1] == {"value": "c3", "label": "c3"})
-        await store.do(nuspace.cell.remove("c1"))
+        await store.do(nuspace.cell.remove(nuspace.Cell.from_id("c1")))
         await _until(lambda: {"value": "c1", "label": "c1"} not in browser.options())
     finally:
         task.cancel()
@@ -300,7 +303,7 @@ TEXT, NUMBER, FLAG = kind_name(TextContent), kind_name(NumberContent), kind_name
 
 def _item(kind: type, level: str, scope: str, key: str) -> nu.Nu:
     """An item's ``value`` at a place: a cell or a plane by id, or the space."""
-    place = nuspace.at("/") if level == SPACE else nuspace.at.id(scope)
+    place = nuspace.Cell.from_path("/") if level == SPACE else nuspace.Cell.from_id(scope)
     return place.entity(kind)[key].value
 
 
@@ -491,7 +494,7 @@ async def test_add_cell_hands_the_new_cell_to_what_follows(store):
         lambda cell: (
             spec.install(spec, parent="p", id_into=cell)
             >> nuspace.atomic(
-                nuspace.at.id(nu.Str(cell)).entity(TextContent)[ITEM].value.set("Basil")
+                nuspace.Cell.from_id(nu.Str(cell)).entity(TextContent)[ITEM].value.set("Basil")
             )
         ),
         cell="",
@@ -507,7 +510,7 @@ async def test_add_cell_hands_the_new_cell_to_what_follows(store):
 async def test_table_seeds_once_and_stores_what_the_browser_asks(store):
     await _spec_cell(store, table.CELL)
     order = nu.ToList(_state("c", table.Sheet).order)
-    name = nuspace.at.id("c").entity(RowContent)["r2"].cells["name"]
+    name = nuspace.Cell.from_id("c").entity(RowContent)["r2"].cells["name"]
     browser = _Browser()
     task = await _running(store, "p", "c", browser)
     try:
@@ -546,8 +549,9 @@ async def test_table_seeds_once_and_stores_what_the_browser_asks(store):
 
 async def test_table_rows_are_the_cells_row_content(store):
     """The grid's typed rows and the place's row items are one mapping in State."""
+    await _spec_cell(store, table.CELL)
     await _write(store, table.rows("c")["r1"].cells["name"].set("Basil"))
-    placed = nuspace.at.id("c").entity(RowContent)
+    placed = nuspace.Cell.from_id("c").entity(RowContent)
     assert await store.read(placed["r1"].cells["name"]) == "Basil"
     assert await store.read(RowContent.find(text="basil")) == [
         (
@@ -564,7 +568,7 @@ async def test_a_row_a_program_adds_shows_last_and_leaves_the_order_alone(store)
     task = await _running(store, "p", "c", browser)
     try:
         await _until(lambda: _painted_whole(browser))
-        rows = nuspace.at.id("c").entity(RowContent)
+        rows = nuspace.Cell.from_id("c").entity(RowContent)
         await _write(store, rows["a0"].cells["name"].set("Mint"))
         await _until(lambda: "Mint" in str(browser.last("table")))
         assert await store.read(order) == ["r1", "r2", "r3"]
@@ -769,6 +773,8 @@ async def test_config_points_an_editor_at_another_cells_item(store):
 )
 async def test_a_program_points_an_editor_at_any_scope(store, level, scope, key):
     await _spec_cell(store, number_input.CELL)
+    if scope:
+        await _cell(store, "p", NOOP, scope)
     pointed = {"level": level, "scope": scope, "key": key}
     await _write(store, _state("c", Target).target.set(pointed))
     browser = _Inputs()
@@ -787,7 +793,7 @@ async def test_config_points_an_editor_at_a_cell_by_its_path(store):
     mine, first = await _input(store, text_input, "a")
     theirs, second = await _input(store, text_input, "b")
     try:
-        await store.do(nuspace.cell.rename("a", "herbs"))
+        await store.do(nuspace.cell.rename(nuspace.Cell.from_id("a"), "herbs"))
         mine.type("entry", "control", value="Basil")
         await _settles(store, _value(TextContent, "a"), lambda v: v == "Basil")
 
@@ -819,7 +825,7 @@ async def test_an_editor_by_a_path_no_cell_holds_says_so_and_follows_it_when_nam
         assert await store.read(_value(TextContent, "b").exists()) is False
 
         # a renamed to the path's name: resolved, the error cleared, a's item edited.
-        await store.do(nuspace.cell.rename("a", "herbs"))
+        await store.do(nuspace.cell.rename(nuspace.Cell.from_id("a"), "herbs"))
         await _until(lambda: browser.shown("entry", "control")[-1:] == ["Basil"])
         assert browser.shown("entry")[-1] == {"error": ""}
         await _listening()
@@ -869,7 +875,7 @@ async def test_item_draws_a_plane_item_by_the_planes_path(store):
         await _until(lambda: {"value": "42"} in browser.shown("view"))
         assert browser.shown("which", "scope", "actions")[-1] == BY_PATH
         # Renamed away: nothing left at the path to draw, and why.
-        await store.do(nuspace.cell.rename("q", "larder"))
+        await store.do(nuspace.cell.rename(nuspace.Cell.from_id("q"), "larder"))
         await _until(lambda: {"value": "No plane at /pantry"} in browser.shown("note"))
     finally:
         task.cancel()
@@ -888,7 +894,7 @@ async def test_item_says_why_it_cannot_draw_a_kind_not_installed(store):
 
 async def test_items_lists_adds_opens_and_removes(store):
     await _spec_cell(store, items.CELL)
-    held = nuspace.at.id("c").entity(TextContent)
+    held = nuspace.Cell.from_id("c").entity(TextContent)
     await _write(store, held["one"].value.set("Basil"))
     browser = _Inputs()
     task = await _running(store, "p", "c", browser)
@@ -918,6 +924,7 @@ async def test_items_lists_adds_opens_and_removes(store):
 
 async def test_item_picker_keeps_the_picked_items_address(store):
     await _spec_cell(store, item_picker.CELL)
+    await _cell(store, "p", NOOP, "a")
     await _write(
         store,
         _value(TextContent, "a").set("Basil")
@@ -1031,15 +1038,15 @@ async def test_plane_makes_one_plane_under_its_own_and_links_it(store):
         made = await _settles(store, _state("c", plane.Made).plane.fallback(""), lambda v: v != "")
         assert await store.read(parent_of(made)) == "p"
         # An empty plane passes no name: named by its id.
-        assert await store.read(nuspace.cell.title(made)) == made
+        assert await store.read(nuspace.cell.title(nuspace.Cell.from_id(made))) == made
         await _until(
             lambda: any(
                 f.ref[-1] == "plane" and isinstance(f.payload, dict) for f in browser.frames
             )
         )
-        assert browser.last("plane")["href"] == f"/c/~{made}"
+        assert browser.last("plane")["href"] == f"/c/@{made}"
         # Renamed, the link follows.
-        await store.do(nuspace.cell.rename(made, "Basil"))
+        await store.do(nuspace.cell.rename(nuspace.Cell.from_id(made), "Basil"))
         await _until(lambda: browser.last("plane").get("title") == "Basil")
     finally:
         task.cancel()

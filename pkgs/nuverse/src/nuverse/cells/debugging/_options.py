@@ -104,6 +104,8 @@ def plane_options(first: nu.StrArg) -> nu.List:
     def one(at: nu.Nu) -> nu.Nu:
         plane = nu.Str(at)
         there = nuspace.Space.nodes.contains(plane)
-        return option(plane, nu.Str(nu.If(there, nuspace.cell.title(plane), "")))
+        return option(
+            plane, nu.Str(nu.If(there, nuspace.cell.title(nuspace.Cell.from_id(plane)), ""))
+        )
 
     return ids.iter().map(one).to_list()

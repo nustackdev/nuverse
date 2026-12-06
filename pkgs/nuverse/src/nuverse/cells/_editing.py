@@ -8,7 +8,7 @@ says which the input holds, id by default) and the item's content key
 (blank for :data:`ITEM`). Where it points is the cell's own state
 (:class:`Target`), so two editors pointed at one item edit it together, and
 a program can point one by writing it
-(``nuspace.at.id(c).state(Target).target.set(...)``).
+(``nuspace.Cell.from_id(c).state(Target).target.set(...)``).
 
 Every editor draws on one surface, :class:`Editor`: its control in a Field
 labelled with the cell's name, and Config behind a gear at the label's end
@@ -32,7 +32,7 @@ import nuspace
 import nustd.kv
 import nustd.ui
 from nu.engine import Declared
-from nu.lang import ScalarQuery
+from nu.lang import UNSET, ScalarQuery, Unset
 from nuspace.errors import Exists, Missing, Refused
 from nuspace.kernel.here import here_container, here_id
 from nuspace.shapes.content import entries
@@ -135,7 +135,7 @@ class Target(nu.Shape):
 
 
 #: The running cell's :class:`Target`.
-TARGET = nuspace.at(".").state(Target).target
+TARGET = nuspace.Cell.from_entry(nuspace.Here.cell).state(Target).target
 
 
 #: One row of a Config panel: its label in a left column, the control beside it.
@@ -294,7 +294,7 @@ def pointed(
             return nu.IfDo(nu.Str(id) == "", gone, body(at, nu.Str(id), key))
 
         # Strict resolving raises on a path that finds nothing, or one spelled wrong.
-        cell = nu.Str(nuspace.at(scope).id)
+        cell = nu.Str((nuspace.Cell.from_entry(nuspace.Here.cell) / scope).id)
         kept = nu.If(nuspace.Space.nodes[cell].kind.fallback("") == at, cell, "")
         found_id = nu.TryCatch(kept, errors=(Missing, ValueError), catch=lambda _: nu.Literal(""))
         resolved = nu.let(found, id=nuspace.atomic(found_id))
@@ -382,7 +382,9 @@ def named() -> tuple[nu.Nu, list[nu.Nu]]:
     """
     called = nuspace.Space.entries[here_container()].children[here_id()].name
     show = ENTRY.set_label(called.fallback("")) >> NAME.set(called.fallback(""))
-    rename = nuspace.atomic(nuspace.cell.rename(nuspace.at("."), nu.Str(NAME)))
+    rename = nuspace.atomic(
+        nuspace.cell.rename(nuspace.Cell.from_entry(nuspace.Here.cell), nu.Str(NAME))
+    )
     renamed = nu.TryCatch(rename, errors=(Exists, Refused), catch=lambda _: show)
     return show, [
         nu.ReactEvery(NAME.on_change(), renamed),
@@ -394,7 +396,7 @@ def editor(
     kind: type[Content[Any]],
     body: Callable[[Any], nu.Nu],
     *,
-    first: nu.Nu | None = None,
+    first: nu.Nu | Unset = UNSET,
     also: Sequence[nu.Nu] = (),
 ) -> nu.Nu:
     """A whole single item editor on :class:`Editor`: ``body`` over its item, its name and Config, for as long as the cell runs.
@@ -411,7 +413,7 @@ def editor(
     show_where, points = where(scoped(CONFIG.item.where))
     # The heading draws first in its section, before where the item is.
     heading = CONFIG.item.heading.set("Item")
-    head = nu.Sequential(show_name, *([] if first is None else [first]), heading, show_where)
+    head = nu.Sequential(show_name, *([] if first is UNSET else [first]), heading, show_where)
 
     def found(held: nu.Nu) -> nu.Nu:
         return ENTRY.set_error("") >> body(held)
@@ -435,7 +437,7 @@ def bounded(state: nu.Shape, control: nu.Nu) -> tuple[nu.Nu, list[nu.Nu]]:
     """``state``'s min, max and step on ``control`` and in :data:`BOUNDS`, both ways.
 
     What a number input and a slider configure: their bounds or range, and step.
-    ``state`` is the cell's own, eg ``nuspace.at(".").state(Range)``.
+    ``state`` is the cell's own, eg ``nuspace.Cell.from_entry(nuspace.Here.cell).state(Range)``.
 
     Returns:
         What draws them, and the reactions keeping them live.

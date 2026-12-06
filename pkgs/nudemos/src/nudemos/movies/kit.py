@@ -33,6 +33,7 @@ import nuspace.specs
 import nuspace.web
 import nustd.kv
 import nustd.ui
+from nu.lang import UNSET
 from nuspace import Space
 from nuspace.ops import node
 from nuverse import installs
@@ -108,7 +109,7 @@ class Catalog(nu.Shape):
 
 def catalog(base: nu.StrArg) -> Catalog:
     """The catalog of the cinematheque ``base``: its plane's state, typed as :class:`Catalog`."""
-    return nuspace.at.id(base).state(Catalog)
+    return nuspace.Cell.from_id(base).state(Catalog)
 
 
 # --- where things are -----------------------------------------------------------------------
@@ -304,7 +305,7 @@ def _page(
                 parent=parent,
                 name=node.free_name(parent, Slug(name)),
                 id_into=made,
-                name_into=None,
+                name_into=UNSET,
             )
             >> nuspace.atomic(nuspace.cell.set_meta(pid, meta) >> nuspace.cell.set_icon(pid, icon))
             >> nuspace.atomic(held.set(pid) >> bases.belongs(pid, base))

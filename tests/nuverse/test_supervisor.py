@@ -46,7 +46,7 @@ module_loop = pytest.mark.asyncio(loop_scope="module")
 
 def version(v: str) -> str:
     """Writes ``v`` to its state, then runs until stopped."""
-    set_v = f'nuspace.atomic(nuspace.at(".").state(Tick).s.set("{v}"))'
+    set_v = f'nuspace.atomic(nuspace.Cell.from_entry(nuspace.Here.cell).state(Tick).s.set("{v}"))'
     return prog(f"return {set_v} >> nu.ForeverDo(nu.Delay(0.05))")
 
 
@@ -91,7 +91,7 @@ async def test_its_install_tree_adds_it_once_under_root_and_boots_it(store):
     assert await store.read(nuspace.plane.children(pid)) == [main]
     # A system plane: not removable.
     with pytest.raises(Refused):
-        await store.run(nuspace.atomic(nuspace.cell.remove(pid)))
+        await store.run(nuspace.atomic(nuspace.cell.remove(nuspace.Cell.from_id(pid))))
 
 
 # --- ops ------------------------------------------------------------------------------------
@@ -141,7 +141,7 @@ async def test_supervise_forgets_a_run_that_is_over(store):
     """A plane its policy left down comes up again: supervising it asks for it to run."""
     await installed(store)
     p = await made_plane(store)
-    run = await store.made(nuspace.atomic(nuspace.run.add(p, into=MADE)))
+    run = await store.made(nuspace.atomic(nuspace.run.add(nuspace.Cell.from_id(p), into=MADE)))
     row = supervisor.supervised()[p]
     await store.run(
         nuspace.atomic(supervisor.supervise(p, policy=supervisor.ON_FAILURE) >> row.run.set(run))
@@ -163,12 +163,14 @@ async def test_supervise_refuses(store):
         await store.run(nuspace.atomic(supervisor.supervise("nope", policy=supervisor.ON_FAILURE)))
     p = await made_plane(store)
     with pytest.raises(Refused):
-        supervisor.supervise(p, policy="sometimes")
+        await store.run(nuspace.atomic(supervisor.supervise(p, policy="sometimes")))
     with pytest.raises(Refused):
-        supervisor.supervise(p, policy=supervisor.ON_FAILURE, delay=-1.0)
+        await store.run(
+            nuspace.atomic(supervisor.supervise(p, policy=supervisor.ON_FAILURE, delay=-1.0))
+        )
     with pytest.raises(Refused):
         await store.run(nuspace.atomic(supervisor.supervise(p, policy=nu.Str("sometimes"))))
-    await store.run(nuspace.atomic(nuspace.cell.remove(p)))
+    await store.run(nuspace.atomic(nuspace.cell.remove(nuspace.Cell.from_id(p))))
     with pytest.raises(Removed):
         await store.run(nuspace.atomic(supervisor.supervise(p, policy=supervisor.ON_FAILURE)))
 
@@ -264,7 +266,7 @@ async def test_supervisor_leaves_runs_of_others_and_asked_ends_alone(space):
     p, _ = await space.plane(version("x"))
     await space.do(supervisor.supervise(p, policy=supervisor.ALWAYS))
     (mine,) = await until_runs(space, p, lambda rs: len(rs) == 1 and live(first_cell(rs[0])))
-    theirs = await space.made(nuspace.run.add(p, by="test", into=MADE))
+    theirs = await space.made(nuspace.run.add(nuspace.Cell.from_id(p), by="test", into=MADE))
     await space.do(nuspace.run.kill(theirs))
     await space.run_row(theirs, ended, SLOW)
     await space.do(nuspace.run.interrupt(mine["id"]))
@@ -278,7 +280,7 @@ async def test_supervisor_leaves_runs_of_others_and_asked_ends_alone(space):
 async def test_supervisor_runs_a_plane_again_after_a_new_open(space):
     """A remembered run from an earlier open, ended killed by reap, is no reason to stay down."""
     p, _ = await space.plane(version("x"))
-    old = await space.made(nuspace.run.add(p, by=supervisor.BY, into=MADE))
+    old = await space.made(nuspace.run.add(nuspace.Cell.from_id(p), by=supervisor.BY, into=MADE))
     await space.run_row(old, lambda x: live(first_cell(x)), SLOW)
     await space.do(nuspace.run.kill(old))
     assert (await space.run_row(old, ended, SLOW))["exit"] == EXIT_KILLED

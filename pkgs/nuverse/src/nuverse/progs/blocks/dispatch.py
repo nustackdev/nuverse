@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 import nu
+from nu.lang import UNSET, Unset
 from nuspace.ops.brackets import atomic
 
 from .children import depth
@@ -13,7 +14,7 @@ from .reconcile import arm, handed_env, items
 
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Mapping
+    from collections.abc import Callable
 
 
 __all__ = ["dispatch"]
@@ -22,7 +23,7 @@ __all__ = ["dispatch"]
 def dispatch(
     place: Callable[..., nu.Nu] | None = None,
     *,
-    env: Mapping[str, object] | nu.Nu | None = None,
+    env: nu.DictArg[str, object] | Unset = UNSET,
 ) -> nu.Nu:
     """Run each live child of the running plane once, all at once; return when every one has.
 
@@ -37,7 +38,7 @@ def dispatch(
         place: Where a child runs (:mod:`.placements`). None runs each
             child here, as a task.
         env: Namespaces to override for the children, on top of the
-            plane's own env (``Here.env``). None: the plane's own.
+            plane's own env (``Here.env``). Unset: the plane's own.
     """
     placing = place or in_process
 

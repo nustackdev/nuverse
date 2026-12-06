@@ -49,7 +49,7 @@ class _Page(nu.Shape):
 
 
 def _level(plane: str) -> nu.Nu:
-    return nuspace.at.id(plane).state(_Page).level.fallback(-1.0)
+    return nuspace.Cell.from_id(plane).state(_Page).level.fallback(-1.0)
 
 
 async def _load(store, plane: str, cell: str) -> nu.Nu:
@@ -73,7 +73,9 @@ async def _plane(store) -> tuple[str, dict]:
 async def _run(store, plane: str, cell: str, settle: float = 0.5, then=None) -> _Browser:
     """Run the cell as the kernel does, let it draw (and ``then`` run), then stop it."""
     browser = _Browser()
-    term = inside(await _load(store, plane, cell), cell=("root", plane, cell))
+    term = inside(
+        await _load(store, plane, cell), cell=nuspace.Cell.from_entry(["root", plane, cell])
+    )
     task = asyncio.create_task(nu.arun(term, store.ctx.bind(Session, browser)))
     await asyncio.sleep(settle)
     if then is not None:
@@ -169,7 +171,7 @@ async def test_each_cell_loads_through_the_kernel_rewrites(store, name):
     await store.do(fixed.cell("p", SOURCES[name], id="c", fabrics=["ui"]))
     term = await _load(store, "p", "c")
     assert isinstance(term, nu.Nu)
-    nu.validate(nu.compile(inside(term, cell=("root", "p", "c"))))
+    nu.validate(nu.compile(inside(term, cell=nuspace.Cell.from_entry(["root", "p", "c"]))))
 
 
 async def test_every_cell_draws(store):
@@ -276,7 +278,9 @@ async def test_clicking_put_back_restores_meter(store):
     meter = cells["meter"]
     await store.do(nuspace.cell.set_prog(meter, "broken", fabrics=[]))
     browser = _Browser()
-    term = inside(quickstart.put_back(s, _Panel.go), cell=("root", s, "c"))
+    term = inside(
+        quickstart.put_back(s, _Panel.go), cell=nuspace.Cell.from_entry("root", s) / "dial"
+    )
     task = asyncio.create_task(nu.arun(term, store.ctx.bind(Session, browser)))
     try:
         await asyncio.sleep(0.3)
@@ -293,7 +297,7 @@ async def test_clicking_put_back_restores_meter(store):
 
 async def test_a_plane_with_no_meter_keeps_put_back_down(store):
     s, cells = await _plane(store)
-    await store.do(nuspace.cell.remove(cells["meter"]))
+    await store.do(nuspace.cell.remove(nuspace.Cell.from_id(cells["meter"])))
     frames = [
         f for f in _dicts(await _run(store, s, cells["dial"])) if _path(f) == ("turn", "actions")
     ]
@@ -306,7 +310,7 @@ async def test_a_slider_left_off_start_says_so(store):
     s, cells = await _plane(store)
     first = _dicts(await _run(store, s, cells["dial"]))
     assert "Still at" not in _texts(first)
-    await store.do(nuspace.at.id(s).state(_Page).level.set(48.0))
+    await store.do(nuspace.Cell.from_id(s).state(_Page).level.set(48.0))
     frames = _dicts(await _run(store, s, cells["dial"]))
     assert "Still at 48, where you left it." in _texts(frames)
     assert 48.0 in _payloads(frames, ("turn", "level"))
@@ -378,8 +382,12 @@ def _next() -> dict:
 
 
 async def _handle(store, term: nu.Nu, plane: str) -> _Browser:
+    """``term`` run as the plane's ``next`` cell, whose handlers it is."""
     browser = _Browser()
-    await nu.arun(inside(term, cell=("root", plane, "c")), store.ctx.bind(Session, browser))
+    await nu.arun(
+        inside(term, cell=nuspace.Cell.from_entry("root", plane) / "next"),
+        store.ctx.bind(Session, browser),
+    )
     return browser
 
 
@@ -418,10 +426,10 @@ async def test_make_a_page_makes_an_empty_page_under_quickstart_and_goes_there(s
     browser = await _handle(store, _next()["make_page"](s), s)
     children = await store.read(nuspace.plane.children(s))
     (kid,) = [k for k in children if await store.read(Space.nodes[k].kind) == "plane"]
-    assert await store.read(nuspace.cell.title(kid)) == "my-first-page"
+    assert await store.read(nuspace.cell.title(nuspace.Cell.from_id(kid))) == "my-first-page"
     assert await store.read(nuspace.plane.children(kid)) == []
     assert await store.read(Web.views.contains(kid)) is True
-    assert _pushed(browser) == [f"/c/~{kid}"]
+    assert _pushed(browser) == [f"/c/@{kid}"]
 
 
 async def test_a_demo_opens_the_newest_plane_of_its_spec_made_once(store):
@@ -433,16 +441,16 @@ async def test_a_demo_opens_the_newest_plane_of_its_spec_made_once(store):
     open_made = _next()["open_made"]
     first = await _handle(store, open_made(demo.PLANE), s)
     (pid,) = await store.read(nu.list(made.keys()))
-    assert _pushed(first) == [f"/c/~{pid}"]
+    assert _pushed(first) == [f"/c/@{pid}"]
     again = await _handle(store, open_made(demo.PLANE), s)
     assert await store.read(nu.list(made.keys())) == [pid]
-    assert _pushed(again) == [f"/c/~{pid}"]
+    assert _pushed(again) == [f"/c/@{pid}"]
     # Removed, the next open makes a new one, and it is the newest.
-    await store.do(nuspace.cell.remove(pid))
+    await store.do(nuspace.cell.remove(nuspace.Cell.from_id(pid)))
     third = await _handle(store, open_made(demo.PLANE), s)
     newest = await store.read(made.last())
     assert newest != pid
-    assert _pushed(third) == [f"/c/~{newest}"]
+    assert _pushed(third) == [f"/c/@{newest}"]
 
 
 # --- telemetry -------------------------------------------------------------------------------

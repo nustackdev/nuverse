@@ -95,7 +95,7 @@ class Note(nu.Shape):
 
 
 # This cell's own state.
-out = nuspace.atomic(nuspace.at('.').state(Note).hello.set("world"))
+out = nuspace.atomic(nuspace.Cell.from_entry(nuspace.Here.cell).state(Note).hello.set("world"))
 """
 
 
@@ -115,7 +115,7 @@ JOB = PlaneSpec(
 # --- what the cells share --------------------------------------------------------------------
 
 
-JOBS = nuspace.at("..").state(Jobs)
+JOBS = nuspace.Cell.from_entry(nuspace.Here.cell).parent().state(Jobs)
 
 OFF = "off"
 
@@ -130,7 +130,12 @@ def made() -> nu.Nu:
     """The jobs this plane made, kept in its state: one page, oldest first, a gone one left out. A read."""
     held = JOBS.made
     page = nu.list(nu.If(held.exists(), nu.list(held.keys(limit=MAX_JOBS)), []))
-    return nu.List(page).iter().filter(lambda p: nuspace.cell.exists(nu.Str(p))).to_list()
+    return (
+        nu.List(page)
+        .iter()
+        .filter(lambda p: nuspace.cell.exists(nuspace.Cell.from_id(p)))
+        .to_list()
+    )
 
 
 # --- jobs: the table ---------------------------------------------------------------------------
@@ -191,7 +196,7 @@ def _row(at: nu.ObjectRef) -> nu.Dict:
     j = nu.Str(at)
     running = nuspace.run.any_live(j)
     return nu.Dict.of(
-        name=nuspace.cell.title(j),
+        name=nuspace.cell.title(nuspace.Cell.from_id(j)),
         boot=nu.If(init.boot_list().contains(j), "boot", ""),
         restart=restart_label(j),
         running=nu.Dict.of(
@@ -342,7 +347,7 @@ def draw_job(job: nu.StrArg) -> nu.Nu:
     cell = main(job)
     prog = nu.If(nu.IsNull(cell), "", nuspace.Space.nodes[cell].prog.fallback(""))
     return nuspace.atomic(
-        d.set_title(nuspace.cell.title(job))
+        d.set_title(nuspace.cell.title(nuspace.Cell.from_id(job)))
         >> d.set_subtitle(job)
         >> d.actions.save.init()
         >> d.actions.delete.set("Delete job", variant="danger")
@@ -400,7 +405,7 @@ def remove(job: nu.StrArg) -> nu.Nu:
     off = supervisor.unsupervise(job, missing_ok=True) >> init.unboot(job, missing_ok=True)
     return (
         nuspace.atomic(off)
-        >> nuspace.atomic(nuspace.cell.remove(job))
+        >> nuspace.atomic(nuspace.cell.remove(nuspace.Cell.from_id(job)))
         >> nuspace.atomic(JOBS.made.del_item(job, missing_ok=True) >> JOBS.selected.set(""))
     )
 
@@ -440,7 +445,7 @@ def _shown(job: nu.Str) -> nu.Nu:
 
 def _showing(at: nu.ObjectRef) -> nu.Nu:
     job = nu.Str(at)
-    there = (job != "").and_(nuspace.atomic(nuspace.cell.exists(job)))
+    there = (job != "").and_(nuspace.atomic(nuspace.cell.exists(nuspace.Cell.from_id(job))))
     return nu.IfDo(there, _shown(job), Job.detail.erase() >> Job.empty.init())
 
 

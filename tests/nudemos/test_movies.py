@@ -109,7 +109,7 @@ async def _cells(store, plane: str) -> dict:
 async def _names(store, plane: str) -> list[str]:
     """A plane's cells' names, in order."""
     ids = await store.read(_cell_ids(plane))
-    return [await store.read(nuspace.cell.title(c)) for c in ids]
+    return [await store.read(nuspace.cell.title(nuspace.Cell.from_id(c))) for c in ids]
 
 
 async def _run(store, plane: str, cell: str, browser: _Browser) -> asyncio.Task:
@@ -117,7 +117,7 @@ async def _run(store, plane: str, cell: str, browser: _Browser) -> asyncio.Task:
     rewrite = CellRoot(Shell.viewer, "pane", cell)
     load = Space.nodes[cell].prog.construct(scope={"plane": plane, "cell": cell}).transform(rewrite)
     term = nuspace.kernel.here.inside(
-        await store.run(nuspace.atomic(load)), cell=("root", plane, cell)
+        await store.run(nuspace.atomic(load)), cell=nuspace.Cell.from_entry(["root", plane, cell])
     )
     return asyncio.create_task(nu.arun(term, store.ctx.bind(Session, browser)))
 
@@ -254,7 +254,7 @@ async def test_a_page_of_a_removed_cinematheque_raises_never_reads_another(seede
     await store.do(fixed.plane("root", parallel.serve.async_.SOURCE, id="stray"))
     with pytest.raises(nuspace.errors.Missing):
         await store.read(kit.base_of("stray"))
-    await store.do(nuspace.cell.remove(m))
+    await store.do(nuspace.cell.remove(nuspace.Cell.from_id(m)))
     with pytest.raises(nuspace.errors.Removed):
         await store.read(kit.base_of(dune))
 
@@ -395,6 +395,6 @@ async def test_facts_saved_credit_a_new_person(seeded):
     # Song Kang-ho is in one film only: no page. Bong Joon-ho directs: a page, already there.
     people = (await _pages(store, m))["person"]
     assert "song-kang-ho" not in people
-    assert await store.read(nuspace.cell.exists(people["bong-joon-ho"]))
+    assert await store.read(nuspace.cell.exists(nuspace.Cell.from_id(people["bong-joon-ho"])))
     # The genre picked the page's icon.
     assert await store.read(Space.nodes[parasite].icon) == "emoji:🗝️"

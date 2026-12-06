@@ -46,6 +46,7 @@ import nu
 import nuspace
 import nustd.kv
 import nustd.time
+from nu.lang import UNSET, Unset
 from nuspace.kernel.init import install as installed
 from nuspace.kernel.init import plane_named
 from nuspace.ops.brackets import atomic
@@ -129,7 +130,7 @@ class Search(nu.Shape):
     Written by :func:`search` when it is made (``request``, ``started_at``)
     and by its cell as it runs (``hits``, one commit per place, then
     ``finished_at``). Read from anywhere through
-    ``nuspace.at.id(p).state(Search)``.
+    ``nuspace.Cell.from_id(p).state(Search)``.
     """
 
     request = nustd.kv.PrimitiveDictRef.slot()
@@ -175,7 +176,7 @@ def walk(
         hits = atomic(content.matched(kind, node, question).to_list())
         return nu.let(lambda keys: found(node, keys), keys=hits)
 
-    there = lambda at: nuspace.cell.exists(nu.Str(at))  # noqa: E731
+    there = lambda at: nuspace.cell.exists(nuspace.Cell.from_id(at))  # noqa: E731
     held = atomic(content.holders(kind).iter().filter(there).to_list())
     return nu.ForEachDo(held, lambda at: one(nu.Str(at)))
 
@@ -185,7 +186,7 @@ def walk(
 
 def _found() -> Search:
     """The running search's own state: its plane's, read through :class:`Search`."""
-    return nuspace.at("..").state(Search)
+    return nuspace.Cell.from_entry(nuspace.Here.cell).parent().state(Search)
 
 
 def _hits(kind: type[Content[Any]], node: nu.StrArg, keys: nu.ObjectRef) -> nu.Nu:
@@ -293,8 +294,8 @@ Describe = nu.host(describe, name="SearchDescribe")
 def search(
     request: Mapping[str, Mapping[str, Any]] | nu.Nu,
     *,
-    name: nu.StrArg | None = None,
-    into: nu.Ref | None = None,
+    name: nu.StrArg | Unset = UNSET,
+    into: nu.Ref | Unset = UNSET,
 ) -> nu.Nu:
     """Search the space: a new search plane under :data:`SEARCHES`, its state set, its run asked for.
 
@@ -309,20 +310,13 @@ def search(
         request: Per kind name, the ``match`` keywords given, plain data: a
             mapping, or a term yielding one (eg read off a form).
         name: What the search plane is called. :func:`describe` of the
-            request when None.
+            request when unset.
         into: A ref set to the search plane's id, once its plane landed.
 
     Raises:
         Missing: No searches plane: web's init makes it.
     """
-    if isinstance(request, nu.Nu):
-        asked: nu.Nu | dict = request
-        prog: nu.StrArg = Source(request)
-        called: nu.StrArg = Describe(request) if name is None else name
-    else:
-        asked = {str(k): dict(v) for k, v in request.items()}
-        prog = source(asked)
-        called = describe(asked) if name is None else name
+    called: nu.StrArg = Describe(request) if name is UNSET else name
 
     def made(text: nu.ObjectRef) -> nu.Nu:
         pid = nu.Str(_Made.id)
@@ -331,17 +325,17 @@ def search(
             holder, parallel.once.multiproc.SOURCE, name=free_name(holder, called), id_into=_Made.id
         )
         made_cell = nuspace.cell.add(pid, nu.Str(text), name=CELL, fabrics=[])
-        state = nuspace.at.id(pid).state(Search)
+        state = nuspace.Cell.from_id(pid).state(Search)
         steps = (
             atomic(plane >> made_cell)
-            >> atomic(state.request.set(asked) >> state.started_at.set(nustd.time.time()))
-            >> atomic(nuspace.run.add(pid, by=BY))
+            >> atomic(state.request.set(request) >> state.started_at.set(nustd.time.time()))
+            >> atomic(nuspace.run.add(nuspace.Cell.from_id(pid), by=BY))
         )
-        if into is not None:
+        if into is not UNSET:
             steps = steps >> atomic(into.set(pid))
         return nu.let(_Made, steps, id="")
 
-    return nu.let(made, text=prog)
+    return nu.let(made, text=Source(request))
 
 
 class _Made(nu.Shape):
@@ -369,7 +363,7 @@ class Asked(nu.Shape):
     kind = nustd.kv.StrRef.slot()
 
 
-ASKED = nuspace.at(".").state(Asked)
+ASKED = nuspace.Cell.from_entry(nuspace.Here.cell).state(Asked)
 
 
 class View(nu.Shape):
@@ -534,7 +528,7 @@ class Chosen(nu.Shape):
     shown = nustd.kv.StrRef.slot()
 
 
-CHOSEN = nuspace.at("..").state(Chosen)
+CHOSEN = nuspace.Cell.from_entry(nuspace.Here.cell).parent().state(Chosen)
 
 
 class View(nu.Shape):
@@ -549,7 +543,7 @@ SEARCH = View.head[1].to(ui.SelectRef.slot(placeholder="No searches yet"))
 def newest_first():
     # The newest searches, one page off the folder's children.
     kids = nuspace.Space.entries[search.folder()].children
-    return kids.reversed_keys(limit=LISTED).iter().filter(lambda s: nuspace.cell.exists(s)).to_list()
+    return kids.reversed_keys(limit=LISTED).iter().filter(lambda s: nuspace.cell.exists(nuspace.Cell.from_id(s))).to_list()
 
 
 def first_of(ids):
@@ -562,7 +556,7 @@ def draw():
 
 def draw_ids(ids):
     options = nu.Collect(
-        nu.Map(nu.Iter(ids), lambda s: nu.Dict.of(value=s, label=nuspace.cell.title(nu.Str(s))))
+        nu.Map(nu.Iter(ids), lambda s: nu.Dict.of(value=s, label=nuspace.cell.title(nuspace.Cell.from_id(s))))
     )
     newest = first_of(ids)
     picked = CHOSEN.picked.fallback("")
@@ -625,7 +619,7 @@ class Chosen(nu.Shape):
     shown = nustd.kv.StrRef.slot()
 
 
-CHOSEN = nuspace.at("..").state(Chosen)
+CHOSEN = nuspace.Cell.from_entry(nuspace.Here.cell).parent().state(Chosen)
 
 
 class View(nu.Shape):
@@ -648,7 +642,7 @@ HITS = View.results[3].to(
 
 def of(sel):
     # The shown search's own state, read from here.
-    return nuspace.at.id(sel).state(search.Search)
+    return nuspace.Cell.from_id(sel).state(search.Search)
 
 
 def drawing(kind, at, key):
@@ -783,7 +777,7 @@ def none():
 
 
 def showing(sel):
-    there = (nu.Str(sel) != "").and_(nuspace.atomic(nuspace.cell.exists(sel)))
+    there = (nu.Str(sel) != "").and_(nuspace.atomic(nuspace.cell.exists(nuspace.Cell.from_id(sel))))
     return nu.IfDo(there, shown(sel), none())
 
 

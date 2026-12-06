@@ -127,12 +127,14 @@ async def _load(store, cell: str) -> nu.Nu:
 
 
 async def _start(store, cell: str) -> asyncio.Task:
-    term = nuspace.kernel.here.inside(await _load(store, cell), cell=("root", "job", cell))
+    term = nuspace.kernel.here.inside(
+        await _load(store, cell), cell=nuspace.Cell.from_entry(["root", "job", cell])
+    )
     return asyncio.create_task(nu.arun(term, store.ctx))
 
 
 #: The run's state, where the job keeps it: its own cell's.
-RUN = nuspace.at.id("job_main").state(Run)
+RUN = nuspace.Cell.from_id("job_main").state(Run)
 
 
 async def _until(check, timeout: float = 30.0) -> None:

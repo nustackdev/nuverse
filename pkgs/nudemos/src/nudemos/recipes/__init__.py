@@ -21,7 +21,7 @@ Here each one is a plane whose one cell is the recipe's whole source, so it
 runs live and Cmd+Enter runs an edit of it. The pages link to each other,
 so their URLs have to be known when a page draws, as plain strings: a recipe
 takes its links before it builds a single Ref. Ids are minted by the add,
-so a page links its siblings by path, ``/c/~<index id>/<name>``: the
+so a page links its siblings by path, ``/c/@<index id>/<name>``: the
 group's index cell makes each one once, under itself, named by its label,
 with the index's id written into its source (:func:`page_spec`), and keeps
 the ids it made in its own plane state (:class:`Pages`). The index draws a
@@ -37,6 +37,7 @@ from typing import TYPE_CHECKING
 import nu
 import nuspace
 import nustd.kv
+from nu.lang import UNSET
 from nuspace.specs import PlaneSpec
 from nuverse import installs
 from nuverse.progs import parallel
@@ -102,7 +103,7 @@ class Pages(nu.Shape):
 
 def page_of(base: nu.StrArg, recipe: nu.StrArg) -> nu.Str:
     """The plane id of ``recipe``'s page under the index ``base``, NULL before it is made. A State read, bare."""
-    return nu.Str(nuspace.at.id(base).state(Pages).ids[recipe])
+    return nu.Str(nuspace.Cell.from_id(base).state(Pages).ids[recipe])
 
 
 def _source(recipe: str, base: str) -> str:
@@ -171,9 +172,9 @@ def make_pages(base: str) -> nu.Nu:
         spec = page_spec(recipe, base)
 
         def make(into: nu.Ref, spec: PlaneSpec = spec) -> nu.Nu:
-            return spec.install(spec, parent=base, name=None, id_into=into, name_into=None)
+            return spec.install(spec, parent=base, name=UNSET, id_into=into, name_into=UNSET)
 
-        made.append(headless.kept(nuspace.at.id(base).state(Pages).ids[recipe], make))
+        made.append(headless.kept(nuspace.Cell.from_id(base).state(Pages).ids[recipe], make))
     return nu.Sequential(*made)
 
 

@@ -31,6 +31,7 @@ import nu
 import nuspace
 import nustd.kv
 import nustd.ui
+from nu.lang import UNSET
 from nuspace import Space, web
 from nuspace.ops import node
 from nuspace.shapes import PLANE
@@ -125,7 +126,7 @@ class Shop(nu.Shape):
 
 
 #: Owlbridge's store, in the root's state: what every cell and job reads and writes.
-SHOP = nuspace.at.id(ROOT_ID).state(Shop)
+SHOP = nuspace.Cell.from_id(ROOT_ID).state(Shop)
 
 
 # --- where things are -----------------------------------------------------------------------
@@ -489,7 +490,7 @@ def open_customer(
 
     def make(into: nu.Ref) -> nu.Nu:
         named = node.free_name(under, Slug(name))
-        made = spec.install(spec, parent=under, name=named, id_into=into, name_into=None)
+        made = spec.install(spec, parent=under, name=named, id_into=into, name_into=UNSET)
         about = nuspace.cell.set_meta(nu.Str(into), nu.Dict.of(customer=cid))
         return made >> nuspace.atomic(about)
 

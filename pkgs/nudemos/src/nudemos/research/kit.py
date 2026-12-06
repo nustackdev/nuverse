@@ -29,6 +29,7 @@ import nu
 import nuspace
 import nustd.kv
 import nustd.time
+from nu.lang import UNSET
 from nuspace import Space
 from nuspace.ops import node
 from nuspace.specs import PlaneSpec
@@ -116,7 +117,7 @@ class Desk(nu.Shape):
 
 
 #: The desk, in the desk plane's state: what every page reads and writes.
-DESK = nuspace.at.id(BASE_ID).state(Desk)
+DESK = nuspace.Cell.from_id(BASE_ID).state(Desk)
 
 
 # --- where things are -----------------------------------------------------------------------
@@ -237,7 +238,7 @@ def _page(
             pid, nu.Dict.of(subject=subject)
         )
         named = node.free_name(up, Slug(name))
-        made = spec.install(spec, parent=up, name=named, id_into=into, name_into=None)
+        made = spec.install(spec, parent=up, name=named, id_into=into, name_into=UNSET)
         return made >> nuspace.atomic(marked)
 
     def make(into: nu.Ref) -> nu.Nu:
@@ -254,7 +255,9 @@ def wear(held: nu.Nu, icon: nu.StrArg) -> nu.Nu:
     pid = nu.Str(held)
     differs = nu.If(
         held.exists(),
-        nuspace.cell.exists(pid).and_(Space.nodes[pid].icon.fallback("") != icon),
+        nuspace.cell.exists(nuspace.Cell.from_id(pid)).and_(
+            Space.nodes[pid].icon.fallback("") != icon
+        ),
         False,
     )
     return nuspace.atomic(nu.IfDo(differs, nuspace.cell.set_icon(pid, icon)))

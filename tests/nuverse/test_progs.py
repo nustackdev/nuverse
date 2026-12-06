@@ -73,7 +73,7 @@ SLOW = 20.0
 
 
 def tick(cell: str) -> object:
-    return nuspace.at.id(cell).state(Tick)
+    return nuspace.Cell.from_id(cell).state(Tick)
 
 
 #: The module kernel's selectors: ``.tagged`` reads the run's env (``env["tag"]``).
@@ -384,7 +384,7 @@ async def test_a_removed_cell_gets_its_exec_interrupted(space):
     p, (a, b) = await space.plane(FOREVER, FOREVER, kind="serve")
     r = await space.start(p)
     await all_live(space, r, a, b)
-    await space.do(nuspace.cell.remove(a))
+    await space.do(nuspace.cell.remove(nuspace.Cell.from_id(a)))
     row = await space.run_row(r, lambda x: ended(cell_of(x, a)), SLOW)
     assert cell_of(row, a)["exit"] == EXIT_INTERRUPTED
     assert live(cell_of(row, b))
@@ -399,7 +399,7 @@ async def test_a_transferred_cell_gets_its_exec_on_the_old_plane_interrupted(spa
     q, _ = await space.plane()
     r = await space.start(p)
     await all_live(space, r, a, b)
-    await space.do(nuspace.cell.transfer(a, q))
+    await space.do(nuspace.cell.transfer(nuspace.Cell.from_id(a), q))
     row = await space.run_row(r, lambda x: ended(cell_of(x, a)), SLOW)
     assert cell_of(row, a)["exit"] == EXIT_INTERRUPTED
     assert live(cell_of(row, b))
@@ -458,7 +458,7 @@ async def test_mp_a_crash_ends_only_that_exec(space):
 
 def version(v: str) -> str:
     """Writes ``v`` to its state, then runs until stopped."""
-    set_v = f'nuspace.atomic(nuspace.at(".").state(Tick).s.set("{v}"))'
+    set_v = f'nuspace.atomic(nuspace.Cell.from_entry(nuspace.Here.cell).state(Tick).s.set("{v}"))'
     return prog(f"return {set_v} >> nu.ForeverDo(nu.Delay(0.05))")
 
 
@@ -492,7 +492,9 @@ async def test_an_edit_runs_again_a_cell_whose_attempt_ended(space):
         r, lambda x: ended(cell_of(x, single)) and live(cell_of(x, keeps)), SLOW
     )
     kept = cell_of(row, keeps)["attempt"]
-    seven = prog("return nuspace.atomic(nuspace.at('.').state(Tick).n.set(7))")
+    seven = prog(
+        "return nuspace.atomic(nuspace.Cell.from_entry(nuspace.Here.cell).state(Tick).n.set(7))"
+    )
     await space.do(nuspace.cell.set_prog(single, seven, fabrics=[]))
     row = await space.run_row(
         r, lambda x: cell_of(x, single).get("version") == 2 and ended(cell_of(x, single)), SLOW

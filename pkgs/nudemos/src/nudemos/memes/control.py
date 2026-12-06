@@ -21,6 +21,7 @@ import nuspace
 import nuspace.specs
 import nuspace.web
 import nuverse.system_planes.supervisor
+from nu.lang import UNSET, Unset
 from nuspace.ops import node
 from nuverse import installs
 from nuverse.progs import parallel
@@ -96,13 +97,13 @@ def restart(root: nu.StrArg, slot: nu.IntArg) -> nu.Nu:
     return nuspace.atomic(over) >> start(root)
 
 
-def make_token(root: nu.StrArg, mint: nu.StrArg, name: nu.StrArg | None = None) -> nu.Nu:
+def make_token(root: nu.StrArg, mint: nu.StrArg, name: nu.StrArg | Unset = UNSET) -> nu.Nu:
     """Make ``mint``'s page under the Overview if the root holds none yet, without opening it.
 
     A new page is a row of commits: the plane with its cells and its web row,
     its meta (its mint), then its id kept in the root's state and the root
     in its own (:mod:`nudemos.bases`). It is named ``name`` (the mint when
-    none) until its first run names it by its ticker.
+    unset) until its first run names it by its ticker.
     """
     from .token import CELLS
 
@@ -121,9 +122,9 @@ def make_token(root: nu.StrArg, mint: nu.StrArg, name: nu.StrArg | None = None) 
             spec.install(
                 spec,
                 parent=nu.Str(under),
-                name=node.free_name(nu.Str(under), Slug(mint if name is None else name)),
+                name=node.free_name(nu.Str(under), Slug(mint if name is UNSET else name)),
                 id_into=page,
-                name_into=None,
+                name_into=UNSET,
             )
             >> nuspace.atomic(nuspace.cell.set_meta(pid, meta))
             >> nuspace.atomic(held.set(pid) >> bases.belongs(pid, root))

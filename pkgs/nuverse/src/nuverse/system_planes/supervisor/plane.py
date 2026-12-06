@@ -41,7 +41,7 @@ after a short delay (``restarting``).
 from __future__ import annotations
 
 import nu
-from nuspace import ops
+from nuspace import Cell, ops
 from nuspace.kernel.init import install as installed
 from nuspace.ops.brackets import atomic
 from nuspace.shapes import EXIT_FAILED, EXIT_OK, Space
@@ -114,7 +114,7 @@ def _start(plane: nu.Str, mine: nu.Str) -> nu.Nu:
         made = nu.Str(new) != ""
         orphan = made.and_(row.run.fallback("") != nu.Str(new))
         return (
-            atomic(nu.IfDo(asked, ops.run.add(plane, by=BY, into=new)))
+            atomic(nu.IfDo(asked, ops.run.add(Cell.from_id(plane), by=BY, into=new)))
             >> atomic(nu.IfDo(made.and_(still), row.run.set(nu.Str(new))))
             >> nu.IfDo(atomic(orphan), atomic(ops.run.stop(nu.Str(new))))
         )

@@ -112,12 +112,12 @@ async def start(
     """
     if plane is None:
         plane = await store.made(agents.add("fake", cwd, into=MADE))
-    run = await store.made(nuspace.atomic(nuspace.run.add(plane, into=MADE)))
+    run = await store.made(nuspace.atomic(nuspace.run.add(nuspace.Cell.from_id(plane), into=MADE)))
     cell = await store.read(nuspace.Space.indexes.by_name[plane].ids["engine"])
     chain = [ROOT, plane, cell]
     begun = nuspace.execs.begin(run, cell, chain, version=1, ran="", into=MADE)
     await store.made(nuspace.atomic(begun))
-    term = inside(engine.engine(plane, idle=idle), cell=tuple(chain), run=run)
+    term = inside(engine.engine(plane, idle=idle), cell=nuspace.Cell.from_entry(chain), run=run)
     task = asyncio.create_task(store.run(term))
     token = f"{run}|{cell}|"
     held = Engine(store, plane, run, task, token)

@@ -10,6 +10,7 @@ its runs to the supervisor even when it is on the boot list.
 from __future__ import annotations
 
 import nu
+from nu.lang import UNSET, Unset
 from nuspace.errors import Exists, Missing, Refused
 from nuspace.kernel import init
 from nuspace.shapes import Space
@@ -21,32 +22,26 @@ from .shapes import POLICIES, supervised
 __all__ = ["supervise", "unsupervise"]
 
 
-def _checked(policy: nu.StrArg, delay: nu.FloatArg | None) -> nu.Nu:
-    """The policy is one of :data:`~.shapes.POLICIES` and the delay not negative. Literals at build.
+def _checked(policy: nu.StrArg, delay: nu.FloatArg | Unset) -> nu.Nu:
+    """The policy is one of :data:`~.shapes.POLICIES` and the delay not negative.
 
     Raises:
-        Refused: Any other policy, a negative delay.
+        Refused: When it runs: any other policy, a negative delay.
     """
-    if isinstance(policy, str) and policy not in POLICIES:
-        msg = f"policy {policy!r} is none of {POLICIES}"
-        raise Refused(msg)
-    if isinstance(delay, (int, float)) and delay < 0:
-        msg = f"delay {delay!r} is negative"
-        raise Refused(msg)
-    checks: nu.Nu = nu.Noop()
-    if not isinstance(policy, str):
-        unknown = nu.List.of(*POLICIES).contains(policy).not_()
-        checks = refuse(unknown, Refused, "policy ", policy, " is unknown")
-    if isinstance(delay, nu.Nu):
-        checks = checks >> refuse(nu.Float(delay) < 0.0, Refused, "a negative delay")
-    return checks
+    unknown = nu.List.of(*POLICIES).contains(policy).not_()
+    checks = refuse(unknown, Refused, "policy ", policy, " is none of ", ", ".join(POLICIES))
+    if delay is UNSET:
+        return checks
+    return checks >> refuse(
+        nu.Float(delay) < 0.0, Refused, "delay ", nu.ToStr(delay), " is negative"
+    )
 
 
 def supervise(
     plane: nu.StrArg,
     *,
     policy: nu.StrArg,
-    delay: nu.FloatArg | None = None,
+    delay: nu.FloatArg | Unset = UNSET,
     exists_ok: bool = False,
 ) -> nu.Nu:
     """Put a plane under the supervisor: it runs now, and again when its run ends as ``policy`` says.
@@ -59,7 +54,7 @@ def supervise(
         plane: The plane.
         policy: :data:`~.shapes.ON_FAILURE` (restart after a failed exit) or
             :data:`~.shapes.ALWAYS` (after an ok or a failed one).
-        delay: Seconds to wait before every restart. None: the backoff.
+        delay: Seconds to wait before every restart. Unset: the backoff.
         exists_ok: An already supervised plane is fine: it gets the given
             policy and delay.
 
@@ -67,14 +62,14 @@ def supervise(
         Missing: No plane with that id.
         Removed: It is removed.
         Exists: It is supervised already, unless ``exists_ok``.
-        Refused: A policy none of ``POLICIES``, a negative delay. A literal at build.
+        Refused: A policy none of ``POLICIES``, a negative delay.
     """
     checks = _checked(policy, delay)
     row = supervised()[plane]
     taken = refuse(row.policy.exists(), Exists, "plane ", plane, " is supervised already")
     run = row.run.fallback("")
     over = (run != "").and_(Space.run_indexes.live.contains(run).not_())
-    timing = row.delay.erase() if delay is None else row.delay.set(nu.float(delay))
+    timing = row.delay.erase() if delay is UNSET else row.delay.set(nu.float(delay))
     return (
         checks
         >> node_live(plane, "plane")

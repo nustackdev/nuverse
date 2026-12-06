@@ -21,6 +21,7 @@ from typing import TYPE_CHECKING, Any
 
 import nu
 import nuspace
+from nu.lang import UNSET, Unset
 from nuspace import Space
 from nuspace.ops import node
 from nuverse.progs import parallel
@@ -53,8 +54,8 @@ def make(
     spec: str,
     cells: Sequence[tuple[str, nu.StrArg]],
     prog: str = parallel.once.multiproc.SOURCE,
-    meta: dict[str, Any] | nu.Nu | None = None,
-    id_into: nu.Ref | None = None,
+    meta: nu.DictArg[str, Any] | Unset = UNSET,
+    id_into: nu.Ref | Unset = UNSET,
 ) -> nu.Nu:
     """A headless plane under ``parent`` with its cells, each named: one commit on Space.
 
@@ -88,7 +89,7 @@ def make(
     )
     added = [nuspace.cell.add(pid, src, name=cname, fabrics=[]) for cname, src in cells]
     # A ref in a store is its own commit; atomic passes a ref in memory through.
-    handed = [] if id_into is None else [nuspace.atomic(id_into.set(pid))]
+    handed = [] if id_into is UNSET else [nuspace.atomic(id_into.set(pid))]
     return nu.let(_Made, nu.Sequential(nuspace.atomic(nu.Sequential(made, *added)), *handed), id="")
 
 
@@ -110,7 +111,7 @@ def cell_of(plane: nu.StrArg, name: nu.StrArg) -> nu.Str:
 
 
 def supervise(
-    plane: nu.StrArg, policy: nu.StrArg = supervisor.ON_FAILURE, delay: nu.FloatArg | None = None
+    plane: nu.StrArg, policy: nu.StrArg = supervisor.ON_FAILURE, delay: nu.FloatArg | Unset = UNSET
 ) -> nu.Nu:
     """Make sure ``plane`` is under the supervisor with ``policy``: one supervised already takes it. One commit.
 
@@ -146,7 +147,7 @@ def unsupervise(plane: nu.StrArg) -> nu.Nu:
 
 
 def restart(
-    plane: nu.StrArg, policy: nu.StrArg = supervisor.ON_FAILURE, delay: nu.FloatArg | None = None
+    plane: nu.StrArg, policy: nu.StrArg = supervisor.ON_FAILURE, delay: nu.FloatArg | Unset = UNSET
 ) -> nu.Nu:
     """A fresh run of ``plane``: the supervisor's run stopped and waited out, then supervised again.
 
@@ -164,5 +165,5 @@ def restart(
 
 def live(plane: nu.StrArg) -> nu.Bool:
     """Whether ``plane`` has a live run, False when there is no such plane. A Space read, bare."""
-    known = nuspace.cell.exists(plane, removed=True)
+    known = nuspace.cell.exists(nuspace.Cell.from_id(plane), removed=True)
     return nu.Bool(nu.If(known, nuspace.run.any_live(plane), False))

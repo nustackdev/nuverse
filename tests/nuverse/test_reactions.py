@@ -17,6 +17,7 @@ import time
 
 import pytest
 import pytest_asyncio
+from _support import fixed
 from _support.kernel import SET_42, Kernel, cell_of, ended, live, opened, prog
 from _support.made import MADE
 
@@ -44,7 +45,7 @@ INSTALLED = init.ensure() >> reactions.PLANE.install(reactions.PLANE)
 
 IMPORTS = ("from _support.contents import Note as Box",)
 
-CHANGE = 'nuspace.at.id("watched").state(Box).body.on_change()'
+CHANGE = 'nuspace.Cell.from_id("watched").state(Box).body.on_change()'
 
 module_loop = pytest.mark.asyncio(loop_scope="module")
 
@@ -110,7 +111,7 @@ async def test_the_reactions_plane_cannot_be_removed(store):
     await installed(store)
     pid = await named(store, reactions.NAME)
     with pytest.raises(Refused):
-        await store.run(nuspace.atomic(nuspace.cell.remove(pid)))
+        await store.run(nuspace.atomic(nuspace.cell.remove(nuspace.Cell.from_id(pid))))
 
 
 # --- ops, on a bare store ------------------------------------------------------------------
@@ -125,7 +126,7 @@ async def test_add_writes_a_reaction_cell_and_where_it_is_kept(store):
         await named(store, reactions.NAME),
         [],
     )
-    assert await store.read(nuspace.cell.title(r)) == r
+    assert await store.read(nuspace.cell.title(nuspace.Cell.from_id(r))) == r
     assert f"react(\n        {CHANGE},\n        PLANE,\n        REACTION,\n    )" in cell["prog"]
     assert "nuspace.utils" not in cell["prog"]
     assert f"PLANE = {p!r}" in cell["prog"]
@@ -158,7 +159,7 @@ async def test_add_refuses_a_missing_or_removed_plane(store):
     with pytest.raises(Missing):
         await store.run(reactions.add(CHANGE, "nope", imports=IMPORTS))
     p = await made_plane(store)
-    await store.run(nuspace.atomic(nuspace.cell.remove(p)))
+    await store.run(nuspace.atomic(nuspace.cell.remove(nuspace.Cell.from_id(p))))
     with pytest.raises(Removed):
         await store.run(reactions.add(CHANGE, p, imports=IMPORTS))
     assert await cells_of(store, reactions.NAME) == [await park(store)]
@@ -232,7 +233,7 @@ async def until_runs(k: Kernel, plane: str, pred, timeout: float = SLOW) -> list
 
 def version(v: str) -> str:
     """Writes ``v`` to its state, then runs until stopped."""
-    set_v = f'nuspace.atomic(nuspace.at(".").state(Tick).s.set("{v}"))'
+    set_v = f'nuspace.atomic(nuspace.Cell.from_entry(nuspace.Here.cell).state(Tick).s.set("{v}"))'
     return prog(f"return {set_v} >> nu.ForeverDo(nu.Delay(0.05))")
 
 
@@ -248,22 +249,31 @@ def of(name: str) -> nu.Str:
 WATCHED = "watched"
 
 #: Runs to completion, long enough to land changes while it runs.
-WORKS = prog("return nu.Delay(0.6) >> nuspace.atomic(nuspace.at('.').state(Tick).n.set(1))")
+WORKS = prog(
+    "return nu.Delay(0.6) >> nuspace.atomic(nuspace.Cell.from_entry(nuspace.Here.cell).state(Tick).n.set(1))"
+)
 
 
 def change_of(watched: str = WATCHED) -> str:
     """The change a reaction waits on, as source: the body of a watched plane's state."""
-    return f'nuspace.at.id("{watched}").state(Box).body.on_change()'
+    return f'nuspace.Cell.from_id("{watched}").state(Box).body.on_change()'
 
 
 def box(watched: str = WATCHED):
     from _support.contents import Note
 
-    return nuspace.at.id(watched).state(Note)
+    return nuspace.Cell.from_id(watched).state(Note)
+
+
+async def watching(k: Kernel, watched: str = WATCHED) -> None:
+    """``watched`` placed, a plane of its own, unless it is there: a state read finds a node."""
+    placed = fixed.plane(ROOT, PROG, id=watched, name=watched)
+    await k.do(nuspace.atomic(nu.IfDo(Space.nodes.contains(watched).not_(), placed)))
 
 
 async def reacting(k: Kernel, watched: str, plane: str) -> str:
     """A reaction on ``watched`` that runs ``plane``, once its cell runs: its id."""
+    await watching(k, watched)
     r = await k.made(reactions.add(change_of(watched), plane, imports=IMPORTS, into=MADE))
     rows = await until_runs(k, of(reactions.NAME), lambda rs: any(not ended(x) for x in rs))
     (host,) = [x for x in rows if not ended(x)]
@@ -304,6 +314,7 @@ def all_ended(rows: list[dict]) -> bool:
 @module_loop
 async def test_a_reaction_runs_its_plane_on_each_change_until_removed(space):
     p, _ = await space.plane(SET_42)
+    await watching(space)
     r = await space.made(reactions.add(CHANGE, p, imports=IMPORTS, into=MADE))
     (host,) = [x for x in await runs_of(space, of(reactions.NAME)) if not ended(x)]
     await space.run_row(host["id"], lambda x: live(cell_of(x, r)), SLOW)
@@ -389,7 +400,7 @@ async def test_never_two_runs_of_one_reaction_at_once(space):
 async def test_a_run_by_someone_else_does_not_hold_a_reaction_back(space):
     p, _ = await space.plane(version("x"))
     r = await reacting(space, "theirs", p)
-    theirs = await space.made(nuspace.run.add(p, by="test", into=MADE))
+    theirs = await space.made(nuspace.run.add(nuspace.Cell.from_id(p), by="test", into=MADE))
     await space.run_row(theirs, lambda x: live(first_cell(x)), SLOW)
     await poke(space, "theirs", p, "go", 2)
     rows = await until_runs(space, p, lambda rs: len(rs) == 2 and live(first_cell(rs[1])))

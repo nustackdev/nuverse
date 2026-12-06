@@ -102,7 +102,7 @@ LEFT, RIGHT = Box.sides.left, Box.sides.right
 
 def out() -> nu.Nu:
     """The converter, for as long as the cell runs."""
-    state = nuspace.at(".").state(Convert)
+    state = nuspace.Cell.from_entry(nuspace.Here.cell).state(Convert)
     kinds = nu.Dict(nu.Literal(KINDS))
     kind = state.kind.fallback("Length")
     units = nu.Dict(kinds[kind])

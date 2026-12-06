@@ -124,7 +124,7 @@ async def _drive(store, plane: str, cell: str, quiet: float = 0.25, most: float 
     rewrite = CellRoot(Shell.viewer, "pane", cell)
     load = Space.nodes[cell].prog.construct(scope={"plane": plane, "cell": cell}).transform(rewrite)
     term = nuspace.kernel.here.inside(
-        await store.run(nuspace.atomic(load)), cell=("root", plane, cell)
+        await store.run(nuspace.atomic(load)), cell=nuspace.Cell.from_entry(["root", plane, cell])
     )
     task = asyncio.create_task(nu.arun(term, store.ctx.bind(Session, browser)))
     loop = asyncio.get_running_loop()
@@ -190,7 +190,7 @@ async def test_opening_a_token_makes_its_page_once_under_the_overview(store):
     assert await store.read(nuspace.utils.tree.parent_of(page)) == overview
     assert await store.read(Space.nodes[page].spec) == TOKEN
     assert await store.read(Space.nodes[page].meta.extract()) == {"mint": CAP}
-    assert await store.read(nuspace.cell.title(page)) == "cap"
+    assert await store.read(nuspace.cell.title(nuspace.Cell.from_id(page))) == "cap"
     assert await store.read(Space.nodes[page].icon) == "lucide:coins"
     assert await store.read(nuspace.web.Web.views[page].width) == "board"
     assert await store.read(root_of(page)) == m
@@ -205,7 +205,7 @@ async def test_a_block_makes_a_token_page_without_opening_it(store):
     overview = await store.read(overview_of(m))
     assert await store.read(nuspace.utils.tree.parent_of(page)) == overview
     assert await store.read(Space.nodes[page].spec) == TOKEN
-    assert await store.read(nuspace.cell.title(page)) == "CAP"
+    assert await store.read(nuspace.cell.title(nuspace.Cell.from_id(page))) == "CAP"
     assert await store.read(root_of(page)) == m
     await nu.arun(control.make_token(m, CAP, name="CAP"), store.ctx.bind(Session, _Browser()))
     assert await _kids(store, overview) == [page]
@@ -222,7 +222,7 @@ async def test_a_token_page_shows_its_token(store):
     )
     assert head.drawn("title")[-1]["label"] == "dog wif cap"
     assert head.drawn("face")[0]["src"].startswith("data:image/svg+xml")
-    assert await store.read(nuspace.cell.title(page)) == "cap"
+    assert await store.read(nuspace.cell.title(nuspace.Cell.from_id(page))) == "cap"
     assert numbers.tile("mc")[-1]["value"].endswith(" SOL")
     rows = [p["rows"] for p in trades.drawn("table") if isinstance(p, dict) and "rows" in p][-1]
     assert [r["side"] for r in rows] == [{"label": "buy", "variant": "ok"}]

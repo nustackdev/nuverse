@@ -25,8 +25,7 @@ harmless and a plane writing what it reacts to settles.
 from __future__ import annotations
 
 import nu
-from nuspace import ops
-from nuspace.kernel.here import at
+from nuspace import Cell, ops
 from nuspace.kernel.init import install as installed
 from nuspace.ops.brackets import atomic
 from nuspace.shapes import Space
@@ -71,15 +70,15 @@ def up_plane(plane: nu.StrArg, reaction: nu.StrArg) -> nu.Nu:
         reaction: The reaction's id: what the run is recorded ``by``, and
             whose cell state keeps it.
     """
-    held = at.id(reaction).state(Reaction).run
+    held = Cell.from_id(reaction).state(Reaction).run
     free = Space.run_indexes.live.contains(held.fallback("")).not_()
     there = nu.Bool(nu.If(Space.nodes.contains(plane), alive(plane), False))
 
     def write(new: nu.ObjectRef) -> nu.Nu:
         asked = free.and_(there)
-        return atomic(nu.IfDo(asked, ops.run.add(plane, by=reaction, into=new))) >> atomic(
-            nu.IfDo(nu.Str(new) != "", held.set(nu.Str(new)))
-        )
+        return atomic(
+            nu.IfDo(asked, ops.run.add(Cell.from_id(plane), by=reaction, into=new))
+        ) >> atomic(nu.IfDo(nu.Str(new) != "", held.set(nu.Str(new))))
 
     return nu.let(write, new="")
 
@@ -94,7 +93,7 @@ def react(change: nu.Nu, plane: nu.StrArg, reaction: nu.StrArg) -> nu.Nu:
     reported on the exec's output and the flow runs again.
 
     Args:
-        change: A subscription, eg ``nuspace.at.id("chat").state(Inbox).messages.on_change()``.
+        change: A subscription, eg ``nuspace.Cell.from_id("chat").state(Inbox).messages.on_change()``.
         plane: The plane it runs.
         reaction: The reaction's id.
     """

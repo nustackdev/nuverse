@@ -122,7 +122,7 @@ async def _run_job(store, m: str) -> asyncio.Task:
     cell = await store.read(nu.List(_cells(job))[0])
     load = Space.nodes[cell].prog.construct(scope={"plane": job, "cell": cell})
     term = nuspace.kernel.here.inside(
-        await store.run(nuspace.atomic(load)), cell=("root", job, cell)
+        await store.run(nuspace.atomic(load)), cell=nuspace.Cell.from_entry(["root", job, cell])
     )
     return asyncio.create_task(nu.arun(term, store.ctx))
 
@@ -142,7 +142,7 @@ async def test_starting_makes_the_job_once_under_the_root(store):
     assert await store.read(root_of(job)) == m
     assert await store.read(nuspace.web.Web.views.contains(job)) is False
     (cell,) = await store.read(_cells(job))
-    assert await store.read(nuspace.cell.title(cell)) == "sync"
+    assert await store.read(nuspace.cell.title(nuspace.Cell.from_id(cell))) == "sync"
     assert await store.read(Space.nodes[cell].fabrics) == []
     policy = supervisor.supervised()[job].policy
     assert await store.read(policy) == ON_FAILURE

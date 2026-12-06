@@ -73,7 +73,7 @@ POINTS, SNAPSHOTS = 300, 40
 def with_job(plane: nu.StrArg, body: Callable[[nu.Str], nu.Nu]) -> nu.Nu:
     """``body(job)`` once the run page ``plane`` has its job: Launch makes it right after the page."""
     found = nuspace.atomic(job_of(plane) != "")
-    made = nuspace.at.id(plane).state(Made).job.on_change()
+    made = nuspace.Cell.from_id(plane).state(Made).job.on_change()
     wait = nu.WaitUntil(nuspace.atomic(made), found, every=2.0)
     return wait >> nu.let(lambda job: body(nu.Str(job)), job=nuspace.atomic(job_of(plane)))
 

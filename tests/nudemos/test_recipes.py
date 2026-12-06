@@ -92,7 +92,9 @@ async def _run_until_drawn(
     Given ``until``, an async check, it runs until the check holds, then ``settle`` more.
     """
     browser = _Browser()
-    term = inside(await _load(store, plane, cell), cell=("root", plane, cell))
+    term = inside(
+        await _load(store, plane, cell), cell=nuspace.Cell.from_entry(["root", plane, cell])
+    )
     task = asyncio.create_task(nu.arun(term, store.ctx.bind(Session, browser)))
     if until is not None:
         deadline = asyncio.get_running_loop().time() + most
@@ -289,7 +291,7 @@ async def test_the_index_makes_every_page_once_under_itself(store):
     browser = await _run_until_drawn(store, r, index, until=_made(store, r))
     kids = await store.read(nu.List(_planes(r))[:10])
     assert kids == await _page_ids(store, r)
-    assert [await store.read(nuspace.cell.title(k)) for k in kids] == [
+    assert [await store.read(nuspace.cell.title(nuspace.Cell.from_id(k))) for k in kids] == [
         "Dashboard",
         "Detail",
         "Catalog",
@@ -308,7 +310,7 @@ async def test_a_removed_page_stays_removed(store):
     index = (await _cells(store, r))["index"]
     await _run_until_drawn(store, r, index, settle=0.1, until=_made(store, r))
     detail = await store.read(recipes.page_of(r, "detail"))
-    await store.do(nuspace.cell.remove(detail))
+    await store.do(nuspace.cell.remove(nuspace.Cell.from_id(detail)))
     await _run_until_drawn(store, r, index, settle=0.5)
     kids = await store.read(nu.List(_planes(r))[:10])
     assert detail not in kids

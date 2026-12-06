@@ -135,7 +135,9 @@ async def _load(store, plane: str, cell: str) -> nu.Nu:
 
 async def _run(store, plane: str, cell: str, browser: _Browser) -> asyncio.Task:
     """The cell's program run as the kernel runs it, inside its ``Here`` frame."""
-    term = inside(await _load(store, plane, cell), cell=("root", plane, cell))
+    term = inside(
+        await _load(store, plane, cell), cell=nuspace.Cell.from_entry(["root", plane, cell])
+    )
     return asyncio.create_task(nu.arun(term, store.ctx.bind(Session, browser)))
 
 
@@ -221,7 +223,7 @@ async def test_each_demo_is_created_with_its_cells(store, module):
     p1 = await store.installed(spec)
     row = await store.read(Space.nodes[p1].extract())
     # A repeatable plane names nothing itself: a generated name.
-    assert len((await store.read(nuspace.cell.title(p1))).split("-")) == 3
+    assert len((await store.read(nuspace.cell.title(nuspace.Cell.from_id(p1)))).split("-")) == 3
     assert row["spec"] == f"nudemos.{spec.name}"
     assert row["prog"] == parallel.serve.async_.SOURCE
     assert row["icon"] == f"lucide:{spec.icon}"
@@ -233,7 +235,7 @@ async def test_each_demo_is_created_with_its_cells(store, module):
     assert placed == [ids[c.name] for c in spec.install.cells]
     for c in spec.install.cells:
         cell = await store.read(Space.nodes[ids[c.name]].extract())
-        assert await store.read(nuspace.cell.title(ids[c.name])) == c.name
+        assert await store.read(nuspace.cell.title(nuspace.Cell.from_id(ids[c.name]))) == c.name
         assert cell["prog"] == c.source
         assert await store.read(nuspace.utils.tree.parent_of(ids[c.name])) == p1
         assert cell["fabrics"] == ["ui"]
@@ -288,7 +290,7 @@ async def test_the_counter_ticks_once_a_second_however_many_tabs(store):
         await asyncio.sleep(3.3)
     finally:
         await _stop(*tabs)
-    count = await store.read(nuspace.at.id(cid).state(_Counter).value)
+    count = await store.read(nuspace.Cell.from_id(cid).state(_Counter).value)
     assert 2 <= count <= 4
     # Both tabs follow the one count, whichever ticked.
     for tab in (one, two):
@@ -299,7 +301,7 @@ async def test_the_counter_ticks_once_a_second_however_many_tabs(store):
 async def test_the_counter_carries_on_from_its_state(store):
     p = await store.installed(counter.PLANE)
     cid = (await _cells(store, p))["count"]
-    await store.do(nuspace.at.id(cid).state(_Counter).value.set(41))
+    await store.do(nuspace.Cell.from_id(cid).state(_Counter).value.set(41))
     tab = _Browser()
     task = await _run(store, p, cid, tab)
     try:
@@ -315,7 +317,7 @@ async def test_sampled_feeds_in_batches_and_charts_a_sample(store):
     tasks = [await _run(store, p, ids["feed"], feed), await _run(store, p, ids["chart"], chart)]
     try:
         await _until(lambda: len(chart.drawn("chart")) >= 2)
-        cursor = await store.read(nuspace.at.id(p).state(_Series).cursor)
+        cursor = await store.read(nuspace.Cell.from_id(p).state(_Series).cursor)
     finally:
         await _stop(*tasks)
     assert cursor > 0
@@ -359,7 +361,7 @@ async def test_a_cell_moves_the_page_with_a_history_ref_under_itself(store):
     finally:
         await _stop(task)
     (frame,) = [f for f in tab.frames if f.ref[-1] == "history"]
-    assert frame.payload == {"action": "push", "uri": "/c/~p_run?id=7"}
+    assert frame.payload == {"action": "push", "uri": "/c/@p_run?id=7"}
     # Rooted under the cell like any other Ref it draws, typed for the kit's History.
     assert frame.ref[-2:] == ("c", "history")
     assert frame.chain[-1][1] == "HistoryRef"

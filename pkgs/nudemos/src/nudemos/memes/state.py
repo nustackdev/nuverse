@@ -111,17 +111,17 @@ class Made(nu.Shape):
 
 def memes_at(root: nu.StrArg) -> Memes:
     """The root's :class:`Memes`, in its plane's state."""
-    return nuspace.at.id(root).state(Memes)
+    return nuspace.Cell.from_id(root).state(Memes)
 
 
 def control_at(root: nu.StrArg) -> Control:
     """The root's :class:`Control`, in its plane's state."""
-    return nuspace.at.id(root).state(Control)
+    return nuspace.Cell.from_id(root).state(Control)
 
 
 def made_at(root: nu.StrArg) -> Made:
     """The root's :class:`Made`, in its plane's state."""
-    return nuspace.at.id(root).state(Made)
+    return nuspace.Cell.from_id(root).state(Made)
 
 
 #: The specs of the planes the root spec makes under it: their root is their parent.
@@ -140,7 +140,7 @@ def root_of(plane: nu.StrArg) -> nu.Str:
     """
     under = nu.List.of(*CHILDREN).contains(Space.nodes[plane].spec.fallback(""))
     here = nu.str(nu.If(under, parent_of(plane), plane))
-    held = nuspace.at.id(plane).state(bases.Belongs).base
+    held = nuspace.Cell.from_id(plane).state(bases.Belongs).base
     return nu.Str(nu.If(held.exists(), bases.recorded(plane), here))
 
 

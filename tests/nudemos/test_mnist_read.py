@@ -107,7 +107,8 @@ async def _trained(store, parent: str = "root") -> None:
     )
     load = Space.nodes["job_main"].prog.construct(scope={"plane": "job", "cell": "job_main"})
     term = nuspace.kernel.here.inside(
-        await store.run(nuspace.atomic(load)), cell=("root", "job", "job_main")
+        await store.run(nuspace.atomic(load)),
+        cell=nuspace.Cell.from_entry(["root", "job", "job_main"]),
     )
     await asyncio.wait_for(nu.arun(term, store.ctx), 60)
 
@@ -155,8 +156,8 @@ async def test_the_shelf_lists_runs_with_their_models_and_no_bytes(store):
     r = await store.installed(PAGE, parent=m, name="Run-1")
     await _trained(store, parent=r)
     # What Launch keeps: the run in the MNIST plane's list, its job on the page.
-    made = nuspace.at.id(r).state(Made)
-    kept = nuspace.at.id(m).state(Runs).planes.set_item(r, True)
+    made = nuspace.Cell.from_id(r).state(Made)
+    kept = nuspace.Cell.from_id(m).state(Runs).planes.set_item(r, True)
     await store.do(kept >> made.job.set("job"))
     ((job, name, view, models),) = await store.read(views.shelf(m))
     assert (job, name, view["status"]) == ("job", "Run-1", "done")
@@ -166,7 +167,7 @@ async def test_the_shelf_lists_runs_with_their_models_and_no_bytes(store):
     c, _ = nu.run(views.choices([[job, name, view, models]]))
     assert c["first"] == "job"
     # A run page removed from the space drops off the shelf.
-    await store.do(nuspace.cell.remove(r))
+    await store.do(nuspace.cell.remove(nuspace.Cell.from_id(r)))
     assert await store.read(views.shelf(m)) == []
 
 

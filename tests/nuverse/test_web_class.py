@@ -27,7 +27,7 @@ import pytest
 import nu
 import nu.meta
 from nudemos import bases, headless
-from nuspace.cell import CellRef
+from nuspace import Cell
 from nuspace.selector import Selectors, ordered
 from nuspace.shapes import ROOT, Space
 from nuspace.shapes.node import CELL
@@ -132,7 +132,7 @@ async def _cells(store) -> dict[str, dict]:
 
 def _wrapped(cid: str, classes: list[str], env: dict) -> bool:
     """Whether the web's selector gives the cell's program a transform for a run with ``env``."""
-    return SELECTORS.matching(classes, CellRef.of([ROOT, cid]), env) != ()
+    return SELECTORS.matching(classes, Cell.from_entry(ROOT, cid), env) != ()
 
 
 def _check(cells: dict[str, dict]) -> tuple[int, int]:

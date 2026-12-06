@@ -190,7 +190,7 @@ def seed(base, S):
 def out(plane):
     def build(base, S):
         kids = nu.List(nuspace.plane.children(base).iter().filter(lambda p: nuspace.Space.nodes[nu.Str(p)].kind == PLANE_KIND).to_list()[:len(ORDER) + 4])
-        names = kids.iter().map(lambda p: nuspace.cell.title(nu.Str(p))).to_list()
+        names = kids.iter().map(lambda p: nuspace.cell.title(nuspace.Cell.from_id(p))).to_list()
         return View.about.set(TEXT) >> nu.let(tiles, rows=nuspace.atomic(ordered(kids, names))) >> seed(base, S) >> nu.Park()
 
     return kit.on_system(plane, build)
@@ -1104,7 +1104,7 @@ from nudemos.design import job
 
 def on_build(plane, body):
     # body(job), once the page holds its job's id: the cut writes it right after the page.
-    made = nuspace.at.id(plane).state(job.Made).job.on_change()
+    made = nuspace.Cell.from_id(plane).state(job.Made).job.on_change()
     ready = nu.WaitUntil(nuspace.atomic(made), nuspace.atomic(job.job_of(plane) != ""), every=2.0)
     return ready >> nu.let(lambda jb: body(nu.Str(jb)), jb=nuspace.atomic(job.job_of(plane)))
 """

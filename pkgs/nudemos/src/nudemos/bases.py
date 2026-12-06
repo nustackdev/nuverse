@@ -23,6 +23,7 @@ from typing import TYPE_CHECKING
 import nu
 import nuspace
 import nustd.kv
+from nu.lang import UNSET, Unset
 from nuspace import Space
 from nuspace.errors import Exists, Missing, Removed
 from nuspace.specs import PlaneSpec, registered_name
@@ -56,7 +57,7 @@ def newest(spec: str) -> nu.Str:
 def _held(spec: str) -> nu.Bool:
     """Whether the space holds a live plane made from ``spec``: its newest one, not removed. A bare read."""
     last = newest(spec)
-    return nu.Bool(nu.If(nu.IsNull(last), False, nuspace.cell.exists(last)))
+    return nu.Bool(nu.If(nu.IsNull(last), False, nuspace.cell.exists(nuspace.Cell.from_id(last))))
 
 
 @dataclass(frozen=True)
@@ -70,15 +71,15 @@ class Once:
         self,
         found: PlaneSpec,
         *,
-        parent: nu.StrArg | None = None,
-        name: nu.StrArg | None = None,
-        id_into: nu.Ref | None = None,
-        name_into: nu.Ref | None = None,
+        parent: nu.StrArg | Unset = UNSET,
+        name: nu.StrArg | Unset = UNSET,
+        id_into: nu.Ref | Unset = UNSET,
+        name_into: nu.Ref | Unset = UNSET,
     ) -> nu.Nu:
         """``inner``, while the space holds none: skipped when seeding, refused when placed."""
         held = nuspace.atomic(_held(self.spec))
         made = self.inner(found, parent=parent, name=name, id_into=id_into, name_into=name_into)
-        if parent is None:
+        if parent is UNSET:
             return nu.IfDo(nu.Bool(held).not_(), made)
         taken = refuse(held, Exists, "the space holds a ", found.label, " already: one per space")
         return taken >> made
@@ -103,7 +104,7 @@ def once(spec: str, inner: Callable[..., nu.Nu]) -> Once:
 
 def belongs(plane: nu.StrArg, base: nu.StrArg) -> nu.Nu:
     """``plane`` recorded as one of ``base``'s. A bare State write: the caller brackets it."""
-    return nuspace.at.id(plane).state(Belongs).base.set(base)
+    return nuspace.Cell.from_id(plane).state(Belongs).base.set(base)
 
 
 def recorded(plane: nu.StrArg) -> nu.Str:
@@ -114,18 +115,16 @@ def recorded(plane: nu.StrArg) -> nu.Str:
         Removed: The base it recorded is removed.
     """
     p = nu.Str(plane)
-    held = nuspace.at.id(p).state(Belongs).base
-    known = nu.Str(
-        Require(held.exists(), held, "plane " + p + " belongs to no base", exc_cls=Missing)
-    )
-    return nu.Str(
-        Require(
-            nuspace.cell.exists(known),
-            known,
-            "the base of plane " + p + " is removed",
-            exc_cls=Removed,
-        )
-    )
+    held = nuspace.Cell.from_id(p).state(Belongs).base
+    known = Require(held.exists(), held, "plane " + p + " belongs to no base", exc_cls=Missing)
+
+    # Read once into a frame: ``exists`` reads a missing node as False, so the check runs first.
+    def there(base: nu.ObjectRef) -> nu.Nu:
+        live = nuspace.cell.exists(nuspace.Cell.from_id(nu.Str(base)))
+        why = "the base of plane " + p + " is removed"
+        return Require(live, base, why, exc_cls=Removed)
+
+    return nu.Str(nu.let(there, base=known))
 
 
 def base_of(plane: nu.StrArg, spec: PlaneSpec) -> nu.Str:

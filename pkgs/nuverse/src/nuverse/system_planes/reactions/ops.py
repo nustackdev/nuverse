@@ -18,9 +18,9 @@ from typing import TYPE_CHECKING
 
 import nu
 import nu.meta
-from nuspace import ops
+from nu.lang import UNSET, Unset
+from nuspace import Cell, ops
 from nuspace.errors import Missing
-from nuspace.kernel.here import at
 from nuspace.ops.brackets import atomic
 from nuspace.shapes import ROOT, Space
 from nuspace.utils import keys_of
@@ -75,7 +75,7 @@ def source(
 
     Args:
         change: Source of an expression yielding a subscription, eg
-            ``'nuspace.at.id("chat").state(Inbox).messages.on_change()'``.
+            ``'nuspace.Cell.from_id("chat").state(Inbox).messages.on_change()'``.
         plane: The plane it runs.
         imports: Import lines put after the standard ones.
     """
@@ -95,7 +95,7 @@ def add(
     plane: nu.StrArg,
     *,
     imports: Sequence[str] | str = (),
-    into: nu.Ref | None = None,
+    into: nu.Ref | Unset = UNSET,
 ) -> nu.Nu:
     """Run ``plane`` on every notification of ``change``: a new reaction cell. Additive.
 
@@ -127,14 +127,16 @@ def add(
             bad import). Nothing is written.
     """
     src = source(change, plane, imports=imports)
-    cell = node_live(plane, "plane") >> ops.cell.add(at(PATH), src, fabrics=[], id_into=_Added.id)
+    cell = node_live(plane, "plane") >> ops.cell.add(
+        Cell.from_path(PATH).id, src, fabrics=[], id_into=_Added.id
+    )
 
     def kept(reaction: nu.Str) -> nu.Nu:
-        state = at.id(reaction).state(Reaction).plane.set(plane)
+        state = Cell.from_id(reaction).state(Reaction).plane.set(plane)
         return atomic(state >> registry().by_plane[plane].ids.set_item(reaction, True))
 
     steps = atomic(cell) >> kept(nu.Str(_Added.id))
-    if into is not None:
+    if into is not UNSET:
         steps = steps >> atomic(into.set(nu.Str(_Added.id)))
     # Loaded first and held only for that: source that does not load
     # raises here, before anything is written.
@@ -146,7 +148,7 @@ def _known(reaction: nu.StrArg) -> nu.Bool:
     names = Space.indexes.by_name[ROOT].ids
     plane = nu.Str(nu.If(names.exists(), names.get_item(NAME, ""), ""))
     on = Space.entries[plane].children.contains(reaction)
-    kept = at.id(reaction).state(Reaction).plane.exists()
+    kept = Cell.from_id(reaction).state(Reaction).plane.exists()
     live = nu.If(on, stamped(plane, reaction).not_(), False)
     return nu.Bool(nu.If(plane == "", False, live)).and_(kept)
 
@@ -163,12 +165,12 @@ def remove(reaction: nu.StrArg) -> nu.Nu:
         Missing: No such reaction: no cell, one removed already, or one that
             is not a reaction (the park cell).
     """
-    mine = at.id(reaction).state(Reaction).plane
+    mine = Cell.from_id(reaction).state(Reaction).plane
     checked = refuse(_known(reaction).not_(), Missing, "no reaction ", reaction)
     dropped = nu.IfDo(
         mine.exists(), registry().by_plane[mine].ids.del_item(reaction, missing_ok=True)
     )
-    return atomic(checked >> ops.cell.remove(reaction)) >> atomic(dropped)
+    return atomic(checked >> ops.cell.remove(Cell.from_id(reaction))) >> atomic(dropped)
 
 
 def clear(plane: nu.StrArg) -> nu.Nu:

@@ -205,7 +205,7 @@ async def _settles(store, term: nu.Nu, check: Callable[[object], bool]) -> objec
 
 
 async def _spec_cell(store, spec: object, cell: str = "c", plane: str = "p") -> None:
-    if not await store.read(nuspace.cell.exists(plane)):
+    if not await store.read(nuspace.cell.exists(nuspace.Cell.from_id(plane))):
         await store.do(fixed.plane("root", parallel.serve.async_.SOURCE, id=plane))
     await store.do(fixed.spec_cell(plane, spec, id=cell))
 
@@ -215,7 +215,9 @@ async def _running(store, tab: _Tab, blobs: nu.Nu, cell: str = "c", plane: str =
     rewrite = CellRoot(Shell.viewer, "pane", cell)
     prog = Space.nodes[cell].prog
     load = prog.construct(scope={"plane": plane, "cell": cell}).transform(rewrite)
-    term = inside(await store.run(nuspace.atomic(load)), cell=("root", plane, cell))
+    term = inside(
+        await store.run(nuspace.atomic(load)), cell=nuspace.Cell.from_entry(["root", plane, cell])
+    )
     ctx = store.ctx.bind(Session, tab).bind(UploadView, UploadView(tab.root, SID))
     return asyncio.create_task(nu.arun(nu.With(blobs, body=term), ctx))
 
@@ -225,7 +227,7 @@ async def _blob(store, blobs: nu.Nu, bid: str) -> bytes:
 
 
 def _item(cell: str = "c", key: str = "value") -> nu.Nu:
-    return nuspace.at.id(cell).entity(FileContent)[key]
+    return nuspace.Cell.from_id(cell).entity(FileContent)[key]
 
 
 async def _listening() -> None:
@@ -400,7 +402,7 @@ def _seen(tab: _Tab, name: str) -> bool | None:
 
 
 def _shot(cell: str = "c") -> nu.Nu:
-    return nuspace.at.id(cell).state(camera.Shot)
+    return nuspace.Cell.from_id(cell).state(camera.Shot)
 
 
 async def test_a_mic_take_is_kept_in_the_blob_store_and_plays_above(store, tmp_path, blobs):

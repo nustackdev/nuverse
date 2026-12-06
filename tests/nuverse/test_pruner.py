@@ -155,7 +155,7 @@ async def test_a_removed_plane_comes_off_both_desks_it_sits_on_and_both_desks_st
     untouched = desk(item("c", "iiiiii"), strip("jjjjjj", [pane("c")], [pane("d")]))
     await do(store, made("deskc003", untouched))
 
-    await do(store, nuspace.cell.remove("x"))  # y is below x: removed with it
+    await do(store, nuspace.cell.remove(nuspace.Cell.from_id("x")))  # y is below x: removed with it
     assert await store.read(pruner.pending()) is True
     await prune(store)
 
@@ -185,7 +185,7 @@ async def test_a_bulk_removal_is_one_pass(store):
     bulk = desk(strip("cccccc", [pane("p2", 0.5), pane("p5", 0.5)], [pane("p3")], [pane("p4")]))
     await do(store, made("deskb002", bulk))
     for p in ("p1", "p2", "p3"):
-        await do(store, nuspace.cell.remove(p))
+        await do(store, nuspace.cell.remove(nuspace.Cell.from_id(p)))
     await do(store, pruner.step())
     held = await desks(store)
     assert shown(held["deska001"]) == ["p4"]
@@ -201,7 +201,7 @@ async def test_a_system_plane_is_never_pruned(store):
     kept = desk(item(home, "aaaaaa"), strip("bbbbbb", [pane("b")], [pane("ghost")]))
     await do(store, made("deska001", kept))
     with pytest.raises(Refused, match="system plane"):
-        await do(store, nuspace.cell.remove(home))
+        await do(store, nuspace.cell.remove(nuspace.Cell.from_id(home)))
     assert await store.read(pruner.pending()) is False
     await prune(store)
     # A plane id with no row is left too: only a removed plane is pruned.
@@ -213,7 +213,7 @@ async def test_an_item_off_the_shape_is_left_as_it_is(store):
     await do(store, made("deska001", desk(item("b", "aaaaaa"))))
     old = {"kind": "plane", "plane": "a"}
     await do(store, web.Web.desks["deska001"].entries.set_item("bbbbbb", old))
-    await do(store, nuspace.cell.remove("a"))
+    await do(store, nuspace.cell.remove(nuspace.Cell.from_id("a")))
     assert await store.read(pruner.pending()) is False
     await prune(store)
     assert await store.read(web.Web.desks["deska001"].entries["bbbbbb"].extract()) == old
@@ -268,7 +268,7 @@ async def test_install_makes_the_pruner_with_no_view_and_one_reaction_once(store
     assert await store.read(parent_of(pid)) == ROOT
     assert await store.read(web.Web.views.contains(pid)) is False
     with pytest.raises(Refused):
-        await do(store, nuspace.cell.remove(pid))
+        await do(store, nuspace.cell.remove(nuspace.Cell.from_id(pid)))
     kept = await store.read(pruner.pruner().reaction)
     listed = reactions.registry().by_plane[pid].ids
     assert await store.read(nu.list(listed.keys())) == [kept]
@@ -395,7 +395,7 @@ async def test_a_removal_prunes_with_no_browser_and_a_bulk_removal_is_one_run(tm
             probe, mine = f"probe{i}", f"probe{i:03d}"
             await s.do(fixed.plane(ROOT, PROG, id=probe, name=probe))
             await s.do(made(mine, desk(item(probe, "aaaaaa"), item("p5", "bbbbbb"))))
-            await s.do(nuspace.cell.remove(probe))
+            await s.do(nuspace.cell.remove(nuspace.Cell.from_id(probe)))
             with contextlib.suppress(AssertionError):
                 await s.until(s.desks, lambda d, m=mine: shown(d[m]) == ["p5"], 3.0)
                 break
@@ -407,7 +407,7 @@ async def test_a_removal_prunes_with_no_browser_and_a_bulk_removal_is_one_run(tm
         bulk = desk(strip("cccccc", [pane("p2", 0.5), pane("p5", 0.5)], [pane("p3")], [pane("p4")]))
         await s.do(made("deskb002", bulk))
         for p in ("p1", "p2", "p3"):
-            await s.do(nuspace.cell.remove(p))
+            await s.do(nuspace.cell.remove(nuspace.Cell.from_id(p)))
         held = await s.until(s.desks, lambda d: shown(d["deska001"]) == ["p4"])
         assert shown(held["deskb002"]) == [[["p5"], ["p4"]]]
         await asyncio.sleep(pruner.SETTLE + 1.0)

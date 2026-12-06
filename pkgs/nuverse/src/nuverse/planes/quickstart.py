@@ -123,7 +123,7 @@ class Page(nu.Shape):
     level = nustd.kv.FloatRef.slot()        # the number the meter below reads
 
 
-PAGE = nuspace.at('..').state(Page)         # this plane's state, shared by its cells
+PAGE = nuspace.Cell.from_entry(nuspace.Here.cell).parent().state(Page)         # this plane's state, shared by its cells
 
 
 class Turn(nustd.ui.Card):
@@ -171,7 +171,7 @@ class Page(nu.Shape):
     level = nustd.kv.FloatRef.slot()        # the number from the slider above
 
 
-PAGE = nuspace.at('..').state(Page)         # this plane's state, shared by its cells
+PAGE = nuspace.Cell.from_entry(nuspace.Here.cell).parent().state(Page)         # this plane's state, shared by its cells
 
 
 class Reading(nustd.ui.Row):
@@ -324,7 +324,9 @@ def open_made(spec):
     newest = nuspace.Space.indexes.by_spec[nuspace.specs.registered_name(spec)].ids.last(default="")
 
     def go(pid):
-        gone = nuspace.cell.exists(nu.Str(pid)).not_()
+        # None made yet reads as \"\": nothing to ask about.
+        live = nuspace.cell.exists(nuspace.Cell.from_id(pid))
+        gone = nu.If(nu.Str(pid) == \"\", True, nu.Bool(live).not_())
         return (pid.set(nuspace.atomic(newest))
                 >> nu.IfDo(nuspace.atomic(gone), spec.install(spec, parent=ROOT, id_into=pid))
                 >> track("quickstart_demo_opened") >> View.history.push(web.href(nu.Str(pid))))
@@ -450,7 +452,9 @@ def put_back(plane: nu.StrArg, button: nustd.ui.Ref) -> nu.Nu:
             ),
         )
         back = fixed >> track("quickstart_put_back")
-        there = nuspace.atomic(nuspace.cell.exists(meter))
+        # No meter by that name reads as "": no cell to ask about.
+        live = nuspace.cell.exists(nuspace.Cell.from_id(meter))
+        there = nuspace.atomic(nu.If(meter == "", False, live))
         return nu.IfDo(
             there, nu.ParallelAsync(shown, nu.ReactEvery(button.on_click(), back)), button.hide()
         )

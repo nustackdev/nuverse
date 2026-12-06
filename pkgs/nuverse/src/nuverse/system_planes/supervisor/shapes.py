@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import nu
 import nustd.kv
-from nuspace.kernel.here import at
+from nuspace import Cell, Here
 from nuspace.shapes import ROOT, Space
 
 
@@ -65,7 +65,9 @@ def supervised(*, here: bool = False) -> nu.Nu:
 
     ``here`` is for the supervisor's own cell; every other caller finds the plane by path.
     """
-    return (at("..") if here else at(PATH)).state(Policy).planes
+    return (
+        (Cell.from_entry(Here.cell).parent() if here else Cell.from_path(PATH)).state(Policy).planes
+    )
 
 
 def plane_id() -> nu.Str:
@@ -77,5 +79,5 @@ def plane_id() -> nu.Str:
 def supervised_of(plane: nu.StrArg) -> nu.Bool:
     """Whether ``plane`` is supervised, ``False`` when no supervisor is installed. Two point reads."""
     held = plane_id()
-    policy = at.id(held).state(Policy).planes[plane].policy
+    policy = Cell.from_id(held).state(Policy).planes[plane].policy
     return nu.Bool(nu.If(held == "", False, policy.exists()))

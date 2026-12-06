@@ -8,6 +8,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 import nu
+from nu.lang import UNSET, Unset
 from nuspace import cell_body, ops
 from nuspace.kernel import lost_text
 from nuspace.kernel.here import Here
@@ -20,7 +21,7 @@ from .placements import in_process
 
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Mapping
+    from collections.abc import Callable
 
 
 __all__ = ["arm", "handed_env", "items", "supervise"]
@@ -78,15 +79,15 @@ def arm(place: Callable[..., nu.Nu], env: nu.Nu, below: nu.Nu) -> Callable[[nu.O
     return one
 
 
-def handed_env(env: Mapping[str, object] | nu.Nu | None) -> nu.Nu:
+def handed_env(env: nu.DictArg[str, object] | Unset) -> nu.Nu:
     """The env the children get: the plane's own (``Here.env``), ``env`` merged over it when given."""
-    return Here.env if env is None else Here.env.merge(env)
+    return Here.env if env is UNSET else Here.env.merge(env)
 
 
 def supervise(
     place: Callable[..., nu.Nu] | None = None,
     *,
-    env: Mapping[str, object] | nu.Nu | None = None,
+    env: nu.DictArg[str, object] | Unset = UNSET,
 ) -> nu.Nu:
     """Keep one isolated arm per live child of the running plane, keyed by ``(id, prog_version, token)``.
 
@@ -103,7 +104,7 @@ def supervise(
         place: Where a child runs (:mod:`.placements`). None runs each
             child here, as a task.
         env: Namespaces to override for the children, on top of the
-            plane's own env (``Here.env``), which they inherit. None: the
+            plane's own env (``Here.env``), which they inherit. Unset: the
             plane's own, as it is.
     """
     placing = place or in_process

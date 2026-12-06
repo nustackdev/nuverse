@@ -60,7 +60,7 @@ class Open(nu.Shape):
 
 
 #: The running cell's open item (:class:`Open`).
-OPENED = nuspace.at(".").state(Open).opened
+OPENED = nuspace.Cell.from_entry(nuspace.Here.cell).state(Open).opened
 
 
 class Which(nustd.ui.Column):

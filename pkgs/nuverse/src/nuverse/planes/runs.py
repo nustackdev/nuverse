@@ -266,7 +266,7 @@ def _cell_rows() -> nu.List:
         starting = nu.IsNull(ex.started_at)
         return nu.Dict.of(
             plane=web.plane_link(parent_in(ex.cell)),
-            cell=nuspace.cell.title(nu.Str(ex.node)),
+            cell=nuspace.cell.title(nuspace.Cell.from_id(ex.node)),
             state=nu.Dict.of(
                 label=nu.If(starting, "starting", "running"),
                 tone=nu.If(starting, "neutral", "ok"),

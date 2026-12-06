@@ -55,7 +55,7 @@ def _edit(item: Text) -> nu.Nu:
 
 def out() -> nu.Nu:
     """The select and its Config, for as long as the cell runs."""
-    choice = nuspace.at(".").state(Choice)
+    choice = nuspace.Cell.from_entry(nuspace.Here.cell).state(Choice)
     # Seeded once: emptied by hand, the options stay empty.
     seed = nu.IfDo(choice.seeded.is_null(), choice.options.set(OPTIONS) >> choice.seeded.set(True))
 

@@ -44,7 +44,7 @@ from typing import TYPE_CHECKING
 
 import nu
 import nustd.kv
-from nuspace.kernel.here import at
+from nuspace import Cell, Here
 from nuspace.kernel.init import install as installed
 from nuspace.kernel.init import plane_named
 from nuspace.ops.brackets import atomic
@@ -158,7 +158,7 @@ def index(*, here: bool = False) -> Index:
 
     ``here`` is for the indexer's own pass; every other caller finds the plane by path.
     """
-    return (at("..") if here else at(PATH)).state(Index)
+    return (Cell.from_entry(Here.cell).parent() if here else Cell.from_path(PATH)).state(Index)
 
 
 def specs_installed() -> int:

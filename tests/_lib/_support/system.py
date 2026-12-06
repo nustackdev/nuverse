@@ -1,7 +1,7 @@
 """System planes in tests: found by name under root, installed as their specs install them, and their own programs run as their cells run them.
 
 A system plane's id is minted, so a test asks for it by its name under
-root. A program that reads its own plane (``nuspace.at("..")``) runs inside
+root. A program that reads its own plane (``nuspace.Cell.from_entry(nuspace.Here.cell).parent()``) runs inside
 a cell run; a test runs it with :class:`~nuspace.kernel.here.Here` bound to that
 plane. The service planes boot through ``/.init``, so their installs here
 seed it first (``init.ensure``, idempotent).
@@ -10,6 +10,7 @@ seed it first (``init.ensure``, idempotent).
 from __future__ import annotations
 
 import nu
+from nuspace import Cell
 from nuspace.kernel import init
 from nuspace.kernel.here import inside
 from nuspace.kernel.init import plane_named
@@ -92,8 +93,8 @@ async def as_indexer(store, term: nu.Nu) -> object:
     """``term`` run as the home indexer's cell runs it: its plane made where missing, Here bound."""
     await store.run(install_indexer())
     plane = await named(store, indexer.NAME)
-    # A chain whose parent is the indexer's plane: ``at("..")`` is all the pass reads.
-    return await store.run(inside(term, cell=(ROOT, plane, f"{plane}_main")))
+    # Its own main cell: ``Cell.from_entry(Here.cell).parent()``, its plane, is all the pass reads.
+    return await store.run(inside(term, cell=Cell.from_entry(ROOT, plane) / "main"))
 
 
 async def catch_up(store, **kwargs: int) -> None:

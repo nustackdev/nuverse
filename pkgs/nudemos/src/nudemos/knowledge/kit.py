@@ -28,6 +28,7 @@ import nuspace.specs
 import nustd.kv
 import nustd.time
 import nuverse.system_planes.supervisor
+from nu.lang import UNSET, Unset
 from nuspace import Space
 from nuspace.ops import node
 from nuverse import installs
@@ -165,7 +166,7 @@ def about(plane: nu.StrArg) -> nu.Str:
 
 def base_at(base: nu.StrArg) -> Base:
     """The root ``base``'s :class:`Base`: its plane's state."""
-    return nuspace.at.id(base).state(Base)
+    return nuspace.Cell.from_id(base).state(Base)
 
 
 def on_base(plane: str, build: Callable[[nu.Str, Base], nu.Nu]) -> nu.Nu:
@@ -354,7 +355,7 @@ def _page(
                 parent=parent,
                 name=node.free_name(parent, Slug(name)),
                 id_into=made,
-                name_into=None,
+                name_into=UNSET,
             )
             >> nuspace.atomic(nuspace.cell.set_meta(pid, meta) >> nuspace.cell.set_icon(pid, icon))
             >> nuspace.atomic(held.set(pid) >> bases.belongs(pid, base))
@@ -392,14 +393,16 @@ def _any_doc_page(base: nu.Str, p: nu.Nu) -> nu.Nu:
     return pick
 
 
-def view_page(base: nu.Str, name: str, label: str, icon: str, parent: nu.Nu | None = None) -> nu.Nu:
+def view_page(
+    base: nu.Str, name: str, label: str, icon: str, parent: nu.StrArg | Unset = UNSET
+) -> nu.Nu:
     """One of the folder or tool pages, under the root or ``parent``."""
     from .cells import VIEW_CELLS
 
     return _page(
         base_at(base).planes.view[name],
         base,
-        parent if parent is not None else base,
+        base if parent is UNSET else parent,
         label,
         "view",
         name,
@@ -498,7 +501,7 @@ def seed(base: nu.Str) -> nu.Nu:
         take = nu.IfDo(b.seeded.is_null(), b.seeded.set(True) >> mine.set(True))
         views = nu.Sequential(*(view_page(base, n, label, icon) for n, label, icon in VIEWS))
         # the root reads as the team's own wiki, not the category it is registered under
-        named = nuspace.atomic(nuspace.cell.rename(base, "Larkspur"))
+        named = nuspace.atomic(nuspace.cell.rename(nuspace.Cell.from_id(base), "Larkspur"))
         build = (
             named
             >> views

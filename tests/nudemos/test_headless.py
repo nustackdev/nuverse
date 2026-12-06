@@ -13,6 +13,7 @@ import nu
 import nuspace
 import nuspace.kernel
 import nustd.kv
+from nu.lang import UNSET
 from nudemos import headless
 from nuspace import Space
 from nuverse.progs import parallel
@@ -25,7 +26,7 @@ async def _job(store) -> str:
     sup = supervisor.PLANE
     await store.run(
         nuspace.kernel.init.ensure()
-        >> sup.install(sup, parent=None, name=None, id_into=None, name_into=None)
+        >> sup.install(sup, parent=UNSET, name=UNSET, id_into=UNSET, name_into=UNSET)
     )
     made = headless.make(parent="root", name="job", spec="demo_job", cells=cells, id_into=MADE)
     return await store.made(made)
@@ -50,7 +51,7 @@ async def test_a_job_is_a_plane_with_its_cells_and_no_web_row(store):
     assert await store.read(nuspace.plane.children(j)) == [run]
     cell = await store.read(Space.nodes[run].extract())
     assert (cell["kind"], cell["fabrics"]) == ("cell", [])
-    assert await store.read(nuspace.cell.title(run)) == "run"
+    assert await store.read(nuspace.cell.title(nuspace.Cell.from_id(run))) == "run"
     from nu.lang import is_null
 
     assert is_null(await store.read(headless.cell_of(j, "nope")))
@@ -78,7 +79,7 @@ async def test_a_job_takes_a_free_name_and_the_prog_it_is_given(store):
         )
     )
     # "job" is taken in root: the second is named by its id.
-    assert await store.read(nuspace.cell.title(k)) == k
+    assert await store.read(nuspace.cell.title(nuspace.Cell.from_id(k))) == k
     assert await store.read(Space.nodes[k].prog) == parallel.serve.async_.SOURCE
 
 
@@ -89,7 +90,7 @@ class Held(nu.Shape):
 
 
 async def test_kept_makes_a_plane_only_while_its_slot_holds_no_id(store):
-    held = nuspace.at.id("root").state(Held).job
+    held = nuspace.Cell.from_id("root").state(Held).job
 
     def make(into):
         return headless.make(parent="root", name="job", spec="demo_job", cells=[], id_into=into)
@@ -100,7 +101,7 @@ async def test_kept_makes_a_plane_only_while_its_slot_holds_no_id(store):
     assert await store.read(Space.nodes[j].spec) == "demo_job"
     await store.run(made)
     assert await store.read(Space.indexes.by_spec["demo_job"].ids.extract()) == {j: True}
-    await store.do(nuspace.cell.remove(j))
+    await store.do(nuspace.cell.remove(nuspace.Cell.from_id(j)))
     # Removed stays removed: the slot still holds its id.
     await store.run(made)
     assert await store.read(held) == j
@@ -120,7 +121,9 @@ async def test_supervise_is_make_sure_and_takes_the_new_policy(store):
 async def test_unsupervise_stops_the_run_the_supervisor_started(store):
     j = await _job(store)
     await store.run(headless.supervise(j))
-    run = await store.made(nuspace.atomic(nuspace.run.add(j, by=supervisor.BY, into=MADE)))
+    run = await store.made(
+        nuspace.atomic(nuspace.run.add(nuspace.Cell.from_id(j), by=supervisor.BY, into=MADE))
+    )
     # Started, as the dispatcher would: a stop of a pending run revokes it at once instead.
     await store.do(nuspace.run.start(run))
     await store.do(supervisor.supervised()[j].run.set(run))
@@ -137,7 +140,9 @@ async def test_unsupervise_stops_the_run_the_supervisor_started(store):
 async def test_restart_waits_the_run_out_then_asks_for_a_new_one(store):
     j = await _job(store)
     await store.run(headless.supervise(j))
-    run = await store.made(nuspace.atomic(nuspace.run.add(j, by=supervisor.BY, into=MADE)))
+    run = await store.made(
+        nuspace.atomic(nuspace.run.add(nuspace.Cell.from_id(j), by=supervisor.BY, into=MADE))
+    )
     await store.do(supervisor.supervised()[j].run.set(run))
     # The kernel's side: the run ended, so the wait returns at once.
     await store.do(nuspace.run.end(run, "interrupted"))

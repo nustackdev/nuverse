@@ -44,7 +44,7 @@ def _live(held: nu.Nu, cap: int | None = None) -> nu.List:
     """
     listed = nu.List(nu.If(held.exists(), nu.list(held), []))
     ids = listed.iter().map(lambda c: nu.List(c)[-1])
-    kept = ids.filter(lambda p: nuspace.cell.exists(nu.Str(p))).to_list()
+    kept = ids.filter(lambda p: nuspace.cell.exists(nuspace.Cell.from_id(p))).to_list()
     return nu.List(kept) if cap is None else nu.List(nu.List(kept)[0:cap])
 
 

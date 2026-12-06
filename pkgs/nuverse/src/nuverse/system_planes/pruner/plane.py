@@ -39,7 +39,7 @@ from collections.abc import Callable, Mapping
 
 import nu
 import nustd.kv
-from nuspace.kernel.here import at
+from nuspace import Cell
 from nuspace.kernel.init import install as installed
 from nuspace.kernel.init import plane_named
 from nuspace.ops.brackets import atomic
@@ -107,7 +107,7 @@ class Pruner(nu.Shape):
 
 def pruner() -> Pruner:
     """The pruner's state, found by path: one name read. Read through :class:`Pruner`."""
-    return at(PATH).state(Pruner)
+    return Cell.from_path(PATH).state(Pruner)
 
 
 # --- The plan, plain python -----------------------------------------------------------------

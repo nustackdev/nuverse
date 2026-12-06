@@ -23,6 +23,7 @@ from _support.system import as_indexer, catch_up, install, install_indexer, name
 import nu
 import nuspace
 import nustd.kv
+from nu.lang import UNSET
 from nuspace.kernel import init
 from nuspace.kernel.init import plane_named
 from nuspace.shapes import ROOT, Space, stores
@@ -65,7 +66,7 @@ def ensure() -> nu.Nu:
 def _reactions() -> nu.Nu:
     """The reactions plane's install tree."""
     spec = reactions.PLANE
-    return spec.install(spec, parent=None, name=None, id_into=None, name_into=None)
+    return spec.install(spec, parent=UNSET, name=UNSET, id_into=UNSET, name_into=UNSET)
 
 
 async def plane(store, **kwargs) -> str:
@@ -115,7 +116,10 @@ async def test_creation_logs_page_in_add_order_forward_and_newest_first_back(sto
     planes = [await plane(store, name=f"n{i}") for i in range(6)]
     cells = [await cell(store, planes[0]) for _ in range(6)]
     runs = [
-        await store.made(nuspace.atomic(nuspace.run.add(planes[0], into=MADE))) for _ in range(6)
+        await store.made(
+            nuspace.atomic(nuspace.run.add(nuspace.Cell.from_id(planes[0]), into=MADE))
+        )
+        for _ in range(6)
     ]
     for rows, made in (
         (Space.indexes.planes, planes),
@@ -156,7 +160,7 @@ async def test_the_first_run_on_an_existing_space_matches_a_brute_count(store):
     for p in made[:3]:
         for _ in range(4):
             await cell(store, p)
-    await do(store, nuspace.cell.remove(made[4]))
+    await do(store, nuspace.cell.remove(nuspace.Cell.from_id(made[4])))
     await catch_up(store, specs=7)
     got = await totals(store)
     assert (got["planes"], got["cells"]) == await brute(store) == (5, 12)
@@ -268,7 +272,7 @@ async def test_install_makes_the_indexer_with_no_view_and_one_reaction_once(stor
     assert await store.read(parent_of(pid)) == ROOT
     assert await store.read(nuspace.web.Web.views.contains(pid)) is False
     with pytest.raises(nuspace.errors.Refused):
-        await do(store, nuspace.cell.remove(pid))
+        await do(store, nuspace.cell.remove(nuspace.Cell.from_id(pid)))
     kept = await store.read(STATE.reactions.extract())
     assert set(kept) == {"nodes"}
     listed = reactions.registry().by_plane[pid].ids
@@ -324,7 +328,7 @@ async def test_planes_and_cells_added_wake_it_and_runs_do_not():
         # Its reaction's runs, and the one init's boot asked for at open.
         assert runs and set(runs.values()) <= {*kept.values(), init.BY}
         # A run starts and ends: no indexer run for it.
-        await k.made(nuspace.run.add(p, into=MADE))
+        await k.made(nuspace.run.add(nuspace.Cell.from_id(p), into=MADE))
         await asyncio.sleep(1.5)
         assert await _runs(k) == runs
     finally:

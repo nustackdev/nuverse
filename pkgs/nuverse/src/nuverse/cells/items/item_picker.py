@@ -54,7 +54,7 @@ class Link(nu.Shape):
 
 
 #: The running cell's picked address (:class:`Link`).
-LINK = nuspace.at(".").state(Link).address
+LINK = nuspace.Cell.from_entry(nuspace.Here.cell).state(Link).address
 
 
 class Picked(nustd.ui.Row):

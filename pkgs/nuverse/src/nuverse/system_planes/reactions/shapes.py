@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import nu
 import nustd.kv
-from nuspace.kernel.here import at
+from nuspace import Cell
 
 
 __all__ = ["NAME", "PATH", "Reaction", "ReactionIds", "Registry", "registry"]
@@ -48,4 +48,4 @@ class Registry(nu.Shape):
 
 def registry() -> Registry:
     """The plane's state, by path: one name read. Read through :class:`Registry`."""
-    return at(PATH).state(Registry)
+    return Cell.from_path(PATH).state(Registry)

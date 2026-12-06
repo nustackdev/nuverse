@@ -48,15 +48,15 @@ def test_links_facts_and_people_render(base: tuple[dict, dict]) -> None:
     docs, facts = base
     pages = _pages(docs)
     md = text.render("pricing", docs, facts, pages, NOW)
-    assert f"[{facts['price']['value']}](/c/~p-facts)" in md
+    assert f"[{facts['price']['value']}](/c/@p-facts)" in md
     assert "{{" not in md
-    assert "](/c/~p-arlo)" in md
+    assert "](/c/@p-arlo)" in md
     assert (
         "~~" not in text.inline("[[pricing]] and [[nowhere]]", docs, facts, pages).split(" and ")[0]
     )
     assert "~~nowhere~~" in text.inline("[[nowhere]]", docs, facts, pages)
     # A page the base has made no plane for yet links nowhere.
-    assert "](/c/~p-facts)" not in text.render("pricing", docs, facts, {"doc": {}}, NOW)
+    assert "](/c/@p-facts)" not in text.render("pricing", docs, facts, {"doc": {}}, NOW)
 
 
 def test_a_fact_changed_once_shows_everywhere(base: tuple[dict, dict]) -> None:
@@ -65,7 +65,7 @@ def test_a_fact_changed_once_shows_everywhere(base: tuple[dict, dict]) -> None:
     citing = [k for k, d in docs.items() if "price" in text.facts_of(d["body"])]
     assert len(citing) >= 2
     pages = _pages(docs)
-    assert all("[$79](/c/~p-facts)" in text.render(k, docs, facts, pages, NOW) for k in citing)
+    assert all("[$79](/c/@p-facts)" in text.render(k, docs, facts, pages, NOW) for k in citing)
 
 
 def test_tasks_parse_and_tick_in_their_page() -> None:
@@ -91,7 +91,7 @@ def test_queries_are_tables_over_the_base(base: tuple[dict, dict]) -> None:
         1 for d in docs.values() if d["kind"] == "decision" and d["status"] == "open"
     )
     assert "Unknown query" in text.query("nope", "", docs, facts, pages, NOW)
-    assert "](/c/~p-" in text.query("owned-by", "theo", docs, facts, pages, NOW)
+    assert "](/c/@p-" in text.query("owned-by", "theo", docs, facts, pages, NOW)
 
 
 def test_backlinks_find_the_line_that_links(base: tuple[dict, dict]) -> None:
@@ -222,7 +222,7 @@ async def test_the_first_open_makes_every_page_once_and_the_checker(store) -> No
     assert set(pages["view"]) == {name for name, _, _ in kit.VIEWS}
     docs = await store.read(b.docs.extract())
     assert set(pages["doc"]) == set(docs)
-    assert await store.read(nuspace.cell.title(k)) == "Larkspur"
+    assert await store.read(nuspace.cell.title(nuspace.Cell.from_id(k))) == "Larkspur"
     pricing = pages["doc"]["pricing"]
     assert await store.read(parent_of(pricing)) == pages["view"][docs["pricing"]["folder"]]
     assert await store.read(Space.nodes[pricing].meta.extract()) == {"subject": "pricing"}
@@ -280,7 +280,7 @@ async def test_a_doc_page_links_the_pages_the_base_made(store) -> None:
         Space.nodes[cell].prog.construct(scope={"plane": pricing, "cell": cell}).transform(rewrite)
     )
     term = nuspace.kernel.here.inside(
-        await store.run(nuspace.atomic(load)), cell=("root", pricing, cell)
+        await store.run(nuspace.atomic(load)), cell=nuspace.Cell.from_entry(["root", pricing, cell])
     )
     browser = Browser()
     task = asyncio.create_task(nu.arun(term, store.ctx.bind(Session, browser)))
@@ -293,8 +293,8 @@ async def test_a_doc_page_links_the_pages_the_base_made(store) -> None:
         task.cancel()
         await asyncio.gather(task, return_exceptions=True)
     md = str(browser.drawn[-1])
-    assert f"](/c/~{pages['doc']['arlo']})" in md
-    assert f"](/c/~{pages['view']['facts']})" in md
+    assert f"](/c/@{pages['doc']['arlo']})" in md
+    assert f"](/c/@{pages['view']['facts']})" in md
 
 
 # --- what the cells draw ------------------------------------------------------------------------
