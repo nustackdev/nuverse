@@ -9,8 +9,9 @@ kernel contract), so the scenarios that need it are tested here: cells
 run, one failing cell does not stop its siblings, a prog edit reloads one
 cell, a cell added, restarted, stopped, removed or moved mid run, the env
 reaching every child and a parent's override, a crash isolated to its
-cell, interrupt and kill reaching a leaf two processes down, and a kernel
-gone without a close leaving its started runs ``lost`` to the next reap.
+cell, interrupt and kill reaching a leaf in its own process, a child plane
+left to its own run, and a kernel gone without a close leaving its started
+runs ``lost`` to the next reap.
 """
 
 from __future__ import annotations
@@ -27,7 +28,6 @@ from _support.kernel import (
     BLOCKS,
     CRASHES,
     FOREVER,
-    MP,
     PID,
     RAISES,
     READS_TAG,
@@ -216,35 +216,30 @@ async def test_a_kill_tears_the_run_and_its_processes_down(space, kind):
 
 
 @module_loop
-async def test_interrupt_reaches_a_leaf_two_processes_down(space):
-    p, _ = await space.plane(kind="mp")
-    q, (leaf,) = await space.plane(PID, parent=p, prog=MP)
+async def test_interrupt_reaches_a_leaf_in_a_process_of_its_own(space):
+    p, (leaf,) = await space.plane(PID, kind="mp")
     r = await space.start(p)
-    key = f"{q}/{leaf}"
-    await space.run_row(r, lambda x: live(cell_of(x, key)) and live(cell_of(x, q)), SLOW)
-    assert cell_of(await space.row(r), key)["cell"] == [ROOT, p, q, leaf]
+    await live_cell(space, r, leaf)
+    assert cell_of(await space.row(r), leaf)["cell"] == [ROOT, p, leaf]
     pid = await pid_of(space, leaf)
     assert pid not in (os.getpid(), (await space.row(r))["carrier"]["pid"])
     await space.do(nuspace.run.interrupt(r))
     row = await space.run_row(r, ended, SLOW)
-    assert row["exit"] == EXIT_INTERRUPTED
-    assert (cell_of(row, q)["exit"], cell_of(row, key)["exit"]) == (EXIT_INTERRUPTED,) * 2
+    assert (row["exit"], cell_of(row, leaf)["exit"]) == (EXIT_INTERRUPTED,) * 2
     await _all_gone([pid])
 
 
 @module_loop
-async def test_kill_reaches_a_leaf_two_processes_down(space):
-    p, _ = await space.plane(kind="mp")
-    q, (stuck, leaf) = await space.plane(BLOCKS, PID, parent=p, prog=MP)
+async def test_kill_reaches_a_leaf_and_a_blocked_sibling_in_processes_of_their_own(space):
+    p, (stuck, leaf) = await space.plane(BLOCKS, PID, kind="mp")
     r = await space.start(p)
-    key = f"{q}/{leaf}"
-    await space.run_row(r, lambda x: live(cell_of(x, key)), SLOW)
+    await live_cell(space, r, leaf)
     await blocking(space, stuck)
     pid = await pid_of(space, leaf)
     await space.do(nuspace.run.kill(r))
     row = await space.run_row(r, ended, SLOW)
     assert row["exit"] == EXIT_KILLED
-    assert (cell_of(row, key)["exit"], cell_of(row, f"{q}/{stuck}")["exit"]) == (EXIT_KILLED,) * 2
+    assert (cell_of(row, leaf)["exit"], cell_of(row, stuck)["exit"]) == (EXIT_KILLED,) * 2
     await _all_gone([pid, row["carrier"]["pid"]])
 
 
@@ -298,6 +293,20 @@ async def test_once_runs_the_cells_there_at_start_only(space, kind):
     assert added not in [c["key"] for c in (await space.row(r))["cells"]]
     await space.do(nuspace.run.kill(r))
     await space.run_row(r, ended, SLOW)
+
+
+@pytest.mark.parametrize("kind", ["async", "mp"])
+@module_loop
+async def test_a_plane_runs_only_its_own_cells_not_its_child_planes(space, kind):
+    """A child plane runs when it is opened or booted, not as part of its parent's run."""
+    p, (own,) = await space.plane(SET_42, kind=kind)
+    _, (inner,) = await space.plane(SET_42, parent=p, kind=kind)
+    r = await space.start(p)
+    row = await space.run_row(r, ended, SLOW)
+    assert row["exit"] == EXIT_OK
+    assert [c["key"] for c in row["cells"]] == [own]
+    assert await space.read(tick(own).n) == 42
+    assert is_null(await space.read(tick(inner).n))
 
 
 @pytest.mark.parametrize("kind", ["serve", "serve_mp"])
@@ -417,8 +426,7 @@ async def classed(k: Kernel, plane: str, prog: str, *classes: str) -> str:
 async def test_the_runs_env_reaches_every_child_wherever_it_runs(space, kind):
     p, _ = await space.plane(kind=kind)
     a = await classed(space, p, READS_TAG, "tagged")
-    q, _ = await space.plane(parent=p, prog=MP)
-    b = await classed(space, q, READS_TAG, "tagged")
+    b = await classed(space, p, READS_TAG, "tagged")
     r = await space.start(p, env={"tag": "inner"})
     row = await space.run_row(r, ended, SLOW)
     assert row["exit"] == EXIT_OK, row

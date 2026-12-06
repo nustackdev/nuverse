@@ -26,8 +26,8 @@ def depth() -> nu.Int:
 
 
 def listed() -> nu.List:
-    """The running plane's live children, in order."""
-    return ops.node.children(here_id())
+    """The running plane's live cells, in order: its child planes run when opened or booted, not here."""
+    return ops.node.children(here_id(), exclude_planes=True)
 
 
 def key(child: nu.StrArg, depth: nu.IntArg) -> nu.Str:

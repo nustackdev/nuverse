@@ -2,6 +2,7 @@
 
 The full commit stream, every package. Newest first.
 
+- Plane progs run only their own cells; child planes run when opened
 - Sweep nuverse onto nuspace cells: Cell paths, UNSET optionals, checks raised when run
 - Follow nuspace moving cell addressing to CellRef and Here into the kernel
 - Follow nuspace reading cell fabrics from the built term
