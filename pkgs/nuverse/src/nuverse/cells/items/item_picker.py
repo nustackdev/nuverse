@@ -2,14 +2,13 @@
 
 Its Config names the kind, by name, from the installed kinds
 (:mod:`._editing`); left as it is, text. It lists every item of the kind,
-from every scope, as ``Entity.search`` walks them, each drawn with its kind's
-``render_hit`` and a Pick button. The picked item's address,
-``{"kind", "node", "key"}``
+in every cell, as ``Entity.search`` walks them, each drawn with its kind's
+``render_hit``, the path of the cell holding it and a Pick button. The
+picked item's address, ``{"kind", "node", "key"}``
 (:func:`nuspace.entity.address`), is the cell's own state,
 :data:`LINK`: a program follows the link with
-``nuspace.specs.entity_spec(kind).kind`` and
-:func:`~nuspace.entity.entries`. One item relates to another by
-address, never by holding it.
+``nuspace.specs.entity_spec(kind).kind.get(address)``. One item relates
+to another by address, never by holding it.
 """
 
 from __future__ import annotations
@@ -18,9 +17,10 @@ from typing import TYPE_CHECKING
 
 import nu
 import nuspace
+import nuspace.web
 import nustd.kv
 import nustd.ui
-from nuspace.shapes.node import ROOT
+from nuspace.errors import Missing
 from nuspace.specs import CellSpec, kind_name
 from nuverse import installs
 
@@ -100,11 +100,11 @@ KINDS = FRAME.config["which"].to(nustd.ui.FieldRef.slot(label="Kind", **ROW)).co
 
 
 class About(nustd.ui.Column):
-    """A candidate's item: its hit, and under it where it lives."""
+    """A candidate's item: its hit, and under it where it is kept."""
 
     # Where the item's hit lands.
     hit = nustd.ui.ColumnRef.slot()
-    # Its scope, then its key.
+    # The path of the cell holding it, then its key.
     where = nustd.ui.LineRef.slot()
 
 
@@ -122,10 +122,10 @@ class Candidates(nu.Shape):
     rows = nustd.ui.ColumnRef.slot(Candidate.slot(gap=2, align="center", grow={"about": 1}), gap=1)
 
 
-def _kind_of(node: nu.Str) -> nu.Str:
-    """Where an item lives, as the candidate line says it: ``cell``, ``plane``, or ``space`` for root."""
-    kind = nuspace.atomic(nuspace.Space.nodes[node].kind.fallback(""))
-    return nu.Str(nu.If(node == ROOT, "space", kind))
+def _path(node: nu.Str) -> nu.Str:
+    """Where an item is kept, as the candidate line says it: its cell's path, ``/`` for root, its id when it has none."""
+    path = nu.TryCatch(nuspace.web.path(node), errors=(Missing,), catch=lambda _: node)
+    return nu.Str(nuspace.atomic(path))
 
 
 def _drawn(address: nu.Nu, under: nu.Nu, *, catch: nu.Nu) -> nu.Nu:
@@ -144,12 +144,12 @@ def _candidates(kind: type[Entity]) -> nu.Nu:
         row = rows[nu.Int(i)]
         about = row.about
         node = nu.Str(address["node"])
-        level = about.where[0].to(nustd.ui.TextRef.slot(tone="muted", size="sm"))
+        place = about.where[0].to(nustd.ui.TextRef.slot(tone="muted", size="sm"))
         key = about.where[1].to(nustd.ui.TextRef.slot(mono=True, size="sm"))
         # The hit first: the row's parts draw in the order first written.
         return (
             _drawn(address, about.hit, catch=about.hit.erase())
-            >> level.set(_kind_of(node) + nu.Str(" ") + node)
+            >> place.set(_path(node))
             >> key.set(nu.str(address["key"]))
             >> row.pick.init()
         )
@@ -227,7 +227,7 @@ def out() -> nu.Nu:
 CELL = CellSpec(
     "item_picker",
     "Item picker",
-    description="Picks an item of any kind and keeps its address, linking this cell to it.",
+    description="Picks an entity of any kind and keeps its address, linking this cell to it.",
     group="Items",
     icon="link",
     install=installs.cell(source(__name__)),

@@ -17,7 +17,7 @@ from nuverse import installs
 
 from ...entities.number import Number
 from .. import source
-from .._editing import ENTRY, bounded, editor
+from .._editing import ENTRY, Edited, bounded, editor
 
 
 __all__ = ["CELL", "CONTROL", "Range", "out"]
@@ -35,11 +35,11 @@ class Range(nu.Shape):
 CONTROL = ENTRY.control.to(nustd.ui.SliderRef.slot())
 
 
-def _edit(item: Number) -> nu.Nu:
+def _edit(edited: Edited[Number]) -> nu.Nu:
     """The item's number on the slider, both ways."""
-    value = item.value
+    value = edited.item.value
     return CONTROL.set(value.fallback(0.0)) >> nu.ParallelAsync(
-        nu.ReactEvery(CONTROL.on_change(), value.set(nu.ToFloat(CONTROL))),
+        nu.ReactEvery(CONTROL.on_change(), edited.write(value.set(nu.ToFloat(CONTROL)))),
         nu.ReactEvery(value.on_change(), CONTROL.set(value.fallback(0.0))),
     )
 

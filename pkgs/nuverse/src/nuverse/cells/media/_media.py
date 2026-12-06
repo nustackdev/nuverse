@@ -23,7 +23,7 @@ import nuspace
 import nustd.ui
 
 from ...entities.file import File, draw, slots
-from .._editing import ENTRY, editor
+from .._editing import ENTRY, Edited, editor
 
 
 if TYPE_CHECKING:
@@ -57,13 +57,15 @@ SHOWN = slots(
 ORDER = nu.Sequential(*(CONTROL.insert(part) for part in ("shown", "bar", "drop", "note")))
 
 
-def keeping(item: File, given: nu.Nu, bar: nu.Nu, note: nu.Nu) -> nu.Nu:
-    """A file handed to ``given`` streamed into the blob store and kept in ``item``, for as long as it runs.
+def keeping(edited: Edited[File], given: nu.Nu, bar: nu.Nu, note: nu.Nu) -> nu.Nu:
+    """A file handed to ``given`` streamed into the blob store and kept as the item, for as long as it runs.
 
     ``given`` is any input whose value is one file and whose bytes read with
     ``open()``: an upload drop zone, or a mic or camera capture whose take
     reads as an upload. ``bar`` shows the bytes going up, ``note`` a failure.
-    Once kept, the input lets the file go and is reset.
+    The item is replaced whole (``update``), or added under its key when
+    nothing holds it yet (``add``). Once kept, the input lets the file go
+    and is reset.
     """
 
     def keep(f: nu.Dict) -> nu.Nu:
@@ -71,7 +73,7 @@ def keeping(item: File, given: nu.Nu, bar: nu.Nu, note: nu.Nu) -> nu.Nu:
 
         def kept(bid: nu.Nu) -> nu.Nu:
             fields = nu.Dict.of(blob=bid, name=f["name"], mime=f["mime"], size=f["size"])
-            return nuspace.atomic(item.set(fields))
+            return edited.put(fields)
 
         going = note.set("") >> bar.set(0.0, caption=nu.Str("Uploading ") + f["name"])
         stored = bar.display() >> going >> nu.let(kept, bid=put)
@@ -95,14 +97,15 @@ def keeping(item: File, given: nu.Nu, bar: nu.Nu, note: nu.Nu) -> nu.Nu:
     )
 
 
-def _edit(empty: str, filled: str) -> Callable[[File], nu.Nu]:
+def _edit(empty: str, filled: str) -> Callable[[Edited[File]], nu.Nu]:
     """The body :func:`editor` runs over the item: the file shown, and a drop kept into it."""
 
-    def edit(item: File) -> nu.Nu:
+    def edit(edited: Edited[File]) -> nu.Nu:
+        item = edited.item
         held = nu.Str(item.blob.fallback(""))
         show = draw(item, SHOWN) >> DROP.set_prompt(nu.If(held == "", empty, filled))
         return show >> nu.ParallelAsync(
-            keeping(item, DROP, BAR, NOTE),
+            keeping(edited, DROP, BAR, NOTE),
             nu.ReactEvery(item.on_change(), show),
         )
 

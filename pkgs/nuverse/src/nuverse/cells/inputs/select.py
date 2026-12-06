@@ -18,7 +18,7 @@ from nuverse import installs
 
 from ...entities.text import Text
 from .. import source
-from .._editing import ENTRY, editor, setting
+from .._editing import ENTRY, Edited, editor, setting
 
 
 __all__ = ["CELL", "CONTROL", "OPTIONS", "OPTIONS_INPUT", "Choice", "out"]
@@ -44,11 +44,11 @@ OPTIONS_INPUT = setting(
 )
 
 
-def _edit(item: Text) -> nu.Nu:
+def _edit(edited: Edited[Text]) -> nu.Nu:
     """The item's option picked in the select, both ways."""
-    value = item.value
+    value = edited.item.value
     return CONTROL.set(value.fallback("")) >> nu.ParallelAsync(
-        nu.ReactEvery(CONTROL.on_change(), value.set(nu.ToStr(CONTROL))),
+        nu.ReactEvery(CONTROL.on_change(), edited.write(value.set(nu.ToStr(CONTROL)))),
         nu.ReactEvery(value.on_change(), CONTROL.set(nu.str(value))),
     )
 

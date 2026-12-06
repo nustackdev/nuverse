@@ -1,18 +1,19 @@
 """A gallery cell: images, videos and sounds dropped in, kept as File items, shown in a grid.
 
-Each file is a :class:`~nuverse.entities.file.File` item in the cell's
-own scope, under a fresh, time ordered key (``nuspace.utils.MintId``),
-so search, the items cell and the lenses see them like any other.
+Each file is a :class:`~nuverse.entities.file.File` item of the cell's
+own, added through its handle (``Cell.entity(File).add``) under a fresh,
+time ordered key (``nuspace.utils.MintId``), so search, the items cell and
+the entity lens see them like any other.
 
 A drop shows a tile per file with a progress bar and pulls each file to the
 server. As each lands it streams from the upload intake into the space's
 blob store (``nuspace.Blobs.put_stream``): no step holds the whole file. The
-item is written in one commit and the file leaves the selection.
+item is added in one commit and the file leaves the selection.
 
-The grid is the items: one arm per item, kept in step with the scope
+The grid is the items: one arm per item, kept in step with the cell's
 (``nu.ReconcileLatestEach``), newest first. An arm draws its tile by the
 file's type (:func:`~nuverse.entities.file.draw`), with a Remove button. A
-click erases the item; its blob stays readable, as a removed cell's do.
+click removes the item; its blob stays readable, as a removed cell's do.
 """
 
 from __future__ import annotations
@@ -31,7 +32,7 @@ from ...entities.file import File, draw, slots
 from .. import source
 
 
-__all__ = ["ACCEPT", "BODY", "CELL", "GRID", "Pending", "Tile", "out"]
+__all__ = ["ACCEPT", "BODY", "CELL", "GRID", "ITEMS", "Pending", "Tile", "out"]
 
 
 #: What the drop zone takes: images, videos and sound.
@@ -77,8 +78,12 @@ BODY = View.body
 GRID, DROP = BODY.grid, BODY.drop
 
 
+#: The cell's own file items: the kind's verbs with the cell bound.
+ITEMS = nuspace.Cell.from_entry(nuspace.Here.cell).entity(File)
+
+
 def _items() -> nustd.kv.DictRef:
-    """The cell's own file items, by key."""
+    """The cell's own file items as one mapping, by key: what the grid watches."""
     return entries(File, here_id())
 
 
@@ -93,7 +98,10 @@ def _tile(key: nu.Nu) -> nu.Nu:
     shown = draw(item, slots(tile.shown, image=IMAGE, video=VIDEO))
     up = GRID.insert(tile, at=0) >> shown >> tile.delete.init()
     live = up >> nu.ParallelAsync(
-        nu.ReactEvery(tile.delete.on_click(), nuspace.atomic(item.erase())),
+        # Removed already (a second click, another tab): nothing to do.
+        nu.ReactEvery(
+            tile.delete.on_click(), nuspace.atomic(nu.IfDo(item.exists(), ITEMS.remove(k)))
+        ),
         nu.ReactEvery(item.on_change(), shown),
     )
     leave = nu.TryCatch(GRID.remove(k), catch=lambda _: nu.Noop())
@@ -103,7 +111,7 @@ def _tile(key: nu.Nu) -> nu.Nu:
 def _grid() -> nu.Nu:
     """One tile per item, kept in step with the cell's items."""
     items = _items()
-    # A scope no item landed in yet has no mapping: it holds none.
+    # A cell no item landed in yet has no mapping: it holds none.
     keys = nuspace.atomic(nu.list(nu.If(items.exists(), nu.list(items.keys()), [])))
     return nu.ReconcileLatestEach(keys, items.on_children_change(), _tile)
 
@@ -154,13 +162,11 @@ def _landed(event: nu.Nu) -> nu.Nu:
         file = DROP.file(i)
         put = nuspace.Blobs.put_stream(file.open(), mime=f["mime"], name=f["name"])
 
-        def kept(bid: nu.Nu, minted: nu.Nu) -> nu.Nu:
+        def kept(bid: nu.Nu) -> nu.Nu:
             fields = nu.Dict.of(blob=bid, name=f["name"], mime=f["mime"], size=f["size"])
-            return nuspace.atomic(_items()[nu.Str(minted)].set(fields))
+            return nuspace.atomic(ITEMS.add(fields, key=MintId("f")))
 
-        stored = nu.let(
-            lambda bid: nu.let(lambda minted: kept(bid, minted), minted=MintId("f")), bid=put
-        )
+        stored = nu.let(kept, bid=put)
         done = GRID.remove(nu.Str("upload-") + nu.Str(key)) >> file.discard() >> DROP.remove(i)
 
         def failed(err: nu.Nu) -> nu.Nu:

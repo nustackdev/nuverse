@@ -15,7 +15,7 @@ from nuverse import installs
 
 from ...entities.text import Text
 from .. import source
-from .._editing import ENTRY, editor
+from .._editing import ENTRY, Edited, editor
 
 
 __all__ = ["CELL", "CONTROL", "out"]
@@ -25,11 +25,11 @@ __all__ = ["CELL", "CONTROL", "out"]
 CONTROL = ENTRY.control.to(nustd.ui.InputRef.slot())
 
 
-def _edit(item: Text) -> nu.Nu:
+def _edit(edited: Edited[Text]) -> nu.Nu:
     """The item's text in the input, both ways."""
-    value = item.value
+    value = edited.item.value
     return CONTROL.set(value.fallback("")) >> nu.ParallelAsync(
-        nu.ReactEvery(CONTROL.on_change(), value.set(nu.ToStr(CONTROL))),
+        nu.ReactEvery(CONTROL.on_change(), edited.write(value.set(nu.ToStr(CONTROL)))),
         nu.ReactEvery(value.on_change(), CONTROL.set(nu.str(value))),
     )
 

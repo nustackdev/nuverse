@@ -15,7 +15,7 @@ from nuverse import installs
 
 from ...entities.file import File, draw
 from .. import source
-from .._editing import editor
+from .._editing import Edited, editor
 from ._capture import keep, order, parts, shown
 
 
@@ -28,10 +28,11 @@ PARTS = parts(nustd.ui.MicCaptureRef.slot(size="sm", max_duration=600))
 SHOWN = shown(PARTS)
 
 
-def _edit(item: File) -> nu.Nu:
-    """The kept sound shown, and each take kept into the item."""
+def _edit(edited: Edited[File]) -> nu.Nu:
+    """The kept sound shown, and each take kept as the item."""
+    item = edited.item
     show = draw(item, SHOWN)
-    return show >> nu.ParallelAsync(keep(item, PARTS), nu.ReactEvery(item.on_change(), show))
+    return show >> nu.ParallelAsync(keep(edited, PARTS), nu.ReactEvery(item.on_change(), show))
 
 
 def out() -> nu.Nu:

@@ -14,7 +14,7 @@ from nuverse import installs
 
 from ...entities.flag import Flag
 from .. import source
-from .._editing import ENTRY, editor
+from .._editing import ENTRY, Edited, editor
 
 
 __all__ = ["CELL", "CONTROL", "out"]
@@ -24,11 +24,11 @@ __all__ = ["CELL", "CONTROL", "out"]
 CONTROL = ENTRY.control.to(nustd.ui.CheckboxRef.slot())
 
 
-def _edit(item: Flag) -> nu.Nu:
+def _edit(edited: Edited[Flag]) -> nu.Nu:
     """The item's on or off in the checkbox, both ways."""
-    value = item.value
+    value = edited.item.value
     return CONTROL.set(value.fallback(False)) >> nu.ParallelAsync(
-        nu.ReactEvery(CONTROL.on_change(), value.set(nu.ToBool(CONTROL))),
+        nu.ReactEvery(CONTROL.on_change(), edited.write(value.set(nu.ToBool(CONTROL)))),
         nu.ReactEvery(value.on_change(), CONTROL.set(value)),
     )
 

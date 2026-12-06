@@ -1,18 +1,18 @@
-"""An items cell: every item of one kind in one scope, listed, opened, added and removed.
+"""An items cell: every item of one kind in one cell, listed, opened, added and removed.
 
 Its Config says which: the kind, by name, from the installed kinds, and
-the scope, by id or key (:mod:`._editing`). Left as it is, it lists its
-own cell's text items, in an Items card. Each item is a line drawn with its
-kind's ``render_hit``, with Open and Remove, keyed by its key. Add
-makes one under a fresh, time ordered key
-(``nuspace.utils.MintId``) and opens it. The item open is drawn in full
-with ``render``, in a card of its own. Editing is an editor cell's, pointed
-at the item by its address. Which item is open is the cell's own state;
-the items are everyone's.
+the path of the cell holding them (:mod:`._editing`). Left as it is, it
+lists its own cell's text items, in an Items card. Each item is a line
+drawn with its kind's ``render_hit``, with Open and Remove, keyed by its
+key. Add adds an empty one (``add``) under a fresh, time ordered key
+(``nuspace.utils.MintId``) and opens it; Remove removes it (``remove``).
+The item open is drawn in full with ``render``, in a card of its own.
+Editing is an editor cell's, pointed at the item by its path and key.
+Which item is open is the cell's own state; the items are everyone's.
 
 What it draws is built for the kind when it runs (:class:`._editing.ForKind`),
-so it reads the kind's items as a place holds them
-(:func:`~nuspace.entity.entries`).
+on the kind's handle at the cell; it watches the items as the node holds
+them (:func:`~nuspace.entity.entries`).
 """
 
 from __future__ import annotations
@@ -23,7 +23,7 @@ import nu
 import nuspace
 import nustd.kv
 import nustd.ui
-from nuspace.entity import entries
+from nuspace.entity import EntityHandle, entries
 from nuspace.specs import CellSpec
 from nuspace.utils import MintId
 from nuverse import installs
@@ -32,6 +32,7 @@ from .. import source
 from .._editing import (
     DEFAULT_KIND,
     KIND,
+    PATH,
     ROW,
     ROWS,
     TARGET,
@@ -41,7 +42,6 @@ from .._editing import (
     kind_options,
     landed,
     pointed,
-    scoped,
     where,
 )
 
@@ -64,11 +64,10 @@ OPENED = nuspace.Cell.from_entry(nuspace.Here.cell).state(Open).opened
 
 
 class Which(nustd.ui.Column):
-    """Config: whose items it lists, the kind, then the scope by id or key."""
+    """Config: whose items it lists, the kind, then the path of the cell holding them."""
 
     kind = nustd.ui.FieldRef.slot(label="Kind", **ROW)
-    level = nustd.ui.FieldRef.slot(label="Scope", **ROW)
-    scope = nustd.ui.FieldRef.slot(label="Identity", **ROW)
+    path = nustd.ui.FieldRef.slot(label="Path", **ROW)
 
 
 class Body(nustd.ui.Column):
@@ -129,16 +128,17 @@ class Listing(nu.Shape):
 
 
 def _listing(kind: type[Entity], node: str) -> nu.Nu:
-    """One scope's items of ``kind``: the lines, Add, and the item open, for as long as it is shown."""
+    """One cell's items of ``kind``: the lines, Add, and the item open, for as long as it is shown."""
+    held = EntityHandle(kind, node)
+    # Watched as the node holds them: one subtree.
     items = entries(kind, node)
-    # A scope no item landed in yet has no mapping: it lists none.
-    keys = nuspace.atomic(nu.list(nu.If(items.exists(), nu.list(items.keys()), [])))
+    keys = nuspace.atomic(held.keys())
     lines, opened = Listing.lines, Listing.opened
 
     def hit(found: nu.Nu) -> nu.Nu:
         key = nu.Str(found)
         line = lines[key]
-        drawn = landed(kind.render_hit(items[key]), line.hit)
+        drawn = landed(kind.render_hit(held.get(key)), line.hit)
         return drawn >> line.open.init() >> line.delete.init()
 
     def hits(got: nu.Nu) -> nu.Nu:
@@ -159,9 +159,11 @@ def _listing(kind: type[Entity], node: str) -> nu.Nu:
         key = nu.Str(found)
         line = lines[key]
         shut = nu.IfDo(OPENED.fallback("") == key, OPENED.set(""))
+        # Removed already (a second click, another tab): only shut.
+        gone = nu.IfDo(held.get(key).exists(), held.remove(key)) >> shut
         return nu.ParallelAsync(
             nu.ReactEvery(line.open.on_click(), OPENED.set(key)),
-            nu.ReactEvery(line.delete.on_click(), nuspace.atomic(items[key].erase() >> shut)),
+            nu.ReactEvery(line.delete.on_click(), nuspace.atomic(gone)),
         )
 
     def listed(got: nu.Nu) -> nu.Nu:
@@ -169,23 +171,23 @@ def _listing(kind: type[Entity], node: str) -> nu.Nu:
 
     def detail(at: nu.Nu) -> nu.Nu:
         key = nu.Str(at)
-        item = items[key]
+        item = held.get(key)
         view = landed(kind.render(item), opened)
         there = nuspace.atomic(items.contains(key))
         shown = opened.set_title(key) >> view >> nu.ReactEvery(item.on_change(), view)
         return opened.erase() >> nu.IfDo((key != "").and_(there), shown)
 
     def add(minted: nu.Nu) -> nu.Nu:
-        # Written empty, the item is there at once: listed before any of it is set.
+        # Added empty, the item is there at once: listed before any of it is set.
         key = nu.Str(minted)
-        return nuspace.atomic(items[key].set({}) >> OPENED.set(key))
+        return nuspace.atomic(held.add({}, key=key) >> OPENED.set(key))
 
     return nu.ParallelAsync(
         # Items made or removed: the lines kept in step, each with its buttons.
         nu.ReactLatest(items.on_children_change(), nu.let(listed, got=keys), initial=True),
         # An item edited: the hits again, the lines kept.
         nu.ReactEvery(items.on_change(), nu.let(hits, got=keys)),
-        # A time ordered key: a scope's keys sort the way its items were added.
+        # A time ordered key: a cell's keys sort the way its items were added.
         nu.ReactEvery(Listing.actions.on_click(), nu.let(add, minted=MintId("i"))),
         nu.ReactLatest(
             OPENED.on_change(), nu.let(detail, at=nuspace.atomic(OPENED.fallback(""))), initial=True
@@ -194,11 +196,10 @@ def _listing(kind: type[Entity], node: str) -> nu.Nu:
 
 
 def _shown(held: nu.Nu) -> nu.Nu:
-    """The listing for the kind and scope a target names, or why there is none."""
+    """The listing for the kind and cell a target names, or why there is none."""
     kind = kind_of(held)
 
-    def listed(level: str, node: nu.Str, _: nu.Str) -> nu.Nu:
-        del level
+    def listed(node: nu.Str, _: nu.Str) -> nu.Nu:
         built = nu.MEval(ForKind(kind, BODY.listing, node, build=_listing))
 
         def failed(err: nu.Nu) -> nu.Nu:
@@ -215,7 +216,7 @@ def _shown(held: nu.Nu) -> nu.Nu:
 def out() -> nu.Nu:
     """The items and their Config, for as long as the cell runs."""
     show, reactions = where(
-        {"kind": KINDS, **scoped(WHICH, key=False)}, shown={"kind": DEFAULT_KIND}
+        {"kind": KINDS, "path": WHICH.path.control.to(PATH)}, shown={"kind": DEFAULT_KIND}
     )
     kinds = KINDS.set_options(kind_options())
     held = nuspace.atomic(TARGET.fallback({}))
@@ -226,7 +227,7 @@ def out() -> nu.Nu:
 CELL = CellSpec(
     "items",
     "Items",
-    description="Every item of one kind in one scope: open, add and remove them.",
+    description="Every entity of one kind in one cell: open, add and remove them.",
     group="Items",
     icon="list-checks",
     install=installs.cell(source(__name__)),

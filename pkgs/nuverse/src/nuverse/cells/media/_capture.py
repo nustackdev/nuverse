@@ -22,7 +22,7 @@ import nu
 import nustd.ui
 
 from ...entities.file import slots
-from .._editing import ENTRY
+from .._editing import ENTRY, Edited
 from ._media import keeping
 
 
@@ -82,6 +82,6 @@ def order(p: Parts, names: tuple[str, ...]) -> nu.Nu:
     return nu.Sequential(*(getattr(p.control, n).init() for n in names)) >> p.bar.hide()
 
 
-def keep(item: File, p: Parts) -> nu.Nu:
-    """Each take kept into ``item`` through the blob store, for as long as it runs."""
-    return keeping(item, p.take, p.bar, p.note)
+def keep(edited: Edited[File], p: Parts) -> nu.Nu:
+    """Each take kept as the item through the blob store, for as long as it runs."""
+    return keeping(edited, p.take, p.bar, p.note)

@@ -2,6 +2,7 @@
 
 The full commit stream, every package. Newest first.
 
+- Entity cells point at any cell by path or link; one entity lens replaces three
 - Kinds become entities with written search forms; search hits show the cell path
 - Content kinds declare their full name, so cells start without loading every package
 - Builtin and spec cells declare classes and fabrics and skip validation on write

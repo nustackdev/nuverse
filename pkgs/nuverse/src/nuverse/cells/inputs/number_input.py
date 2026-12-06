@@ -18,7 +18,7 @@ from nuverse import installs
 
 from ...entities.number import Number
 from .. import source
-from .._editing import ENTRY, bounded, editor
+from .._editing import ENTRY, Edited, bounded, editor
 
 
 __all__ = ["CELL", "CONTROL", "Bounds", "out"]
@@ -36,13 +36,13 @@ class Bounds(nu.Shape):
 CONTROL = ENTRY.control.to(nustd.ui.NumberInputRef.slot())
 
 
-def _edit(item: Number) -> nu.Nu:
+def _edit(edited: Edited[Number]) -> nu.Nu:
     """The item's number in the input, both ways: cleared, the number is gone."""
-    value = item.value
+    value = edited.item.value
 
     def keep(typed: nu.Nu) -> nu.Nu:
         number = nu.Float(typed)
-        return nu.IfDo(number.is_null(), value.erase(), value.set(number))
+        return nu.IfDo(number.is_null(), value.erase(), edited.write(value.set(number)))
 
     return CONTROL.set(value.fallback(0.0)) >> nu.ParallelAsync(
         nu.ReactEvery(CONTROL.on_change(), nu.let(keep, typed=nu.Float(CONTROL))),

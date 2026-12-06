@@ -1,14 +1,20 @@
 """What the text, input and item Cells share: where their item is, their name as their label, kinds by name.
 
 An editor of one item (a text input, a number input, ...) edits its own
-cell's :data:`ITEM` by default. Its Config's Item tab can point it at
-another item of its kind: the scope's level (a cell, a plane, the space),
-the scope's id or path (blank for this cell or this plane; an inline switch
-says which the input holds, id by default) and the item's key
-(blank for :data:`ITEM`). Where it points is the cell's own state
-(:class:`Target`), so two editors pointed at one item edit it together, and
-a program can point one by writing it
+cell's :data:`ITEM` by default. Its Config's Item section can point it at
+another item of its kind: the path of the cell holding it (``.`` for this
+cell, ``..`` its plane, ``../notes``, ``/team``, ``@<id>``, or a cell's
+link pasted, ``/c/team`` or ``/c/@<id>``) and the item's key (blank for
+:data:`ITEM`). Where it points is the cell's own state (:class:`Target`),
+so two editors pointed at one item edit it together, and a program can
+point one by writing it
 (``nuspace.Cell.from_id(c).state(Target).target.set(...)``).
+
+The item is reached through the kind's bound handle,
+``nuspace.Cell.from_path(path).entity(Kind)``, resolved from the running
+cell. An editor edits fields through the item's typed refs
+(``handle.get(key).value``); on a key nothing holds yet, its first write
+adds the item there (:class:`Edited`).
 
 Every editor draws on one surface, :class:`Editor`: its control in a Field
 labelled with the cell's name, and Config behind a gear at the label's end
@@ -25,7 +31,8 @@ built), and build what they draw for it at run time with :class:`ForKind`.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Generic, TypeVar
+from urllib.parse import unquote, urlsplit
 
 import nu
 import nuspace
@@ -33,11 +40,11 @@ import nustd.kv
 import nustd.ui
 from nu.engine import Declared
 from nu.lang import UNSET, ScalarQuery, Unset
-from nuspace.entity import entries
+from nuspace.entity import EntityHandle
 from nuspace.errors import Exists, Missing, Refused
 from nuspace.kernel.here import here_container, here_id
-from nuspace.shapes.node import ROOT
 from nuspace.specs import entity_spec, entity_specs
+from nuspace.web.interactions import CELL_URL
 from nustd.ui.core import Ref as UiRef
 
 
@@ -51,28 +58,25 @@ if TYPE_CHECKING:
 
 __all__ = [
     "BOUNDS",
-    "BY",
-    "BY_ID",
-    "BY_OPTIONS",
-    "BY_PATH",
     "CONFIG",
     "DEFAULT_KIND",
     "ENTRY",
     "GEAR",
-    "IDENTITY",
+    "HERE",
     "ITEM",
     "KEY",
     "KIND",
-    "LEVEL",
-    "LEVEL_OPTIONS",
     "NAME",
+    "PATH",
     "ROW",
     "ROWS",
     "SETTINGS",
     "TARGET",
+    "Edited",
     "Editing",
     "Editor",
     "ForKind",
+    "Located",
     "Target",
     "Viewer",
     "Where",
@@ -83,37 +87,24 @@ __all__ = [
     "kind_of",
     "kind_options",
     "landed",
+    "located",
     "named",
     "pointed",
     "render",
     "render_hit",
-    "scoped",
     "setting",
     "where",
 ]
 
 
-#: The scope levels a Config picks from: which node holds the item. A cell
-#: (this one by default), a plane (this one by default) or the space, whose
-#: items are the root plane's.
-CELL, PLANE, SPACE = "cell", "plane", "space"
+#: The path a Config names when it names none: this cell.
+HERE = "."
 
 #: The key of the item an editor edits when its Config names none.
 ITEM = "value"
 
-#: The scope levels a Config offers.
-LEVEL_OPTIONS = [
-    {"value": CELL, "label": "Cell"},
-    {"value": PLANE, "label": "Plane"},
-    {"value": SPACE, "label": "Space"},
-]
-
-#: A Config names the scope by its id (the default) or by its path, relative to this cell.
-BY_ID = "id"
-BY_PATH = "path"
-
-#: The switch beside the scope input: what the input holds.
-BY_OPTIONS = [{"value": BY_ID, "label": "ID"}, {"value": BY_PATH, "label": "Path"}]
+#: Where a cell's link starts, its slash dropped: ``/c/<path>``, or ``/c/@<id>`` for its permalink.
+_LINK = CELL_URL.rstrip("/")
 
 #: The gear a cell's Config opens from: an icon button, the panel floating under it.
 GEAR = nustd.ui.PopoverRef.slot(icon="settings-2", tooltip="Config", title="Config", width=300)
@@ -124,11 +115,10 @@ DEFAULT_KIND = "nuverse.Text"
 
 
 class Target(nu.Shape):
-    """Where the cell's item is, plain data: ``level``, ``scope``, ``by``, ``key``, and ``kind`` for a viewer.
+    """Where the cell's item is, plain data: ``path``, ``key``, and ``kind`` for a viewer.
 
-    ``by`` says what ``scope`` holds: :data:`BY_ID` or :data:`BY_PATH`. A
-    part missing or blank takes its default: a cell, this cell or this
-    plane, by id, :data:`ITEM`. Kept in the cell's own state (:data:`TARGET`).
+    A part missing or blank takes its default: :data:`HERE`, :data:`ITEM`,
+    :data:`DEFAULT_KIND`. Kept in the cell's own state (:data:`TARGET`).
     """
 
     target = nustd.kv.PrimitiveDictRef.slot()
@@ -144,27 +134,20 @@ ROW = {"inline": True, "label_width": 64}
 #: The space between a Config panel's rows.
 ROWS = 2
 
-#: The select a Config picks the scope level with, the control of a "Scope" row.
-LEVEL = nustd.ui.SelectRef.slot(options=LEVEL_OPTIONS, size="sm")
-
 #: The select a viewer's Config picks the kind with, the control of a "Kind" row.
 KIND = nustd.ui.SelectRef.slot(placeholder="No entity kinds registered", size="sm")
 
-#: The scope's id or path, the control of an "Identity" row.
-IDENTITY = nustd.ui.InputRef.slot(placeholder="This cell or plane", size="sm")
-
-#: The switch at the end of the "Identity" row: what the identity is.
-BY = nustd.ui.SegmentedControlRef.slot(options=BY_OPTIONS, value=BY_ID, size="sm")
+#: The path of the cell holding the item, or its link, the control of a "Path" row.
+PATH = nustd.ui.InputRef.slot(placeholder=". (this cell)", size="sm")
 
 #: The item's key, the control of a "Key" row.
 KEY = nustd.ui.InputRef.slot(placeholder=ITEM, size="sm")
 
 
 class Where(nustd.ui.Column):
-    """Where the item is, a row each: the scope level, its identity (by id or path), the item's key."""
+    """Where the item is, a row each: the path of the cell holding it, the item's key."""
 
-    level = nustd.ui.FieldRef.slot(label="Scope", **ROW)
-    scope = nustd.ui.FieldRef.slot(label="Identity", **ROW)
+    path = nustd.ui.FieldRef.slot(label="Path", **ROW)
     key = nustd.ui.FieldRef.slot(label="Key", **ROW)
 
 
@@ -228,21 +211,6 @@ class Viewer(nustd.ui.Row):
 NAME = setting("name", "Name", nustd.ui.InputRef.slot(size="sm"))
 
 
-def scoped(rows: nu.Nu, *, key: bool = True) -> dict[str, nu.Nu]:
-    """Where the item is, for :func:`where`, on the rows of a :class:`Where` (or any with its rows).
-
-    The level select, the identity input with its ID / Path switch at its
-    row's end, and the key input (left out with ``key=False``, for a viewer
-    of a whole scope), in the order they draw.
-    """
-    asks = {
-        "level": rows.level.control.to(LEVEL),
-        "scope": rows.scope.control.to(IDENTITY),
-        "by": rows.scope.actions.to(BY),
-    }
-    return {**asks, "key": rows.key.control.to(KEY)} if key else asks
-
-
 def _given(held: nu.Nu, name: str) -> nu.Str:
     """One part of a target, ``""`` when missing."""
     return nu.Str(nu.str(nu.Dict(held).get_item(name, "")))
@@ -254,26 +222,47 @@ def kind_of(held: nu.Nu) -> nu.Str:
     return nu.Str(nu.If(kind == "", DEFAULT_KIND, kind))
 
 
+def located(given: str) -> str:
+    """The cell path ``given`` names: a path as it is, a cell's link as the path it routes to. Plain python.
+
+    A link, ``/c/<path>`` or ``/c/@<id>``, whole (``https://host/c/...``) or
+    from its ``/c/``, is the path after the ``/c``: ``/c/team/notes`` is
+    ``/team/notes``, ``/c/@x`` is ``/@x`` (an anchor resets, so ``x``),
+    ``/c/`` is ``/``. Its query and fragment go, its names are decoded, as
+    ``nuspace.web.resolve`` reads one. Anything else is a path, relative to
+    the cell or absolute. A bare ``/c`` is the root's cell named ``c``;
+    below it, ``/c/c/notes``.
+    """
+    text = str(given).strip()
+    route = urlsplit(text).path if "://" in text else text
+    if not route.startswith(CELL_URL):
+        return text
+    return unquote(route.split("?")[0].split("#")[0].removeprefix(_LINK))
+
+
+#: :func:`located` as a term.
+Located = nu.host(located, name="Located")
+
+
 def pointed(
     held: nu.Nu,
-    body: Callable[[str, nu.Str, nu.Str], nu.Nu],
+    body: Callable[[nu.Str, nu.Str], nu.Nu],
     *,
     missing: Callable[[nu.Str], nu.Nu] | None = None,
 ) -> nu.Nu:
-    """``body(level, node id, key)`` for the item a target names, blanks filled.
+    """``body(node id, key)`` for the item a target names, blanks filled.
 
-    ``level`` is a python str, one of the three; the node id (root's for
-    the space) and the key are terms, so ``body`` builds the item's ref on
-    them (:func:`~nuspace.entity.entries`).
+    Both are terms, so ``body`` builds the item's ref on them (the kind's
+    handle, ``EntityHandle(kind, node).get(key)``).
 
-    Named by path (``../notes``, ``/team``, ``~id/draft``; relative paths
-    from this cell), the scope is resolved to its id, one read per segment,
-    then everything goes by that id. Resolved again, ``body`` started over,
+    The path (:func:`located`, relative paths from this cell) is resolved
+    to its cell's id with ``nuspace.Cell``, one read per segment, then
+    everything goes by that id. Resolved again, ``body`` started over,
     whenever a name changes anywhere in the space (a cell added, renamed,
     moved, removed or restored), since any of them may move what the path
-    finds. A path that finds no cell of the level's kind addresses nothing:
-    ``missing(why)`` runs instead of ``body``. A blank path is this cell or
-    this plane, as a blank id is.
+    finds. A path that finds no cell addresses nothing: ``missing(why)``
+    runs instead of ``body``. A blank path, or :data:`HERE`, is this cell,
+    nothing resolved.
 
     Args:
         held: A target, plain data (:class:`Target`).
@@ -281,41 +270,67 @@ def pointed(
         missing: What to do while the path finds no cell, given why. Nothing
             when left out.
     """
-    scope, key = _given(held, "scope"), _given(held, "key")
+    given, key = _given(held, "path"), _given(held, "key")
     key = nu.Str(nu.If(key == "", ITEM, key))
-    level = _given(held, "level")
-    by_path = (_given(held, "by") == BY_PATH).and_(scope != "")
+    path = nu.Str(Located(given))
+    here = (path == "").or_(path == HERE)
+    gone = nu.Noop() if missing is None else missing(nu.Str("No cell at ") + given)
 
-    def on(at: str, own: nu.StrArg) -> nu.Nu:
-        by_id = body(at, nu.Str(nu.If(scope == "", own, scope)), key)
-        gone = nu.Noop() if missing is None else missing(nu.Str(f"No {at} at ") + scope)
+    def found(id: nu.Nu) -> nu.Nu:
+        return nu.IfDo(nu.Str(id) == "", gone, body(nu.Str(id), key))
 
-        def found(id: nu.Nu) -> nu.Nu:
-            return nu.IfDo(nu.Str(id) == "", gone, body(at, nu.Str(id), key))
+    # Strict resolving raises on a path spelled wrong; one finding nothing is not there.
+    cell = nuspace.Cell.from_entry(nuspace.Here.cell) / path
+    there = nu.If(nuspace.cell.exists(cell), cell.id, "")
+    found_id = nu.TryCatch(there, errors=(Missing, ValueError), catch=lambda _: nu.Literal(""))
+    resolved = nu.let(found, id=nuspace.atomic(found_id))
+    names = nuspace.Space.indexes.by_name.on_descendants_change("*", "ids", "*")
+    pathed = nu.ReactLatest(names, resolved, initial=True)
+    return nu.IfDo(here, body(here_id(), key), pathed)
 
-        # Strict resolving raises on a path that finds nothing, or one spelled wrong.
-        cell = nu.Str((nuspace.Cell.from_entry(nuspace.Here.cell) / scope).id)
-        kept = nu.If(nuspace.Space.nodes[cell].kind.fallback("") == at, cell, "")
-        found_id = nu.TryCatch(kept, errors=(Missing, ValueError), catch=lambda _: nu.Literal(""))
-        resolved = nu.let(found, id=nuspace.atomic(found_id))
-        names = nuspace.Space.indexes.by_name.on_descendants_change("*", "ids", "*")
-        pathed = nu.ReactLatest(names, resolved, initial=True)
-        return nu.IfDo(by_path, pathed, by_id)
 
-    return nu.IfDo(
-        level == PLANE,
-        on(PLANE, here_container()),
-        nu.IfDo(level == SPACE, body(SPACE, nu.Str(ROOT), key), on(CELL, here_id())),
-    )
+E = TypeVar("E", bound="Entity")
+
+
+class Edited(Generic[E]):
+    """The item an editor edits, of one kind at one node by key: its typed ref, and the writes that keep it.
+
+    Field edits go through the typed refs, :attr:`item` (``.value``),
+    each wrapped in :meth:`write`: a key nothing holds yet gets the item
+    added there first (``add(..., key=key)``). A whole item goes through
+    :meth:`put`: replaced when there, added when not.
+
+    Args:
+        kind: The kind.
+        node: The node's id, a term.
+        key: The item's key, a term.
+    """
+
+    def __init__(self, kind: type[E], node: nu.StrArg, key: nu.StrArg) -> None:
+        self.handle = EntityHandle(kind, node)
+        self.key = key
+        #: The item, typed as the kind: its fields are refs, read and watched as any.
+        self.item = self.handle.get(key)
+
+    def write(self, edit: nu.Nu) -> nu.Nu:
+        """``edit``, a write through :attr:`item`'s refs, after the item is added if nothing holds the key. One commit."""
+        made = nu.IfDo(self.item.exists().not_(), self.handle.add({}, key=self.key))
+        return nuspace.atomic(made >> edit)
+
+    def put(self, fields: object) -> nu.Nu:
+        """The item replaced whole by ``fields``, or added under the key when nothing holds it. One commit."""
+        there = self.item.exists()
+        swap = self.handle.update(self.key, fields)
+        return nuspace.atomic(nu.IfDo(there, swap, self.handle.add(fields, key=self.key)))
 
 
 def editing(
-    kind: type[Entity],
-    body: Callable[[Any], nu.Nu],
+    kind: type[E],
+    body: Callable[[Edited[E]], nu.Nu],
     *,
     missing: Callable[[nu.Str], nu.Nu] | None = None,
 ) -> nu.Nu:
-    """``body(item)`` over the item of ``kind`` the cell points at, started again when it points elsewhere.
+    """``body(edited)`` over the item of ``kind`` the cell points at, started again when it points elsewhere.
 
     Runs for as long as the cell does. Bare: inside :func:`editor`, or a
     cell's ``nuspace.bracketed``. ``missing(why)`` runs instead while the
@@ -323,9 +338,8 @@ def editing(
     """
     held = nuspace.atomic(TARGET.fallback({}))
 
-    def edit(at: str, node: nu.Str, key: nu.Str) -> nu.Nu:
-        del at
-        return body(entries(kind, node)[key])
+    def edit(node: nu.Str, key: nu.Str) -> nu.Nu:
+        return body(Edited(kind, node, key))
 
     return nu.ReactLatest(
         TARGET.on_change(),
@@ -343,17 +357,16 @@ def where(
 
     Args:
         controls: The control asking each part of the target it asks, by
-            name, in the order they draw: ``kind`` and ``level`` selects
-            (:data:`KIND`, :data:`LEVEL`), ``scope`` and ``by`` from
-            :func:`scoped`, ``key`` an input.
-        shown: What a select shows for a part the target leaves blank, by
-            name. ``level`` shows :data:`CELL`,
-            ``by`` :data:`BY_ID`.
+            name, in the order they draw: ``kind`` a select (:data:`KIND`),
+            ``path`` and ``key`` inputs (:data:`PATH`, :data:`KEY`).
+        shown: What a control shows for a part the target leaves blank, by
+            name, eg ``kind`` :data:`DEFAULT_KIND`. Blank otherwise: an
+            input's placeholder says the default.
 
     Returns:
         What draws it, and the reactions keeping it and the target in step.
     """
-    blanks = {"level": CELL, "by": BY_ID, **(shown or {})}
+    blanks = dict(shown or {})
     held = nu.Dict(TARGET.fallback({}))
 
     def given(name: str) -> nu.Nu:
@@ -393,8 +406,8 @@ def named() -> tuple[nu.Nu, list[nu.Nu]]:
 
 
 def editor(
-    kind: type[Entity],
-    body: Callable[[Any], nu.Nu],
+    kind: type[E],
+    body: Callable[[Edited[E]], nu.Nu],
     *,
     first: nu.Nu | Unset = UNSET,
     also: Sequence[nu.Nu] = (),
@@ -403,20 +416,23 @@ def editor(
 
     Args:
         kind: The kind it edits.
-        body: The item drawn and edited, both ways, on the editor's control.
-            Started again whenever the cell is pointed at another item.
+        body: The item drawn and edited, both ways, on the editor's control,
+            given as :class:`Edited`. Started again whenever the cell is
+            pointed at another item.
         first: Drawn right after the cell's name, eg a seed of the cell's
             settings: what it writes under :data:`SETTINGS` draws after the name.
         also: More reactions, eg the editor's own settings kept live.
     """
     show_name, renames = named()
-    show_where, points = where(scoped(CONFIG.item.where))
+    rows = CONFIG.item.where
+    asks = {"path": rows.path.control.to(PATH), "key": rows.key.control.to(KEY)}
+    show_where, points = where(asks)
     # The heading draws first in its section, before where the item is.
     heading = CONFIG.item.heading.set("Item")
     head = nu.Sequential(show_name, *([] if first is UNSET else [first]), heading, show_where)
 
-    def found(held: nu.Nu) -> nu.Nu:
-        return ENTRY.set_error("") >> body(held)
+    def found(edited: Edited[E]) -> nu.Nu:
+        return ENTRY.set_error("") >> body(edited)
 
     # A path that finds no cell: said on the entry, nothing edited until it does.
     edits = editing(kind, found, missing=ENTRY.set_error)
@@ -482,8 +498,8 @@ class ForKind(ScalarQuery):
     The kind is found by name, through its installed spec
     (:func:`~nuspace.specs.entity_spec`), and ``build`` called with it and
     the arguments' values, plain python, so it can use the kind's own
-    behaviors (``find``, ``render``) and build refs on it
-    (:func:`~nuspace.entity.entries`). What it builds is a program of
+    verbs (``search``, ``render``) and its handle at a node
+    (``EntityHandle(kind, node)``). What it builds is a program of
     its own: its bare ui chains land under ``under``, and each of its store
     accesses is bracketed (``nuspace.bracketed``). Places in it resolve as
     the cell's own do.
@@ -538,12 +554,12 @@ class ForKind(ScalarQuery):
 
 def render(kind: type[Entity], node: str, key: str) -> nu.Nu:
     """One item drawn in full by its kind's ``render``: a :class:`ForKind` build."""
-    return kind.render(entries(kind, node)[key])
+    return kind.render(EntityHandle(kind, node).get(key))
 
 
 def render_hit(kind: type[Entity], node: str, key: str) -> nu.Nu:
     """One item drawn as a search hit by its kind's ``render_hit``: a :class:`ForKind` build."""
-    return kind.render_hit(entries(kind, node)[key])
+    return kind.render_hit(EntityHandle(kind, node).get(key))
 
 
 def drawing(

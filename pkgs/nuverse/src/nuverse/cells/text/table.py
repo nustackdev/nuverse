@@ -1,9 +1,11 @@
 """A table cell: one editable grid over the cell's rows, every tab kept live.
 
 The rows are the data: each one a :class:`~nuverse.entities.row.Row`
-item of the cell, by row key, so a search by kind finds them and any
-program reads and writes them by address
-(``nuspace.Cell.from_id(c).entity(Row).get(key)``). The order, the
+entity of the cell, by row key, so a search by kind finds them and any
+program reads and writes them through the kind's handle
+(``nuspace.Cell.from_id(c).entity(Row).get(key)``, ``.add``, ``.update``).
+The grid itself is the one exception to writing through the verbs:
+``nustd.ui.table.sync`` writes the rows' mapping directly (:func:`rows`). The order, the
 columns and the sort are how this grid shows them, view preferences, so
 they are the cell's own state (:class:`Sheet`): a row no order names (eg
 one a program added) shows last. ``nustd.ui.table.sync`` stores what the
@@ -51,9 +53,9 @@ class Sheet(nu.Shape):
 
 
 class Rows(nu.Shape):
-    """A cell's row items as one typed mapping: what ``nustd.ui.table.sync`` reads and writes.
+    """A cell's row entities as one typed mapping: what ``nustd.ui.table.sync`` reads and writes.
 
-    ``entries`` is where a place keeps its items of a kind, typed by
+    ``entries`` is where a cell keeps its entities of a kind, typed by
     :class:`~nuverse.entities.row.Row`, so it is a ref ``sync`` can bracket
     and index (``rows[key].cells``).
     """
@@ -64,7 +66,8 @@ class Rows(nu.Shape):
 def rows(cell: nu.StrArg) -> nustd.kv.DictRef:
     """``cell``'s rows: ``State.entities_by_kind["nuverse.Row"].nodes[cell].entries``, typed by :class:`Row`.
 
-    The same items ``nuspace.Cell.from_id(cell).entity(Row)`` holds.
+    The same entities ``nuspace.Cell.from_id(cell).entity(Row)`` holds, written
+    here outside the verbs: the table's named exception.
     """
     return Rows.entries.with_parent(nuspace.State.entities_by_kind[kind_name(Row)].nodes[cell])
 

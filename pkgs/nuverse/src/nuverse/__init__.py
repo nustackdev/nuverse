@@ -44,14 +44,7 @@ def extension() -> Extension:
     from nuspace.specs import Extension
 
     from .cells.agents import chat
-    from .cells.debugging import (
-        cell_content_lens,
-        cell_lens,
-        lens,
-        plane_content_lens,
-        plane_lens,
-        space_content_lens,
-    )
+    from .cells.debugging import cell_lens, entity_lens, lens, plane_lens
     from .cells.examples import converter, password, ticker
     from .cells.inputs import (
         checkbox,
@@ -102,9 +95,7 @@ def extension() -> Extension:
         lens,
         plane_lens,
         cell_lens,
-        space_content_lens,
-        plane_content_lens,
-        cell_content_lens,
+        entity_lens,
         ticker,
         password,
         converter,

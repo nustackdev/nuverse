@@ -581,7 +581,7 @@ async def test_a_gallery_tile_removed_erases_its_item_and_keeps_its_blob(store, 
 async def test_a_gallery_shows_items_a_program_wrote_before_it_ran(store, tmp_path, blobs):
     await _spec_cell(store, gallery.CELL)
     held = {"blob": "b9", "name": "take.mp3", "mime": "audio/mpeg", "size": 10}
-    await store.do(_files()["f1"].set(held))
+    await store.do(nuspace.Cell.from_id("c").entity(File).add(held, key="f1"))
     tab = _Tab(tmp_path / "area", many=True)
     task = await _running(store, tab, blobs)
     try:

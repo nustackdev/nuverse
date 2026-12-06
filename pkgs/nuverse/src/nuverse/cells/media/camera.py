@@ -21,7 +21,7 @@ from nuverse import installs
 
 from ...entities.file import File, draw
 from .. import source
-from .._editing import editor, setting
+from .._editing import Edited, editor, setting
 from ._capture import keep, order, parts, shown
 
 
@@ -58,8 +58,9 @@ def _mode(shot: Shot) -> nu.Str:
     return nu.Str(nu.If(raw == "video", "video", "photo"))
 
 
-def _edit(item: File) -> nu.Nu:
+def _edit(edited: Edited[File]) -> nu.Nu:
     """The kept take shown, the camera out of its way while it is, and each take kept."""
+    item = edited.item
     held = nu.Str(item.blob.fallback("")) != ""
     # Something kept: the camera waits behind the button. Nothing: the camera, at once.
     tucked = nu.IfDo(
@@ -74,7 +75,7 @@ def _edit(item: File) -> nu.Nu:
         return nu.IfDo(nu.Str(nu.Dict(event)["status"]) == "idle", tucked)
 
     return show >> nu.ParallelAsync(
-        keep(item, PARTS),
+        keep(edited, PARTS),
         nu.ReactEvery(item.on_change(), show),
         nu.ReactEvery(AGAIN.on_click(), AGAIN.hide() >> PARTS.take.display()),
         nu.ReactEvery(PARTS.take.on_status(), moved),

@@ -14,7 +14,7 @@ from nuverse import installs
 
 from ...entities.date import Date, iso
 from .. import source
-from .._editing import ENTRY, editor
+from .._editing import ENTRY, Edited, editor
 
 
 __all__ = ["CELL", "CONTROL", "out"]
@@ -24,10 +24,11 @@ __all__ = ["CELL", "CONTROL", "out"]
 CONTROL = ENTRY.control.to(nustd.ui.DatePickerRef.slot())
 
 
-def _edit(item: Date) -> nu.Nu:
+def _edit(edited: Edited[Date]) -> nu.Nu:
     """The item's day in the picker, both ways: cleared (NULL), the date is gone."""
+    item = edited.item
     day = nu.Str(CONTROL)
-    keep = nu.IfDo(day.is_null(), item.value.erase(), item.value.set(day))
+    keep = nu.IfDo(day.is_null(), item.value.erase(), edited.write(item.value.set(day)))
     return CONTROL.set(iso(item)) >> nu.ParallelAsync(
         nu.ReactEvery(CONTROL.on_change(), keep),
         nu.ReactEvery(item.value.on_change(), CONTROL.set(iso(item))),
