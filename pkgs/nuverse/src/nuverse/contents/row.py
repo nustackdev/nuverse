@@ -50,7 +50,7 @@ def line(item: Row) -> nu.Str:
     return nu.Str(Line(_cells(item)))
 
 
-class RowContent(Content[Row], name="Row"):
+class RowContent(Content[Row], name="nuverse.Row"):
     """The row kind: matched by the words in any of its cells, drawn on one line."""
 
     @classmethod

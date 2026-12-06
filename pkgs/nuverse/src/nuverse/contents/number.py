@@ -30,7 +30,7 @@ class Number(nu.Shape):
     value = nustd.kv.FloatRef.slot()
 
 
-class NumberContent(Content[Number], name="Number"):
+class NumberContent(Content[Number], name="nuverse.Number"):
     """The number kind: matched within bounds, drawn as a person writes it."""
 
     @classmethod

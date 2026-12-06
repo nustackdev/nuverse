@@ -28,7 +28,7 @@ def _badge(item: Flag) -> tuple[nu.Nu, nu.Nu]:
     return nu.If(on, "on", "off"), nu.If(on, "ok", "neutral")
 
 
-class FlagContent(Content[Flag], name="Flag"):
+class FlagContent(Content[Flag], name="nuverse.Flag"):
     """The flag kind: matched by on or off, drawn as a badge."""
 
     @classmethod

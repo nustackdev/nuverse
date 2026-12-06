@@ -54,7 +54,7 @@ class Text(nu.Shape):
     value = nustd.kv.StrRef.slot()
 
 
-class TextContent(Content[Text], name="Text"):
+class TextContent(Content[Text], name="nuverse.Text"):
     """The text kind: matched by whole words, drawn as markdown."""
 
     @classmethod

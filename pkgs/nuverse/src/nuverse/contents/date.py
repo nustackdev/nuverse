@@ -27,7 +27,7 @@ def iso(item: Date) -> nu.Str:
     return nu.Str(nu.If(item.value.exists(), nu.ToStr(item.value), ""))
 
 
-class DateContent(Content[Date], name="Date"):
+class DateContent(Content[Date], name="nuverse.Date"):
     """The date kind: matched within bounds, drawn ISO."""
 
     @classmethod

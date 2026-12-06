@@ -1,9 +1,9 @@
 """The content kinds nuverse ships: the primitives any cell keeps its findable data in.
 
-One module each: a data Shape, its :class:`~nuspace.shapes.content.Content`, named on the
-class as the class is less ``Content``, and ``CONTENT``, the
-:class:`~nuspace.specs.ContentSpec` it registers with as ``nuverse.<name>``, eg
-``nuverse.Text``. The store keys by that, never by the module.
+One module each: a data Shape, its :class:`~nuspace.shapes.content.Content`, named in
+full on the class, ``nuverse.<Name>`` (the class less ``Content``), eg
+``nuverse.Text``, and ``CONTENT``, the :class:`~nuspace.specs.ContentSpec` it
+registers with. The store keys by that name, never by the module.
 
 - :mod:`.text`: :class:`~.text.TextContent`, a string, found by its words.
 - :mod:`.number`: :class:`~.number.NumberContent`, a float, found within bounds.

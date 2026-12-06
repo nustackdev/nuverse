@@ -186,7 +186,7 @@ def _pick(k: nu.Str, only: Callable[[str], nu.Nu]) -> nu.Nu:
     )
 
 
-class FileContent(Content[File], name="File"):
+class FileContent(Content[File], name="nuverse.File"):
     """The file kind: matched by the words in its name and by its type, drawn by its type."""
 
     @classmethod
