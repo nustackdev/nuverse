@@ -4,6 +4,7 @@ The full commit stream, every package. Newest first.
 
 ## Unreleased
 
+- Search package docs describe entity search and drop the removed node walk
 - Search plane docs name a kind nuverse still ships, not a removed one
 - Images, videos and sounds are their own kinds, each found by search
 - The kinds cells keep live in an entities package, named for what they are
