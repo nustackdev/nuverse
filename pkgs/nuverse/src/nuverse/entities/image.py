@@ -67,7 +67,7 @@ class Image(nuspace.Entity, name="nuverse.Image"):
 
     @classmethod
     def repr(cls, item: Image) -> nu.Dict:
-        """The image as plain data: name, mime type, size and blob id."""
+        """The image as plain data: name, mime type and size."""
         return plain(item)
 
     @classmethod

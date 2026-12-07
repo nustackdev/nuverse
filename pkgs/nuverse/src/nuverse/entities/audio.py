@@ -67,7 +67,7 @@ class Audio(nuspace.Entity, name="nuverse.Audio"):
 
     @classmethod
     def repr(cls, item: Audio) -> nu.Dict:
-        """The audio as plain data: name, mime type, size and blob id."""
+        """The audio as plain data: name, mime type and size."""
         return plain(item)
 
     @classmethod

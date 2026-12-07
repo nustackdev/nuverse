@@ -292,7 +292,7 @@ async def test_a_file_reads_as_plain_data_and_as_one_line_of_text(store):
     await _spec_cell(store, image.CELL)
     held = {"blob": "b1", "name": "Quarterly report.pdf", "mime": "application/pdf", "size": 9}
     await store.do(item.set(held))
-    assert await store.read(File.repr(item)) == held
+    assert await store.read(File.repr(item)) == {k: v for k, v in held.items() if k != "blob"}
     assert await store.read(File.str(item)) == "Quarterly report.pdf · 9 B"
 
 

@@ -67,7 +67,7 @@ class Video(nuspace.Entity, name="nuverse.Video"):
 
     @classmethod
     def repr(cls, item: Video) -> nu.Dict:
-        """The video as plain data: name, mime type, size and blob id."""
+        """The video as plain data: name, mime type and size."""
         return plain(item)
 
     @classmethod

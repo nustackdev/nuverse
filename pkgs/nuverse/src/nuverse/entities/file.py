@@ -227,12 +227,11 @@ def found(
 
 
 def plain(item: Held) -> nu.Dict:
-    """The item as plain data: its name, mime type, size in bytes and blob id."""
+    """The item as plain data: its name, mime type and size in bytes."""
     return nu.Dict.of(
         name=item.name.fallback(""),
         mime=item.mime.fallback(""),
         size=item.size.fallback(None),
-        blob=item.blob.fallback(""),
     )
 
 
@@ -385,7 +384,7 @@ class File(nuspace.Entity, name="nuverse.File"):
 
     @classmethod
     def repr(cls, item: File) -> nu.Dict:
-        """The file as plain data: name, mime type, size and blob id."""
+        """The file as plain data: name, mime type and size."""
         return plain(item)
 
     @classmethod
