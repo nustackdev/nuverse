@@ -10,10 +10,10 @@ every tab and every cell on the item shows it.
 
 A take reads as an upload (``nustd.ui.MicCaptureRef``,
 ``nustd.ui.CameraCaptureRef``), so keeping one is the drop zone's keep
-(:func:`._media.keeping`): the take streams from the upload intake into the
-space's blob store, the item is pointed at the new blob in one commit, and
-the capture lets the take go and resets, ready for the next. A new take
-replaces the kept one; the old blob stays readable.
+(:func:`~nuverse.entities.file.keeping`): the take streams from the upload
+intake into the space's blob store, the item is pointed at the new blob in
+one commit, and the capture lets the take go and resets, ready for the
+next. A new take replaces the kept one; the old blob stays readable.
 """
 
 from __future__ import annotations
@@ -23,9 +23,8 @@ from typing import TYPE_CHECKING
 import nu
 import nustd.ui
 
-from ...entities.file import slots
+from ...entities.file import keeping, slots
 from .._editing import ENTRY
-from ._media import keeping
 
 
 if TYPE_CHECKING:

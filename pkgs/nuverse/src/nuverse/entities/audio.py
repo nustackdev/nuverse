@@ -2,8 +2,9 @@
 
 What the audio and mic cells keep, one item each. The same four slots as
 :class:`~.file.File`, declared again, no base shared: the blob's id, the
-name, the mime type, the size in bytes. Matched, drawn and put on one line
-by the functions every file kind shares (:mod:`.file`).
+name, the mime type, the size in bytes. Matched, drawn, put on one line,
+searched for and filled in by the functions every file kind shares
+(:mod:`.file`).
 """
 
 from __future__ import annotations
@@ -15,7 +16,7 @@ import nustd.kv
 from nu.lang.sentinels import UNSET, Unset
 from nuspace.specs import EntitySpec
 
-from .file import Shown, draw, found, line
+from .file import Shown, asking, draw, fill, found, line
 
 
 if TYPE_CHECKING:
@@ -46,6 +47,18 @@ class Audio(nuspace.Entity, name="nuverse.Audio"):
     ) -> nu.Bool:
         """Whether ``text`` stands in the name as whole words, and the mime is ``type`` (:func:`~.file.found`)."""
         return found(item, text=text, type=type)
+
+    @classmethod
+    def search_form(cls) -> nu.Nu:
+        """The words asked of the name, and the type (:func:`~.file.asking`)."""
+        return asking()
+
+    @classmethod
+    def form(cls, item: Audio) -> nu.Nu:
+        """The sound at ``item`` and a drop zone taking a sound, kept into it (:func:`~.file.fill`)."""
+        return fill(
+            item, accept="audio/*", empty="Drop a sound", filled="Drop a sound to replace it"
+        )
 
     @classmethod
     def render(cls, item: Audio) -> nu.Nu:

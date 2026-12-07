@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import asyncio
 import uuid
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 import pytest
@@ -18,6 +19,7 @@ from _support import fixed
 import nu
 import nuspace
 import nustd.blob
+import nustd.ui
 from nuspace.kernel.here import inside
 from nuspace.web.shell import Shell
 from nuspace.web.utils import CellRoot
@@ -34,7 +36,6 @@ from nuverse.progs import parallel
 
 if TYPE_CHECKING:
     from collections.abc import Callable
-    from pathlib import Path
 
 
 Space = nuspace.Space
@@ -290,6 +291,82 @@ async def test_a_file_never_given_one_is_nothing_to_find(store):
     await _spec_cell(store, image.CELL)
     await store.do(_item().set({"name": "draft"}))
     assert await store.read(File.match(_item())) is False
+
+
+# --- each file kind's forms --------------------------------------------------------------
+
+KINDS = [File, Image, Video, Audio]
+
+
+async def _drawn(store, term: nu.Nu) -> list[tuple[str, ...]]:
+    """Where ``term`` draws, in order, run against the store with a tab that records it."""
+    tab = _Tab(Path("unused"))
+    await nu.arun(term, store.ctx.bind(Session, tab))
+    return [f.ref for f in tab.frames]
+
+
+@pytest.mark.parametrize("of", KINDS, ids=lambda k: k.__name__)
+async def test_a_kinds_search_form_draws_a_filter_per_match_keyword(store, of):
+    form = nustd.ui.FormRef("asked")
+    drawn = await _drawn(store, nu.shape.reroot(of.search_form(), form))
+    # Named by the keywords match takes, so the form's values are what it is asked.
+    assert drawn == [("asked", "text"), ("asked", "type", "control")]
+
+
+#: A cell drawing a kind's form over its own item ``k``, as a cell consuming the form would.
+FORM = """\
+import nuspace
+from nuspace.kernel.here import here_id
+from nuverse.entities.{module} import {kind}
+
+
+def out():
+    item = nuspace.entity.collection({kind}, here_id())["k"]
+    return nuspace.bracketed({kind}.form(item))
+"""
+
+
+@pytest.mark.parametrize(
+    ("of", "accept", "empty", "filled"),
+    [
+        (File, "", "Drop a file", "Drop a file to replace it"),
+        (Image, "image/*", "Drop an image", "Drop an image to replace it"),
+        (Video, "video/*", "Drop a video", "Drop a video to replace it"),
+        (Audio, "audio/*", "Drop a sound", "Drop a sound to replace it"),
+    ],
+    ids=lambda v: getattr(v, "__name__", None),
+)
+async def test_a_kinds_form_makes_a_new_item_then_edits_it(
+    store, tmp_path, blobs, of, accept, empty, filled
+):
+    source = FORM.format(module=of.__name__.lower(), kind=of.__name__)
+    await store.do(fixed.plane("root", parallel.serve.async_.SOURCE, id="p"))
+    await store.do(fixed.cell("p", source, id="c"))
+    item = _item(of, key="k")
+    tab = _Tab(tmp_path / "area")
+    task = await _running(store, tab, blobs)
+    try:
+        # Nothing kept yet: a new item's form, its drop zone taking the kind's files.
+        await _until(lambda: {"prompt": empty} in tab.written("drop"))
+        assert {"accept": accept} in tab.written("drop")
+        assert not await store.read(item.exists())
+        await _listening()
+        tab.pick(("one.bin", "application/octet-stream", PDF))
+        first = await _settles(store, item.blob.fallback(""), bool)
+        assert await store.read(item.name) == "one.bin"
+        assert await _blob(store, blobs, first) == PDF
+        # Kept: the form edits it, a file dropped replacing its file.
+        await _until(lambda: {"prompt": filled} in tab.written("drop"))
+        await _until(lambda: "reset" in tab.ops("drop"))
+        tab.pick(("two.bin", "application/octet-stream", PNG))
+        second = await _settles(store, item.blob.fallback(""), lambda b: b not in ("", first))
+        assert await store.read(item.name) == "two.bin"
+        assert await _blob(store, blobs, second) == PNG
+        assert await _blob(store, blobs, first) == PDF
+        # Kept where the caller pointed it, nowhere else: the form adds nothing.
+        assert await store.read(nu.list(nuspace.Cell.from_id("c").collection(of).keys())) == ["k"]
+    finally:
+        task.cancel()
 
 
 # --- the single file cells ---------------------------------------------------------------

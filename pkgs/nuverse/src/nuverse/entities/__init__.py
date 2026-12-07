@@ -1,4 +1,4 @@
-"""The entity kinds nuverse ships: what cells keep in their collections.
+"""The Entity kinds nuverse ships: what cells keep in their collections.
 
 One module each: an :class:`~nuspace.Entity` named in full on the class,
 ``nuverse.<Name>``, and ``ENTITY``, the :class:`~nuspace.specs.EntitySpec`

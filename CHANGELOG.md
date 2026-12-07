@@ -4,6 +4,7 @@ The full commit stream, every package. Newest first.
 
 ## Unreleased
 
+- File, image, video and sound kinds draw their own search filters and edit forms
 - Search package docs describe entity search and drop the removed node walk
 - Search plane docs name a kind nuverse still ships, not a removed one
 - Images, videos and sounds are their own kinds, each found by search

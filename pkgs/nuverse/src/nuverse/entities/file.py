@@ -10,11 +10,18 @@ Image, Video and Audio (:mod:`.image`, :mod:`.video`, :mod:`.audio`) are
 kinds of their own with the same four slots, no base shared: what they
 have in common is here, as plain functions over any item with those slots
 (:class:`Held`). :func:`found` is their ``match``, :func:`line` their
-``repr``, :func:`draw` their ``render``.
+``repr``, :func:`draw` their ``render``, :func:`asking` their
+``search_form`` and :func:`fill` their ``form``.
 
 How an item draws follows its mime: an image in the viewer, a video, a sound
 in the audio row, any other file as a file row. :func:`draw` puts it on any
 surface with those four slots (:class:`Shown`).
+
+A kind's ``form`` edits the item at the ref it is given, as a single file
+cell does: the file drawn, and a drop zone whose file streams into the
+blob store and is kept in the item (:func:`keeping`). A ref holding nothing
+yet is a new item, made by the first file dropped. Where it sits, and under
+which key, is the caller's.
 """
 
 from __future__ import annotations
@@ -41,6 +48,8 @@ __all__ = [
     "FILE",
     "IMAGE",
     "VIDEO",
+    "Asked",
+    "Box",
     "File",
     "Held",
     "Hit",
@@ -48,8 +57,12 @@ __all__ = [
     "Shown",
     "Slots",
     "Surface",
+    "asking",
     "draw",
+    "editing",
+    "fill",
     "found",
+    "keeping",
     "kind",
     "line",
     "slots",
@@ -219,6 +232,111 @@ def line(item: Held) -> nu.Nu:
     )
 
 
+class Asked(nu.Shape):
+    """The bare surface a file kind's search form draws on: one input per ``match`` keyword, named by it."""
+
+    text = nustd.ui.InputRef.slot(placeholder="Search by text")
+    type = nustd.ui.FieldRef.slot(label="Type")
+
+
+def asking() -> nu.Nu:
+    """A file kind's search form: the words asked of the name, and the type on a labelled line under it.
+
+    Drawn as declared (an init), so what was typed stays when it is drawn
+    again. In a form, its values are ``match``'s keywords: ``text`` and
+    ``type``, the text typed, blank when not asked.
+    """
+    typed = Asked.type.control.to(nustd.ui.InputRef.slot(placeholder="Anything"))
+    return Asked.text.init() >> typed.init()
+
+
+class Box(nustd.ui.Column):
+    """A file kind's form, and a single file cell's control: the file, the bar while one goes up, the drop zone, a note."""
+
+    # The file lands here, in the one slot its type names (:func:`slots`).
+    shown = nustd.ui.ColumnRef.slot(gap=2)
+    bar = nustd.ui.ProgressRef.slot(caption="Uploading")
+    drop = nustd.ui.UploadFileRef.slot(size="sm")
+    note = nustd.ui.TextRef.slot()
+
+
+#: Where a kind's form draws the file, by its type: the bare :class:`Box`'s.
+BOXED = slots(
+    Box.shown, image={"fit": "contain", "radius": "md", "zoom": True}, video={"radius": "md"}
+)
+
+
+def keeping(item: Held, given: nu.Nu, bar: nu.Nu, note: nu.Nu) -> nu.Nu:
+    """A file handed to ``given`` streamed into the blob store and kept in ``item``, for as long as it runs.
+
+    ``given`` is any input whose value is one file and whose bytes read with
+    ``open()``: an upload drop zone, or a mic or camera capture whose take
+    reads as an upload. ``bar`` shows the bytes going up, ``note`` a failure.
+    Once kept, the input lets the file go and is reset.
+    """
+
+    def keep(f: nu.Dict) -> nu.Nu:
+        put = nuspace.Blobs.put_stream(given.open(), mime=f["mime"], name=f["name"])
+
+        def kept(bid: nu.Nu) -> nu.Nu:
+            fields = nu.Dict.of(blob=bid, name=f["name"], mime=f["mime"], size=f["size"])
+            return nuspace.atomic(item.set(fields))
+
+        going = note.set("") >> bar.set(0.0, caption=nu.Str("Uploading ") + f["name"])
+        stored = bar.display() >> going >> nu.let(kept, bid=put)
+        done = bar.hide() >> given.discard() >> given.reset()
+
+        def failed(err: nu.Nu) -> nu.Nu:
+            return bar.hide() >> note.set(nu.Str("Could not keep the file: ") + nu.str(err))
+
+        return nu.TryCatch(stored >> done, catch=failed)
+
+    def moved(event: nu.Nu) -> nu.Nu:
+        ev = nu.Dict(event)
+        size = nu.Float(ev["size"])
+        return nu.IfDo(size > 0, bar.set_value(nu.Float(ev["sent"]) / size))
+
+    # A value cleared (a reset, a remove, a take deleted) reads NULL: nothing to keep.
+    picked = nu.IfDo(nu.IsNull(given), nu.Noop(), nu.let(lambda f: keep(nu.Dict(f)), f=given))
+    return nu.ParallelAsync(
+        nu.ReactLatest(given.on_change(), picked),
+        nu.ReactEvery(given.on_progress(), moved),
+    )
+
+
+def editing(
+    item: Held, at: Surface, drop: nu.Nu, bar: nu.Nu, note: nu.Nu, *, empty: str, filled: str
+) -> nu.Nu:
+    """``item`` drawn on ``at`` and kept live, a file dropped on ``drop`` kept into it, for as long as it runs.
+
+    ``drop``'s prompt is ``empty`` while the item holds no file, ``filled``
+    once it does. ``bar`` shows a file going up, ``note`` a failure.
+    """
+    held = nu.Str(item.blob.fallback(""))
+    show = draw(item, at) >> drop.set_prompt(nu.If(held == "", empty, filled))
+    return show >> nu.ParallelAsync(
+        keeping(item, drop, bar, note),
+        nu.ReactEvery(item.on_change(), show),
+    )
+
+
+def fill(item: Held, *, accept: str, empty: str, filled: str) -> nu.Nu:
+    """A file kind's form over ``item``, on the bare :class:`Box`, for as long as it runs (:func:`editing`).
+
+    Bare, as a cell's body is: its caller brackets it (``nuspace.bracketed``).
+
+    Args:
+        item: Where the item is: one kept is edited, a file dropped replacing
+            its file; one holding nothing yet is made by the first file dropped.
+        accept: What the drop zone takes, as the browser's ``accept``
+            (``image/*``); "" takes any file.
+        empty: The drop zone's prompt while the item holds no file.
+        filled: Its prompt once it holds one.
+    """
+    first = Box.shown.init() >> Box.bar.hide() >> Box.drop.set_accept(accept)
+    return first >> editing(item, BOXED, Box.drop, Box.bar, Box.note, empty=empty, filled=filled)
+
+
 class File(nuspace.Entity, name="nuverse.File"):
     """The file kind: the blob it is kept in, its name, mime type and size in bytes.
 
@@ -240,6 +358,16 @@ class File(nuspace.Entity, name="nuverse.File"):
     ) -> nu.Bool:
         """Whether ``text`` stands in the name as whole words, and the mime is ``type`` (:func:`found`)."""
         return found(item, text=text, type=type)
+
+    @classmethod
+    def search_form(cls) -> nu.Nu:
+        """The words asked of the name, and the type (:func:`asking`)."""
+        return asking()
+
+    @classmethod
+    def form(cls, item: File) -> nu.Nu:
+        """The file at ``item`` and a drop zone taking any file, kept into it (:func:`fill`)."""
+        return fill(item, accept="", empty="Drop a file", filled="Drop a file to replace it")
 
     @classmethod
     def render(cls, item: File) -> nu.Nu:
