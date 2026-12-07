@@ -1,8 +1,7 @@
-"""A select cell: one option, a Text item, picked in place and kept live both ways.
+"""A select cell: one option, picked in place and kept live both ways.
 
-The option picked is a :class:`~nuverse.contents.text.TextContent` item:
-the cell's own ``value`` unless its Config points it elsewhere
-(:mod:`._editing`). Its label is the cell's name and its options a list
+The option picked is a :class:`~.._editing.Text` in the cell's own State,
+unless its Config points it at another cell (:mod:`.._editing`). Its label is the cell's name and its options a list
 that configures the cell, so its own state. Both are edited under Config,
 and both are live.
 """
@@ -16,9 +15,8 @@ import nustd.ui
 from nuspace.specs import CellSpec
 from nuverse import installs
 
-from ...contents.text import Text, TextContent
 from .. import source
-from .._editing import ENTRY, editor, setting
+from .._editing import ENTRY, Text, editor, setting, state
 
 
 __all__ = ["CELL", "CONTROL", "OPTIONS", "OPTIONS_INPUT", "Choice", "out"]
@@ -45,8 +43,8 @@ OPTIONS_INPUT = setting(
 
 
 def _edit(item: Text) -> nu.Nu:
-    """The item's option picked in the select, both ways."""
-    value = item.value
+    """The option picked in the select, both ways."""
+    value = item.text
     return CONTROL.set(value.fallback("")) >> nu.ParallelAsync(
         nu.ReactEvery(CONTROL.on_change(), value.set(nu.ToStr(CONTROL))),
         nu.ReactEvery(value.on_change(), CONTROL.set(nu.str(value))),
@@ -64,7 +62,7 @@ def out() -> nu.Nu:
         return CONTROL.set_options(options) >> OPTIONS_INPUT.set(options)
 
     return editor(
-        TextContent,
+        state(Text),
         _edit,
         first=seed >> show_options(),
         also=(
@@ -77,7 +75,7 @@ def out() -> nu.Nu:
 CELL = CellSpec(
     "select",
     "Select",
-    description="One option of a list kept as text content, its options under Config.",
+    description="One option of a list, its options under Config.",
     group="Inputs",
     icon="list",
     install=installs.cell(source(__name__)),

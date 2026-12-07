@@ -13,21 +13,14 @@ import nu
 import nuspace
 import nuverse
 from nuspace.kernel.here import inside
-from nuspace.shapes.content import kind_name
 from nuspace.shapes.node import NOOP
 from nuspace.utils.tree import parent_of
 from nuspace.web.shell import Shell
 from nuspace.web.utils import CellRoot
 from nustd.ui.core import OP_NOTIFY, Frame, WsSession
 from nustd.ui.core.session import Session
-from nuverse.cells._editing import BY_ID, BY_PATH, CELL, ITEM, PLANE, SPACE, Target
-from nuverse.cells.debugging import (
-    cell_content_lens,
-    cell_lens,
-    plane_content_lens,
-    plane_lens,
-    space_content_lens,
-)
+from nuverse.cells._editing import Date, Flag, Number, Target, Text
+from nuverse.cells.debugging import cell_lens, plane_lens
 from nuverse.cells.examples import converter, password, ticker
 from nuverse.cells.inputs import (
     checkbox,
@@ -38,14 +31,8 @@ from nuverse.cells.inputs import (
     switch,
     text_input,
 )
-from nuverse.cells.items import item, item_picker, items
 from nuverse.cells.planes import plane
 from nuverse.cells.text import table, text_editor
-from nuverse.contents.date import DateContent
-from nuverse.contents.flag import FlagContent
-from nuverse.contents.number import NumberContent
-from nuverse.contents.row import RowContent
-from nuverse.contents.text import TextContent
 from nuverse.progs import parallel
 
 
@@ -135,9 +122,13 @@ async def _write(store, term: nu.Nu) -> None:
     await store.do(term)
 
 
-def _value(kind: type, cell: str = "c", key: str = ITEM) -> nu.Nu:
-    """The ``value`` of an item of ``kind`` on ``cell``, by its address."""
-    return nuspace.Cell.from_id(cell).entity(kind)[key].value
+def _value(shape: type, cell: str = "c") -> nu.Nu:
+    """The one slot of an editor's value ``shape`` in ``cell``'s own State."""
+    return getattr(nuspace.Cell.from_id(cell).state(shape), _SLOTS[shape])
+
+
+#: Each editor value Shape's one slot.
+_SLOTS = {Text: "text", Number: "number", Flag: "flag", Date: "date"}
 
 
 def _state(cell: str, shape: type) -> object:
@@ -259,176 +250,6 @@ async def test_cell_lens_alone_on_its_plane_browses_itself(store):
         task.cancel()
 
 
-# --- content lenses: one scope's items, by kind, raw and rendered -------------------
-
-
-class _Lens(_Browser):
-    """A content lens's session: its select picks the scope."""
-
-    select = "pick"
-
-    def shown(self, *names: str) -> list:
-        """Every payload written to the ref ending in ``names``, oldest first."""
-        return [f.payload for f in self.frames if f.ref[-len(names) :] == names]
-
-    def column(self, index: int) -> dict:
-        """``{key: preview}`` of the latest cascade's column ``index``, ``{}`` when it has none."""
-        columns = self.last("lens")["columns"]
-        return _rows(columns[index]) if index < len(columns) else {}
-
-    async def nav(self, cursor: list[str]) -> None:
-        """What a click does: the whole new cursor sent, then its cascade painted."""
-        before = len(self.frames)
-        self.notify(self.path("lens"), {"event": "change", "value": cursor})
-        await _until(
-            lambda: (
-                any(f.ref[-1] == "lens" for f in self.frames[before:])
-                and self.last("lens")["cursor"] == cursor
-            )
-        )
-
-
-def _rows(column: dict) -> dict:
-    return {e["key"]: e["preview"] for e in column["entries"]}
-
-
-async def _painted(browser: _Lens) -> None:
-    """The first cascade painted, and the lens listening for moves."""
-    await _until(lambda: any(f.ref[-1] == "lens" for f in browser.frames))
-    await _listening()
-
-
-TEXT, NUMBER, FLAG = kind_name(TextContent), kind_name(NumberContent), kind_name(FlagContent)
-
-
-def _item(kind: type, level: str, scope: str, key: str) -> nu.Nu:
-    """An item's ``value`` at a place: a cell or a plane by id, or the space."""
-    place = nuspace.Cell.from_path("/") if level == SPACE else nuspace.Cell.from_id(scope)
-    return place.entity(kind)[key].value
-
-
-@pytest.mark.parametrize("module", [space_content_lens, plane_content_lens, cell_content_lens])
-def test_a_content_lens_is_one_import_line(module):
-    assert module.CELL.install.source == f"from {module.__name__} import out\n"
-    assert module.CELL.group == "Debugging"
-
-
-async def test_cell_content_lens_browses_a_cells_items_by_kind(store):
-    await _plane(store)
-    await _cell(store, "p", cell_content_lens.CELL.install.source, "me", name="lens")
-    await _cell(store, "p", "one", "c1", name="c1")
-    await _write(
-        store,
-        _item(TextContent, CELL, "me", "value").set("# Basil")
-        >> _item(NumberContent, CELL, "me", "n").set(42.0)
-        >> _item(TextContent, CELL, "c1", "x").set("Thyme")
-        >> _item(TextContent, PLANE, "p", "title").set("Garden"),
-    )
-    browser = _Lens()
-    task = await _running(store, "p", "me", browser)
-    try:
-        # Its own cell first: the kinds holding its items, by title.
-        await _painted(browser)
-        assert browser.selected == "me"
-        assert browser.options() == [
-            {"value": "me", "label": "lens"},
-            {"value": "c1", "label": "c1"},
-        ]
-        assert browser.column(0) == {NUMBER: "Number", TEXT: "Text"}
-
-        # A kind: its content keys. An item: its stored fields, and drawn by its kind.
-        await browser.nav([TEXT])
-        assert browser.column(1) == {"value": ""}
-        await browser.nav([TEXT, "value"])
-        assert browser.column(2) == {"value": "# Basil"}
-        await _until(lambda: browser.shown("drawn", "view")[-1:] == ["# Basil"])
-
-        # A write repaints both, the cursor kept.
-        await _write(store, _item(TextContent, CELL, "me", "value").set("# Thyme"))
-        await _until(lambda: browser.column(2) == {"value": "# Thyme"})
-        await _until(lambda: browser.shown("drawn", "view")[-1:] == ["# Thyme"])
-
-        # Another cell picked: its items, from the root.
-        browser.pick("c1")
-        await _until(
-            lambda: browser.last("lens")["cursor"] == [] and browser.column(0) == {TEXT: "Text"}
-        )
-        await browser.nav([TEXT])
-        assert browser.column(1) == {"x": ""}
-    finally:
-        task.cancel()
-
-
-async def test_plane_content_lens_browses_a_planes_own_items(store):
-    await _plane(store, name="Home")
-    await _plane(store, "q", name="q")
-    await _plane(store, "r", name="Empty")
-    await _cell(store, "p", plane_content_lens.CELL.install.source, "me")
-    await _write(
-        store,
-        _item(TextContent, PLANE, "p", "title").set("Garden")
-        >> _item(NumberContent, CELL, "me", "n").set(1.0)
-        >> _item(FlagContent, PLANE, "q", "done").set(True),
-    )
-    browser = _Lens()
-    task = await _running(store, "p", "me", browser)
-    try:
-        # Its own plane first, then the planes holding items: never every plane.
-        await _painted(browser)
-        assert browser.selected == "p"
-        assert browser.options() == [
-            {"value": "p", "label": "Home"},
-            {"value": "q", "label": "q"},
-        ]
-        # Its cells' items left out.
-        assert browser.column(0) == {TEXT: "Text"}
-        await browser.nav([TEXT, "title"])
-        assert browser.column(2) == {"value": "Garden"}
-        await _until(lambda: browser.shown("drawn", "view")[-1:] == ["Garden"])
-
-        browser.pick("q")
-        await _until(lambda: browser.column(0) == {FLAG: "Flag"})
-        await browser.nav([FLAG, "done"])
-        assert browser.column(2) == {"value": "True"}
-
-        # A plane's first item lists it.
-        await _write(store, _item(NumberContent, PLANE, "r", "n").set(2.0))
-        await _until(lambda: {"value": "r", "label": "Empty"} in browser.options())
-    finally:
-        task.cancel()
-
-
-async def test_space_content_lens_browses_the_spaces_own_items(store):
-    await _plane(store)
-    await _cell(store, "p", space_content_lens.CELL.install.source, "me")
-    await _write(
-        store,
-        _item(TextContent, SPACE, "", "readme").set("Hello")
-        >> _item(NumberContent, PLANE, "p", "n").set(1.0),
-    )
-    browser = _Lens()
-    task = await _running(store, "p", "me", browser)
-    try:
-        await _painted(browser)
-        assert "pick" not in {f.ref[-1] for f in browser.frames}
-        assert browser.column(0) == {TEXT: "Text"}
-        await browser.nav([TEXT, "readme"])
-        assert browser.column(1) == {"readme": ""}
-        assert browser.column(2) == {"value": "Hello"}
-        await _until(lambda: browser.shown("drawn", "view")[-1:] == ["Hello"])
-
-        # A kind written later shows up.
-        await _write(store, _item(NumberContent, SPACE, "", "n").set(3.0))
-        await _until(lambda: browser.column(0) == {NUMBER: "Number", TEXT: "Text"})
-
-        # A cursor naming no kind: one error column, the rest kept.
-        await browser.nav(["nope", "x"])
-        assert browser.column(0) == {NUMBER: "Number", TEXT: "Text"}
-        assert list(browser.column(1)) == ["error"]
-    finally:
-        task.cancel()
-
-
 # --- every Cell: a shim in the cell, the code in the package ------------------------
 
 
@@ -465,10 +286,10 @@ async def test_text_editor_shows_what_a_program_writes_and_keeps_what_is_typed(s
     task = await _running(store, "p", "c", browser)
     try:
         await _until(_shown(browser, ""))
-        await _write(store, _value(TextContent).set("Water the basil"))
+        await _write(store, _value(Text).set("Water the basil"))
         await _until(_shown(browser, "Water the basil"))
         browser.type("text", value="Basil likes sun")
-        await _settles(store, _value(TextContent), lambda v: v == "Basil likes sun")
+        await _settles(store, _value(Text), lambda v: v == "Basil likes sun")
     finally:
         task.cancel()
 
@@ -481,7 +302,7 @@ async def test_text_editor_keeps_what_the_send_key_sent(store):
         await _until(_shown(browser, ""))
         path = next(f.ref for f in browser.frames if f.ref[-1] == "text")
         browser.notify(path, {"event": "submit", "value": "Basil likes sun"})
-        await _settles(store, _value(TextContent), lambda v: v == "Basil likes sun")
+        await _settles(store, _value(Text), lambda v: v == "Basil likes sun")
     finally:
         task.cancel()
 
@@ -494,7 +315,7 @@ async def test_add_cell_hands_the_new_cell_to_what_follows(store):
         lambda cell: (
             spec.install(spec, parent="p", id_into=cell)
             >> nuspace.atomic(
-                nuspace.Cell.from_id(nu.Str(cell)).entity(TextContent)[ITEM].value.set("Basil")
+                nuspace.Cell.from_id(nu.Str(cell)).state(Text).text.set("Basil")
             )
         ),
         cell="",
@@ -504,13 +325,13 @@ async def test_add_cell_hands_the_new_cell_to_what_follows(store):
     assert first != second
     for cell in (first, second):
         assert await store.read(Space.nodes[cell].spec) == "nuverse.text"
-        assert await store.read(_value(TextContent, cell)) == "Basil"
+        assert await store.read(_value(Text, cell)) == "Basil"
 
 
 async def test_table_seeds_once_and_stores_what_the_browser_asks(store):
     await _spec_cell(store, table.CELL)
     order = nu.ToList(_state("c", table.Sheet).order)
-    name = nuspace.Cell.from_id("c").entity(RowContent)["r2"].cells["name"]
+    name = _state("c", table.Sheet).rows["r2"].cells["name"]
     browser = _Browser()
     task = await _running(store, "p", "c", browser)
     try:
@@ -547,18 +368,15 @@ async def test_table_seeds_once_and_stores_what_the_browser_asks(store):
         task.cancel()
 
 
-async def test_table_rows_are_the_cells_row_content(store):
-    """The grid's typed rows and the place's row items are one mapping in State."""
+async def test_table_rows_are_the_cells_own_state(store):
+    """The grid's rows sit in the cell's State beside the order: no entity of any kind."""
     await _spec_cell(store, table.CELL)
-    await _write(store, table.rows("c")["r1"].cells["name"].set("Basil"))
-    placed = nuspace.Cell.from_id("c").entity(RowContent)
-    assert await store.read(placed["r1"].cells["name"]) == "Basil"
-    assert await store.read(RowContent.find(text="basil")) == [
-        (
-            {"kind": kind_name(RowContent), "node": "c", "key": "r1"},
-            {"cells": {"name": "Basil"}},
-        )
-    ]
+    rows = _state("c", table.Sheet).rows
+    await _write(store, rows["r1"].cells["name"].set("Basil"))
+    assert await store.read(nuspace.State.nodes["c"].extract()) == {
+        "rows": {"r1": {"cells": {"name": "Basil"}}}
+    }
+    assert await store.read(nu.list(nuspace.State.entities.keys())) == []
 
 
 async def test_a_row_a_program_adds_shows_last_and_leaves_the_order_alone(store):
@@ -568,7 +386,7 @@ async def test_a_row_a_program_adds_shows_last_and_leaves_the_order_alone(store)
     task = await _running(store, "p", "c", browser)
     try:
         await _until(lambda: _painted_whole(browser))
-        rows = nuspace.Cell.from_id("c").entity(RowContent)
+        rows = _state("c", table.Sheet).rows
         await _write(store, rows["a0"].cells["name"].set("Mint"))
         await _until(lambda: "Mint" in str(browser.last("table")))
         assert await store.read(order) == ["r1", "r2", "r3"]
@@ -647,10 +465,10 @@ async def test_number_input_stores_what_is_typed_and_shows_what_is_set(store):
         assert {"step": 1.0} in browser.shown("entry", "control")
 
         browser.type("entry", "control", value=42)
-        await _settles(store, _value(NumberContent), lambda v: v == 42.0)
+        await _settles(store, _value(Number), lambda v: v == 42.0)
 
         # Set by a program: the running cell shows it.
-        await _write(store, _value(NumberContent).set(7.5))
+        await _write(store, _value(Number).set(7.5))
         await _until(lambda: 7.5 in browser.shown("entry", "control"))
 
         # Config: a bound typed is stored in the cell's own state and applied.
@@ -669,19 +487,19 @@ async def test_number_input_stores_what_is_typed_and_shows_what_is_set(store):
 @pytest.mark.parametrize(
     ("module", "kind", "typed", "stored", "set_to", "shown"),
     [
-        (text_input, TextContent, "Basil", "Basil", "Thyme", "Thyme"),
-        (switch, FlagContent, True, True, False, False),
-        (checkbox, FlagContent, True, True, False, False),
-        (select, TextContent, "Two", "Two", "Three", "Three"),
+        (text_input, Text, "Basil", "Basil", "Thyme", "Thyme"),
+        (switch, Flag, True, True, False, False),
+        (checkbox, Flag, True, True, False, False),
+        (select, Text, "Two", "Two", "Three", "Three"),
         (
             date_picker,
-            DateContent,
+            Date,
             "2026-10-06",
             datetime.date(2026, 10, 6),
             "2027-01-01",
             "2027-01-01",
         ),
-        (slider, NumberContent, 30, 30.0, 55.0, 55.0),
+        (slider, Number, 30, 30.0, 55.0, 55.0),
     ],
     ids=lambda v: getattr(v, "__name__", "").rpartition(".")[2] or None,
 )
@@ -707,10 +525,10 @@ async def test_a_cleared_date_is_gone(store):
     try:
         assert browser.shown("entry", "control")[0] == ""
         browser.type("entry", "control", value="2026-10-06")
-        await _settles(store, _value(DateContent), lambda v: v == datetime.date(2026, 10, 6))
+        await _settles(store, _value(Date), lambda v: v == datetime.date(2026, 10, 6))
         # Cleared, the picker holds no date: it reads NULL.
         browser.type("entry", "control", value=None)
-        await _settles(store, _value(DateContent).exists(), lambda v: not v)
+        await _settles(store, _value(Date).exists(), lambda v: not v)
     finally:
         task.cancel()
 
@@ -741,216 +559,109 @@ async def test_slider_range_comes_from_config(store):
 # --- one item, many editors ----------------------------------------------------------
 
 
-async def test_config_points_an_editor_at_another_cells_item(store):
+async def test_config_points_an_editor_at_another_cell_by_its_path(store):
     mine, first = await _input(store, text_input, "a")
     theirs, second = await _input(store, text_input, "b")
     try:
-        # Its Config shows where its item is: this cell's value, the scope by id.
-        assert theirs.shown("where", "level", "control")[-1] == CELL
-        assert theirs.shown("key", "control")[-1] == ""
-        assert theirs.shown("scope", "actions")[-1] == BY_ID
-
+        # Its Config shows where its value is: blank, this cell.
+        assert theirs.shown("path", "control")[-1] == ""
+        await store.do(nuspace.cell.rename(nuspace.Cell.from_id("a"), "herbs"))
         mine.type("entry", "control", value="Basil")
-        await _settles(store, _value(TextContent, "a"), lambda v: v == "Basil")
+        await _settles(store, _value(Text, "a"), lambda v: v == "Basil")
 
-        # Pointed at a's item, b shows it and edits it.
-        theirs.type("scope", "control", value="a")
+        # Pointed at a by its path from b, b shows a's text and edits it.
+        theirs.type("path", "control", value="../herbs")
         target = _state("b", Target).target
-        await _settles(store, target, lambda v: (v or {}).get("scope") == "a")
+        await _settles(store, target, lambda v: v == {"path": "../herbs", "node": "a"})
         await _until(lambda: theirs.shown("entry", "control")[-1] == "Basil")
         theirs.type("entry", "control", value="Thyme")
-        await _settles(store, _value(TextContent, "a"), lambda v: v == "Thyme")
+        await _settles(store, _value(Text, "a"), lambda v: v == "Thyme")
         await _until(lambda: mine.shown("entry", "control")[-1] == "Thyme")
-        # b's own item was never written.
-        assert await store.read(_value(TextContent, "b").exists()) is False
+        # b's own text was never written.
+        assert await store.read(_value(Text, "b").exists()) is False
+
+        # a renamed: b follows the id it kept, the path as it was set.
+        await store.do(nuspace.cell.rename(nuspace.Cell.from_id("a"), "mint"))
+        theirs.type("entry", "control", value="Sage")
+        await _settles(store, _value(Text, "a"), lambda v: v == "Sage")
+        assert await store.read(target) == {"path": "../herbs", "node": "a"}
     finally:
         first.cancel()
         second.cancel()
 
 
-@pytest.mark.parametrize(
-    ("level", "scope", "key"), [(PLANE, "", "title"), (SPACE, "", "readme"), (CELL, "x", "v")]
-)
-async def test_a_program_points_an_editor_at_any_scope(store, level, scope, key):
+async def test_an_editor_by_a_path_no_cell_holds_says_so_until_set_again(store):
+    await _spec_cell(store, text_input.CELL, "a")
+    await _write(store, _value(Text, "a").set("Basil"))
+    browser, task = await _input(store, text_input, "b")
+    try:
+        # Nothing at the path: no id kept, said on the entry, nothing written anywhere.
+        browser.type("path", "control", value="../herbs")
+        target = _state("b", Target).target
+        await _settles(store, target, lambda v: v == {"path": "../herbs", "node": ""})
+        await _until(lambda: {"error": "No cell at ../herbs"} in browser.shown("entry"))
+        assert await store.read(_value(Text, "b").exists()) is False
+
+        # a takes the path's name: still missing, nothing resolves on its own.
+        await store.do(nuspace.cell.rename(nuspace.Cell.from_id("a"), "herbs"))
+        await _listening()
+        assert browser.shown("entry")[-1] == {"error": "No cell at ../herbs"}
+
+        # Set again, it resolves: the error cleared, a's text edited.
+        browser.type("path", "control", value="../herbs")
+        await _settles(store, target, lambda v: v == {"path": "../herbs", "node": "a"})
+        await _until(lambda: browser.shown("entry", "control")[-1:] == ["Basil"])
+        assert browser.shown("entry")[-1] == {"error": ""}
+        await _listening()
+        browser.type("entry", "control", value="Thyme")
+        await _settles(store, _value(Text, "a"), lambda v: v == "Thyme")
+    finally:
+        task.cancel()
+
+
+async def test_a_blank_path_points_an_editor_back_at_its_own_cell(store):
+    await _spec_cell(store, number_input.CELL, "x")
+    browser, task = await _input(store, number_input)
+    try:
+        browser.type("path", "control", value="@x")
+        target = _state("c", Target).target
+        await _settles(store, target, lambda v: v == {"path": "@x", "node": "x"})
+        browser.type("path", "control", value="  ")
+        await _settles(store, target, lambda v: v == {"path": "", "node": ""})
+        await _listening()
+        browser.type("entry", "control", value=5)
+        await _settles(store, _value(Number), lambda v: v == 5.0)
+        assert await store.read(_value(Number, "x").exists()) is False
+    finally:
+        task.cancel()
+
+
+@pytest.mark.parametrize("node", ["p", "x"])
+async def test_a_program_points_an_editor_at_any_node_by_id(store, node):
     await _spec_cell(store, number_input.CELL)
-    if scope:
-        await _cell(store, "p", NOOP, scope)
-    pointed = {"level": level, "scope": scope, "key": key}
-    await _write(store, _state("c", Target).target.set(pointed))
+    await _cell(store, "p", NOOP, "x")
+    await _write(store, _state("c", Target).target.set({"node": node}))
     browser = _Inputs()
     task = await _running(store, "p", "c", browser)
     try:
         await _until(lambda: browser.shown("entry", "control"))
         await _listening()
         browser.type("entry", "control", value=12)
-        owner = {PLANE: "p", SPACE: "", CELL: scope}[level]
-        await _settles(store, _item(NumberContent, level, owner, key), lambda v: v == 12.0)
+        await _settles(store, _value(Number, node), lambda v: v == 12.0)
+        assert await store.read(_value(Number).exists()) is False
     finally:
         task.cancel()
 
 
-async def test_config_points_an_editor_at_a_cell_by_its_path(store):
-    mine, first = await _input(store, text_input, "a")
-    theirs, second = await _input(store, text_input, "b")
-    try:
-        await store.do(nuspace.cell.rename(nuspace.Cell.from_id("a"), "herbs"))
-        mine.type("entry", "control", value="Basil")
-        await _settles(store, _value(TextContent, "a"), lambda v: v == "Basil")
-
-        # Switched to path, the input holds a's path from b: b edits a's item.
-        theirs.type("scope", "actions", value=BY_PATH)
-        theirs.type("scope", "control", value="../herbs")
-        target = _state("b", Target).target
-        await _settles(store, target, lambda v: (v or {}).get("scope") == "../herbs")
-        assert (await store.read(target))["by"] == BY_PATH
-        await _until(lambda: theirs.shown("entry", "control")[-1] == "Basil")
-        theirs.type("entry", "control", value="Thyme")
-        await _settles(store, _value(TextContent, "a"), lambda v: v == "Thyme")
-        assert await store.read(_value(TextContent, "b").exists()) is False
-    finally:
-        first.cancel()
-        second.cancel()
-
-
-async def test_an_editor_by_a_path_no_cell_holds_says_so_and_follows_it_when_named(store):
+async def test_a_program_points_the_text_editor_at_another_cell(store):
     await _spec_cell(store, text_input.CELL, "a")
-    await _write(store, _value(TextContent, "a").set("Basil"))
-    await _spec_cell(store, text_input.CELL, "b")
-    await _write(store, _state("b", Target).target.set({"scope": "../herbs", "by": BY_PATH}))
-    browser = _Inputs()
-    task = await _running(store, "p", "b", browser)
-    try:
-        # Nothing at the path: said on the entry, nothing written anywhere.
-        await _until(lambda: {"error": "No cell at ../herbs"} in browser.shown("entry"))
-        assert await store.read(_value(TextContent, "b").exists()) is False
-
-        # a renamed to the path's name: resolved, the error cleared, a's item edited.
-        await store.do(nuspace.cell.rename(nuspace.Cell.from_id("a"), "herbs"))
-        await _until(lambda: browser.shown("entry", "control")[-1:] == ["Basil"])
-        assert browser.shown("entry")[-1] == {"error": ""}
-        await _listening()
-        browser.type("entry", "control", value="Thyme")
-        await _settles(store, _value(TextContent, "a"), lambda v: v == "Thyme")
-    finally:
-        task.cancel()
-
-
-# --- items of any kind ---------------------------------------------------------------
-
-
-async def test_item_draws_any_item_in_full_and_again_when_it_changes(store):
-    await _spec_cell(store, item.CELL)
-    await _write(store, _value(TextContent).set("# Basil"))
+    await _write(store, _value(Text, "a").set("Basil"))
+    await _spec_cell(store, text_editor.CELL)
+    await _write(store, _state("c", Target).target.set({"node": "a"}))
     browser = _Inputs()
     task = await _running(store, "p", "c", browser)
     try:
-        # Left as it is: its own cell's text, drawn by the kind's render.
-        await _until(lambda: browser.shown("view") and browser.shown("view")[-1] == "# Basil")
-        await _write(store, _value(TextContent).set("# Thyme"))
-        await _until(lambda: browser.shown("view")[-1] == "# Thyme")
-
-        # Pointed at a number on the plane.
-        await _write(store, _item(NumberContent, PLANE, "p", "n").set(42.0))
-        number = kind_name(NumberContent)
-        pointed = {"kind": number, "level": PLANE, "scope": "", "key": "n"}
-        await _write(store, _state("c", Target).target.set(pointed))
-        await _until(lambda: {"value": "42"} in browser.shown("view"))
-        assert browser.shown("which", "kind", "control")[-1] == number
-        # The number written again: drawn again.
-        await _write(store, _item(NumberContent, PLANE, "p", "n").set(7.0))
-        await _until(lambda: {"value": "7"} in browser.shown("view"))
-    finally:
-        task.cancel()
-
-
-async def test_item_draws_a_plane_item_by_the_planes_path(store):
-    await _spec_cell(store, item.CELL)
-    await _plane(store, "q", name="pantry")
-    await _write(store, _item(NumberContent, PLANE, "q", "n").set(42.0))
-    pointed = {"kind": NUMBER, "level": PLANE, "scope": "/pantry", "by": BY_PATH, "key": "n"}
-    await _write(store, _state("c", Target).target.set(pointed))
-    browser = _Inputs()
-    task = await _running(store, "p", "c", browser)
-    try:
-        await _until(lambda: {"value": "42"} in browser.shown("view"))
-        assert browser.shown("which", "scope", "actions")[-1] == BY_PATH
-        # Renamed away: nothing left at the path to draw, and why.
-        await store.do(nuspace.cell.rename(nuspace.Cell.from_id("q"), "larder"))
-        await _until(lambda: {"value": "No plane at /pantry"} in browser.shown("note"))
-    finally:
-        task.cancel()
-
-
-async def test_item_says_why_it_cannot_draw_a_kind_not_installed(store):
-    await _spec_cell(store, item.CELL)
-    await _write(store, _state("c", Target).target.set({"kind": "nowhere.Kind"}))
-    browser = _Inputs()
-    task = await _running(store, "p", "c", browser)
-    try:
-        await _until(lambda: any("Cannot draw this item" in str(n) for n in browser.shown("note")))
-    finally:
-        task.cancel()
-
-
-async def test_items_lists_adds_opens_and_removes(store):
-    await _spec_cell(store, items.CELL)
-    held = nuspace.Cell.from_id("c").entity(TextContent)
-    await _write(store, held["one"].value.set("Basil"))
-    browser = _Inputs()
-    task = await _running(store, "p", "c", browser)
-    opened = _state("c", items.Open).opened
-    try:
-        # Each item a line drawn by its kind's render_hit.
-        await _until(lambda: {"value": "Basil"} in browser.shown("one", "hit", "hit"))
-
-        # Add: a new item under a fresh key, opened. Written by its address, as an
-        # editor does, its line follows.
-        browser.notify((*browser.path("lines")[:-1], "actions"), {"event": "click"})
-        made = await _settles(store, opened, lambda v: bool(v))
-        assert made.startswith("i_")
-        assert sorted(await store.read(nu.list(held.keys()))) == sorted(["one", made])
-        await _write(store, held[made].value.set("Thyme"))
-        await _until(lambda: {"value": "Thyme"} in browser.shown(made, "hit", "hit"))
-
-        # Open another, then remove it.
-        browser.notify((*browser.path("lines"), "one", "open"), {"event": "click"})
-        await _settles(store, opened, lambda v: v == "one")
-        browser.notify((*browser.path("lines"), "one", "delete"), {"event": "click"})
-        await _settles(store, nu.list(held.keys()), lambda v: v == [made])
-        await _settles(store, opened, lambda v: v == "")
-    finally:
-        task.cancel()
-
-
-async def test_item_picker_keeps_the_picked_items_address(store):
-    await _spec_cell(store, item_picker.CELL)
-    await _cell(store, "p", NOOP, "a")
-    await _write(
-        store,
-        _value(TextContent, "a").set("Basil")
-        >> _item(TextContent, PLANE, "p", "title").set("Garden"),
-    )
-    browser = _Inputs()
-    task = await _running(store, "p", "c", browser)
-    link = _state("c", item_picker.Link).address
-    try:
-        # Every text, node by node in id order: cell a, then plane p, then root's.
-        await _until(lambda: {"value": "Garden"} in browser.shown("1", "about", "hit", "hit"))
-        assert {"value": "Basil"} in browser.shown("0", "about", "hit", "hit")
-        assert {"value": "Nothing picked."} in browser.shown("none")
-        await _listening()
-
-        browser.notify((*browser.path("rows"), "1", "pick"), {"event": "click"})
-        picked = await _settles(store, link, lambda v: bool(v))
-        assert picked == {"kind": kind_name(TextContent), "node": "p", "key": "title"}
-        await _until(lambda: {"value": "Garden"} in browser.shown("picked", "hit", "hit"))
-
-        # A text written anywhere lists again.
-        await _write(store, _item(TextContent, SPACE, "", "readme").set("Mint"))
-        await _until(lambda: {"value": "Mint"} in browser.shown("2", "about", "hit", "hit"))
-
-        browser.notify((*browser.path("none")[:-1], "picked", "unpick"), {"event": "click"})
-        await _settles(store, link.exists(), lambda v: not v)
+        await _until(_shown(browser, "Basil"))
     finally:
         task.cancel()
 

@@ -1,8 +1,7 @@
-"""A slider cell: one number, a Number item, dragged in place and kept live both ways.
+"""A slider cell: one number, dragged in place and kept live both ways.
 
-The number is a :class:`~nuverse.contents.number.NumberContent` item: the
-cell's own ``value`` unless its Config points it elsewhere
-(:mod:`._editing`). Its label is the cell's name, and its range and step
+The number is a :class:`~.._editing.Number` in the cell's own State, unless
+its Config points it at another cell (:mod:`.._editing`). Its label is the cell's name, and its range and step
 configure the cell, so they are its own state, edited under Config.
 """
 
@@ -15,9 +14,8 @@ import nustd.ui
 from nuspace.specs import CellSpec
 from nuverse import installs
 
-from ...contents.number import Number, NumberContent
 from .. import source
-from .._editing import ENTRY, bounded, editor
+from .._editing import ENTRY, Number, bounded, editor, state
 
 
 __all__ = ["CELL", "CONTROL", "Range", "out"]
@@ -36,8 +34,8 @@ CONTROL = ENTRY.control.to(nustd.ui.SliderRef.slot())
 
 
 def _edit(item: Number) -> nu.Nu:
-    """The item's number on the slider, both ways."""
-    value = item.value
+    """The number on the slider, both ways."""
+    value = item.number
     return CONTROL.set(value.fallback(0.0)) >> nu.ParallelAsync(
         nu.ReactEvery(CONTROL.on_change(), value.set(nu.ToFloat(CONTROL))),
         nu.ReactEvery(value.on_change(), CONTROL.set(value.fallback(0.0))),
@@ -47,13 +45,13 @@ def _edit(item: Number) -> nu.Nu:
 def out() -> nu.Nu:
     """The slider and its Config, for as long as the cell runs."""
     show, reactions = bounded(nuspace.Cell.from_entry(nuspace.Here.cell).state(Range), CONTROL)
-    return editor(NumberContent, _edit, first=show, also=reactions)
+    return editor(state(Number), _edit, first=show, also=reactions)
 
 
 CELL = CellSpec(
     "slider",
     "Slider",
-    description="A number on a slider kept as number content, its range under Config.",
+    description="A number on a slider, its range under Config.",
     group="Inputs",
     icon="gauge",
     install=installs.cell(source(__name__)),

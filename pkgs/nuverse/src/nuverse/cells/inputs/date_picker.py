@@ -1,8 +1,7 @@
-"""A date picker cell: one day, a Date item, picked in place and kept live both ways.
+"""A date picker cell: one day, picked in place and kept live both ways.
 
-The day is a :class:`~nuverse.contents.date.DateContent` item: the cell's
-own ``value`` unless its Config points it elsewhere (:mod:`._editing`). Its
-label is the cell's name, edited under Config. Cleared, the date is gone.
+The day is a :class:`~.._editing.Date` in the cell's own State, unless its
+Config points it at another cell (:mod:`.._editing`). Its label is the cell's name, edited under Config. Cleared, the date is gone.
 """
 
 from __future__ import annotations
@@ -12,37 +11,41 @@ import nustd.ui
 from nuspace.specs import CellSpec
 from nuverse import installs
 
-from ...contents.date import Date, DateContent, iso
 from .. import source
-from .._editing import ENTRY, editor
+from .._editing import ENTRY, Date, editor, state
 
 
-__all__ = ["CELL", "CONTROL", "out"]
+__all__ = ["CELL", "CONTROL", "iso", "out"]
 
 
 #: The control, in the editor's Field.
 CONTROL = ENTRY.control.to(nustd.ui.DatePickerRef.slot())
 
 
+def iso(item: Date) -> nu.Str:
+    """The date as ISO ``YYYY-MM-DD``, ``""`` before one is set."""
+    return nu.Str(nu.If(item.date.exists(), nu.ToStr(item.date), ""))
+
+
 def _edit(item: Date) -> nu.Nu:
-    """The item's day in the picker, both ways: cleared (NULL), the date is gone."""
+    """The day in the picker, both ways: cleared (NULL), the date is gone."""
     day = nu.Str(CONTROL)
-    keep = nu.IfDo(day.is_null(), item.value.erase(), item.value.set(day))
+    keep = nu.IfDo(day.is_null(), item.date.erase(), item.date.set(day))
     return CONTROL.set(iso(item)) >> nu.ParallelAsync(
         nu.ReactEvery(CONTROL.on_change(), keep),
-        nu.ReactEvery(item.value.on_change(), CONTROL.set(iso(item))),
+        nu.ReactEvery(item.date.on_change(), CONTROL.set(iso(item))),
     )
 
 
 def out() -> nu.Nu:
     """The date picker and its Config, for as long as the cell runs."""
-    return editor(DateContent, _edit)
+    return editor(state(Date), _edit)
 
 
 CELL = CellSpec(
     "date_picker",
     "Date picker",
-    description="A date kept as date content, picked from a calendar.",
+    description="A date, picked from a calendar.",
     group="Inputs",
     icon="calendar",
     install=installs.cell(source(__name__)),

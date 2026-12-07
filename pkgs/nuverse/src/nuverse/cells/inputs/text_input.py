@@ -1,9 +1,9 @@
-"""A text input cell: one line of text, a Text item, edited in place and kept live both ways.
+"""A text input cell: one line of text, edited in place and kept live both ways.
 
-The text is a :class:`~nuverse.contents.text.TextContent` item: the cell's
-own ``value`` unless its Config points it elsewhere (:mod:`._editing`). Its
-label is the cell's name, edited under Config. A change from any tab, any
-editor of the same item, or a program shows everywhere.
+The text is a :class:`~.._editing.Text` in the cell's own State, unless its
+Config points it at another cell (:mod:`.._editing`). Its label is the
+cell's name, edited under Config. A change from any tab, any editor of the
+same text, or a program shows everywhere.
 """
 
 from __future__ import annotations
@@ -13,9 +13,8 @@ import nustd.ui
 from nuspace.specs import CellSpec
 from nuverse import installs
 
-from ...contents.text import Text, TextContent
 from .. import source
-from .._editing import ENTRY, editor
+from .._editing import ENTRY, Text, editor, state
 
 
 __all__ = ["CELL", "CONTROL", "out"]
@@ -26,8 +25,8 @@ CONTROL = ENTRY.control.to(nustd.ui.InputRef.slot())
 
 
 def _edit(item: Text) -> nu.Nu:
-    """The item's text in the input, both ways."""
-    value = item.value
+    """The text in the input, both ways."""
+    value = item.text
     return CONTROL.set(value.fallback("")) >> nu.ParallelAsync(
         nu.ReactEvery(CONTROL.on_change(), value.set(nu.ToStr(CONTROL))),
         nu.ReactEvery(value.on_change(), CONTROL.set(nu.str(value))),
@@ -36,13 +35,13 @@ def _edit(item: Text) -> nu.Nu:
 
 def out() -> nu.Nu:
     """The text input and its Config, for as long as the cell runs."""
-    return editor(TextContent, _edit)
+    return editor(state(Text), _edit)
 
 
 CELL = CellSpec(
     "text_input",
     "Text input",
-    description="A line of text kept as text content, the cell's own or any other.",
+    description="A line of text, the cell's own or any other's.",
     group="Inputs",
     icon="pen-tool",
     install=installs.cell(source(__name__)),

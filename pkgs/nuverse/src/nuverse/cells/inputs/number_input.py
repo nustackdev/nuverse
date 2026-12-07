@@ -1,8 +1,7 @@
-"""A number input cell: one number, a Number item, edited in place and kept live both ways.
+"""A number input cell: one number, edited in place and kept live both ways.
 
-The number is a :class:`~nuverse.contents.number.NumberContent` item: the
-cell's own ``value`` unless its Config points it elsewhere
-(:mod:`._editing`). Its label is the cell's name, and its bounds (0 to 100
+The number is a :class:`~.._editing.Number` in the cell's own State, unless
+its Config points it at another cell (:mod:`.._editing`). Its label is the cell's name, and its bounds (0 to 100
 until set) and step configure the cell, so they are its own state. All are
 edited under Config, and every one of them is live.
 """
@@ -16,9 +15,8 @@ import nustd.ui
 from nuspace.specs import CellSpec
 from nuverse import installs
 
-from ...contents.number import Number, NumberContent
 from .. import source
-from .._editing import ENTRY, bounded, editor
+from .._editing import ENTRY, Number, bounded, editor, state
 
 
 __all__ = ["CELL", "CONTROL", "Bounds", "out"]
@@ -37,8 +35,8 @@ CONTROL = ENTRY.control.to(nustd.ui.NumberInputRef.slot())
 
 
 def _edit(item: Number) -> nu.Nu:
-    """The item's number in the input, both ways: cleared, the number is gone."""
-    value = item.value
+    """The number in the input, both ways: cleared, the number is gone."""
+    value = item.number
 
     def keep(typed: nu.Nu) -> nu.Nu:
         number = nu.Float(typed)
@@ -53,13 +51,13 @@ def _edit(item: Number) -> nu.Nu:
 def out() -> nu.Nu:
     """The number input and its Config, for as long as the cell runs."""
     show, reactions = bounded(nuspace.Cell.from_entry(nuspace.Here.cell).state(Bounds), CONTROL)
-    return editor(NumberContent, _edit, first=show, also=reactions)
+    return editor(state(Number), _edit, first=show, also=reactions)
 
 
 CELL = CellSpec(
     "number_input",
     "Number input",
-    description="A number kept as number content, with its bounds and step under Config.",
+    description="A number, with its bounds and step under Config.",
     group="Inputs",
     icon="hash",
     install=installs.cell(source(__name__)),

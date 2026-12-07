@@ -4,6 +4,7 @@ The full commit stream, every package. Newest first.
 
 ## Unreleased
 
+- Inputs, prose and tables keep values in their cell's State, pointed by path
 - Item cells and content lenses are gone, a collection view comes next
 
 - Content kinds declare their full name, so cells start without loading every package
