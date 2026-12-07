@@ -43,7 +43,7 @@ SLOW = 20.0
 #: What a space's init makes of them: ``/.init``, then the reactions' install tree.
 INSTALLED = init.ensure() >> reactions.PLANE.install(reactions.PLANE)
 
-IMPORTS = ("from _support.contents import Note as Box",)
+IMPORTS = ("from _support.entities import Note as Box",)
 
 CHANGE = 'nuspace.Cell.from_id("watched").state(Box).body.on_change()'
 
@@ -260,7 +260,7 @@ def change_of(watched: str = WATCHED) -> str:
 
 
 def box(watched: str = WATCHED):
-    from _support.contents import Note
+    from _support.entities import Note
 
     return nuspace.Cell.from_id(watched).state(Note)
 

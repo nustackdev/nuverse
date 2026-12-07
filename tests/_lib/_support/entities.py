@@ -1,21 +1,17 @@
-"""Content kinds for the content and search tests. A module of its own so a worker can import it.
+"""Kinds of entity for the search tests. A module of its own so a worker can import it.
 
-``NoteContent`` asks three things, one per input a form generates;
-``PlainContent`` keeps every default: no question, draws nothing.
+``Note`` asks three things, one per input a form generates, and draws a hit;
+``Plain`` asks nothing, so a search of it lists every item, and draws none.
 """
 
 from __future__ import annotations
 
 import nu
+import nuspace
+import nuspace.entity
 import nustd.kv
 import nustd.ui
-from nuspace.shapes.content import UNSET, Content, Unset, entries
-
-
-class Note(nu.Shape):
-    body = nustd.kv.StrRef.slot()
-    stars = nustd.kv.FloatRef.slot()
-    done = nustd.kv.BoolRef.slot()
+from nu.lang import UNSET, Unset
 
 
 class Shown(nustd.ui.Column):
@@ -24,7 +20,11 @@ class Shown(nustd.ui.Column):
     body = nustd.ui.TextRef.slot()
 
 
-class NoteContent(Content[Note], name="Note"):
+class Note(nuspace.Entity, name="testing.Note"):
+    body = nustd.kv.StrRef.slot()
+    stars = nustd.kv.FloatRef.slot()
+    done = nustd.kv.BoolRef.slot()
+
     @classmethod
     def match(
         cls,
@@ -45,17 +45,21 @@ class NoteContent(Content[Note], name="Note"):
         return nu.And(*checks) if checks else nu.Bool(True)
 
     @classmethod
-    def render_hit(cls, item: Note) -> nu.Nu:
+    def repr(cls, item: Note) -> nu.Nu:
         return Shown.body.set(item.body)
 
 
-class PlainContent(Content[Note], name="Plain"):
-    pass
+class Plain(nuspace.Entity, name="testing.Plain"):
+    body = nustd.kv.StrRef.slot()
+
+    @classmethod
+    def match(cls, item: Plain) -> nu.Bool:  # noqa: ARG003
+        return nu.Bool(True)
 
 
-def write(kind: type[Content], node: str, key: str, **fields: object) -> nu.Nu:
+def write(kind: type[nuspace.Entity], node: str, key: str, **fields: object) -> nu.Nu:
     """One item's fields set at ``node``, as a program keeping it would. One commit."""
-    at = entries(kind, node)[key]
+    at = nuspace.entity.collection(kind, node)[key]
     writes = nu.Sequential(*[getattr(at, k).set(v) for k, v in fields.items()])
     return nustd.kv.atomic(writes)
 
@@ -68,15 +72,14 @@ def registered(monkeypatch) -> None:
     """
     from dataclasses import replace
 
-    from nuspace.specs import ContentSpec, Extension, registry
+    from nuspace.specs import EntitySpec, Extension, registry
 
     real = registry._installed()
-    contents = (
-        ContentSpec(NoteContent, description="A note: its body, its stars, done or not."),
-        ContentSpec(PlainContent, label="Plain note"),
+    entities = (
+        EntitySpec(Note, description="A note: its body, its stars, done or not."),
+        EntitySpec(Plain, label="Plain note"),
     )
-    extra = registry.Registry.merge({"testing": Extension(contents=contents)})
-    merged = replace(real.registry, contents={**real.registry.contents, **extra.contents})
-    kinds = {**real.kinds, **{spec.kind: name for name, spec in extra.contents.items()}}
-    patched = registry._Installed(merged, real.names, kinds)
+    extra = registry.Registry.merge({"testing": Extension(entities=entities)})
+    merged = replace(real.registry, entities={**real.registry.entities, **extra.entities})
+    patched = registry._Installed(merged, real.names)
     monkeypatch.setattr(registry, "_installed", lambda group=registry.GROUP: patched)

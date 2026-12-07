@@ -11,7 +11,7 @@ import asyncio
 
 import pytest
 from _support import fixed
-from _support.contents import NoteContent, PlainContent, registered, write
+from _support.entities import Note, Plain, registered, write
 from _support.made import MADE
 from _support.system import install_favorites, install_roles, install_searches
 
@@ -22,7 +22,6 @@ import nustd.kv
 import nuverse
 from nuspace.kernel.here import inside
 from nuspace.shapes import ROOT, Space
-from nuspace.shapes.content import address
 from nuspace.shapes.node import NOOP
 from nuspace.utils.tree import entry, parent_of
 from nustd.ui import Session
@@ -202,12 +201,12 @@ async def _garden(store) -> None:
     for c in ("c1", "c2"):
         await do(store, fixed.cell("p1", "x = 1", id=c, fabrics=[]))
     await store.run(
-        write(NoteContent, "c1", "a", body="Tomato needs sun", stars=4.0)
-        >> write(NoteContent, "c1", "b", body="Basil", stars=1.0, done=True)
-        >> write(NoteContent, "c2", "a", body="Buy TOMATO seeds", stars=2.0)
-        >> write(NoteContent, "p1", "t", body="Tomato plan", stars=5.0, done=True)
-        >> write(NoteContent, ROOT, "r", body="Read me")
-        >> write(PlainContent, "c1", "z", body="tomato, plainly")
+        write(Note, "c1", "a", body="Tomato needs sun", stars=4.0)
+        >> write(Note, "c1", "b", body="Basil", stars=1.0, done=True)
+        >> write(Note, "c2", "a", body="Buy TOMATO seeds", stars=2.0)
+        >> write(Note, "p1", "t", body="Tomato plan", stars=5.0, done=True)
+        >> write(Note, ROOT, "r", body="Read me")
+        >> write(Plain, "c1", "z", body="tomato, plainly")
     )
 
 
@@ -254,7 +253,7 @@ async def test_search_makes_a_plane_under_searches_its_state_and_its_run(store):
     assert await store.read(nuspace.run.any_live(pid)) is True
 
 
-async def test_the_cell_walks_cells_then_planes_then_the_space(store):
+async def test_the_cell_finds_hits_in_cells_planes_and_the_space(store):
     await _garden(store)
     pid = await _searched(store, {NOTE: {"text": "tomato"}})
     await _run(store, pid)
@@ -455,7 +454,7 @@ async def test_results_follow_hits_as_they_land_and_end_once_done(store):
         await _until(lambda: session.last(RESULTS_COUNT) == {"value": "0 hits"})
         assert session.last(RESULTS_STATE) == {"label": "Searching", "tone": "info"}
         assert not task.done()
-        await do(store, state.hits.append(address(NoteContent, "c1", "a")))
+        await do(store, state.hits.append({"kind": NOTE, "node": "c1", "key": "a"}))
         await _until(lambda: session.last(RESULTS_COUNT) == {"value": "1 hit"})
         await do(store, state.finished_at.set(1.0))
         await asyncio.wait_for(task, 3.0)
@@ -474,13 +473,13 @@ async def test_results_follow_hits_as_they_land_and_end_once_done(store):
 
 @pytest.mark.parametrize(
     ("kind", "node", "said"),
-    [("testing.Gone", "c1", "No content kind testing.Gone installed")],
+    [("testing.Gone", "c1", "No kind testing.Gone installed that draws a hit")],
 )
 async def test_results_say_so_when_a_hit_cannot_be_drawn(store, kind, node, said):
     await _garden(store)
     pid = await _searched(store, {NOTE: {}})
     state = nuspace.Cell.from_id(pid).state(search.Search)
-    await do(store, state.hits.append(address(kind, node, "a")) >> state.finished_at.set(1.0))
+    await do(store, state.hits.append({"kind": kind, "node": node, "key": "a"}) >> state.finished_at.set(1.0))
     got = await _frames(store, _viewer(search.RESULTS, "shown", nu.Str(pid)))
     assert got[RESULTS_COUNT] == {"value": "1 hit"}
     assert got[(*RESULTS_HITS, "0", "0", "1")] == {"value": f"Cannot draw this hit: {said}"}
@@ -643,11 +642,11 @@ async def test_a_search_walks_only_the_live_holders_of_its_kind(store, monkeypat
         ops = ops >> fixed.cell("p", "s", id=c, name=c)
     await store.run(nuspace.atomic(ops))
     await store.run(
-        write(NoteContent, "c1", "a", body="tomato in a cell")
-        >> write(NoteContent, "c2", "a", body="tomato, removed")
-        >> write(NoteContent, "p", "t", body="tomato on a plane")
-        >> write(NoteContent, ROOT, "r", body="tomato in the space")
-        >> write(PlainContent, "o0", "z", body="tomato, plainly")
+        write(Note, "c1", "a", body="tomato in a cell")
+        >> write(Note, "c2", "a", body="tomato, removed")
+        >> write(Note, "p", "t", body="tomato on a plane")
+        >> write(Note, ROOT, "r", body="tomato in the space")
+        >> write(Plain, "o0", "z", body="tomato, plainly")
         >> nuspace.atomic(nuspace.cell.remove(nuspace.Cell.from_id("c2")))
     )
 
@@ -670,7 +669,7 @@ async def test_a_search_walks_only_the_live_holders_of_its_kind(store, monkeypat
     assert few == [(NOTE, "c1", "a"), (NOTE, "p", "t"), (NOTE, ROOT, "r")]
     # Thirty holders of another kind: the same hits, and nothing more scanned.
     for i in range(1, 30):
-        await store.run(write(PlainContent, f"o{i}", "z", body="tomato, plainly"))
+        await store.run(write(Plain, f"o{i}", "z", body="tomato, plainly"))
     many, many_reads = await searched("s2")
     assert many == few
     assert many_reads == few_reads > 0
