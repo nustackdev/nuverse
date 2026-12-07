@@ -243,7 +243,7 @@ def source(request: Mapping[str, Mapping[str, Any]]) -> str:
 def describe(request: Mapping[str, Mapping[str, Any]]) -> str:
     """What a search is called, a name: each kind, short, and what was asked of it.
 
-    ``{"nuverse.Text": {"text": "tomato"}}`` reads ``Text-tomato``: the
+    ``{"nuverse.File": {"text": "tomato"}}`` reads ``File-tomato``: the
     kind's label, off its spec (the name's last part for a kind not
     installed), a number or another value as ``min-10``, a switch on as its
     keyword, and a kind asked nothing as ``all``. Every run of characters a

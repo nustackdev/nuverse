@@ -4,6 +4,7 @@ The full commit stream, every package. Newest first.
 
 ## Unreleased
 
+- Search plane docs name a kind nuverse still ships, not a removed one
 - Images, videos and sounds are their own kinds, each found by search
 - The kinds cells keep live in an entities package, named for what they are
 - Editors pointed at a removed cell say it is missing until it comes back
