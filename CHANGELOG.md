@@ -2,6 +2,10 @@
 
 The full commit stream, every package. Newest first.
 
+## Unreleased
+
+- Item cells and content lenses are gone, a collection view comes next
+
 - Content kinds declare their full name, so cells start without loading every package
 - Builtin and spec cells declare classes and fabrics and skip validation on write
 - Plane progs run only their own cells; child planes run when opened
