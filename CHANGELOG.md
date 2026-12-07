@@ -4,6 +4,7 @@ The full commit stream, every package. Newest first.
 
 ## Unreleased
 
+- Editors pointed at a removed cell say it is missing until it comes back
 - Search and reaction tests run again on test kinds declared as entities
 - Files are entities now, and search finds them through the shared entity scan
 - Inputs, prose and tables keep values in their cell's State, pointed by path

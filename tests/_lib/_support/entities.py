@@ -53,7 +53,7 @@ class Plain(nuspace.Entity, name="testing.Plain"):
     body = nustd.kv.StrRef.slot()
 
     @classmethod
-    def match(cls, item: Plain) -> nu.Bool:  # noqa: ARG003
+    def match(cls, item: Plain) -> nu.Bool:
         return nu.Bool(True)
 
 

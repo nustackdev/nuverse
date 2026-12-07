@@ -6,7 +6,8 @@ path (``../notes``, ``/team/notes``, ``@id/notes``; relative paths from this
 cell, blank for this cell). The path is resolved when it is set, and the id
 it found is kept beside it in the cell's own state (:class:`Target`), so the
 editor follows that cell through renames and moves. A path that finds no
-cell says so on the editor's entry until it is set again. Two editors
+cell says so on the editor's entry until it is set again, and so does a
+cell pointed at while it is removed, until it is restored. Two editors
 pointed at one cell edit its value together, and a program can point one by
 writing its target (``nuspace.Cell.from_id(c).state(Target).target.set(...)``).
 
@@ -228,21 +229,31 @@ def editing(
 
     Runs for as long as the cell does. Bare: inside :func:`editor`, or a
     cell's ``nuspace.bracketed``. ``missing(why)`` runs instead while the
-    cell's path found no cell (:func:`point`).
+    cell's path found no cell (:func:`point`), or while the cell it points
+    at is removed: every removal or restore in the space checks it again.
 
     Args:
         at: The node's id to what is edited there, eg :func:`state` of a Shape.
         body: What to do with it.
-        missing: What to do while the path finds no cell, given why. Nothing
-            when left out.
+        missing: What to do while the path finds no cell, or the cell is
+            removed, given why. Nothing when left out.
     """
     held = nuspace.atomic(TARGET.fallback({}))
 
     def edit(target: nu.Nu) -> nu.Nu:
         path, node = _given(target, "path"), _given(target, "node")
-        gone = nu.Noop() if missing is None else missing(nu.Str("No cell at ") + path)
+        # A program points by id alone: the id says where.
+        said = nu.Str(nu.If(path == "", nu.Str("@") + node, path))
+        gone = nu.Noop() if missing is None else missing(nu.Str("No cell at ") + said)
         own = nu.let(lambda n: body(at(nu.Str(n))), n=nu.If(node == "", here_id(), node))
-        return nu.IfDo((node == "").and_(path != ""), gone, own)
+        # Another cell pointed at: missing while it is removed, its own again once restored.
+        live = nuspace.atomic(nuspace.cell.exists(nuspace.Cell.from_id(node)))
+        there = nu.ReactLatest(
+            nuspace.atomic(nuspace.Space.removed.on_change()),
+            nu.IfDo(live, own, gone),
+            initial=True,
+        )
+        return nu.IfDo(node == "", nu.IfDo(path != "", gone, own), there)
 
     return nu.ReactLatest(TARGET.on_change(), nu.let(edit, target=held), initial=True)
 

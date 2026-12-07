@@ -619,6 +619,48 @@ async def test_an_editor_by_a_path_no_cell_holds_says_so_until_set_again(store):
         task.cancel()
 
 
+async def test_an_editor_on_a_removed_cell_says_so_until_it_is_restored(store):
+    await _spec_cell(store, text_input.CELL, "a")
+    await _write(store, _value(Text, "a").set("Basil"))
+    browser, task = await _input(store, text_input, "b")
+    try:
+        browser.type("path", "control", value="@a")
+        await _settles(
+            store, _state("b", Target).target, lambda v: v == {"path": "@a", "node": "a"}
+        )
+        await _until(lambda: browser.shown("entry", "control")[-1:] == ["Basil"])
+
+        # a removed while b runs: said on the entry, b still running.
+        await store.do(nuspace.cell.remove(nuspace.Cell.from_id("a")))
+        await _until(lambda: browser.shown("entry")[-1:] == [{"error": "No cell at @a"}])
+        assert not task.done()
+
+        # a restored: its text again, edited from b.
+        await store.do(nuspace.cell.restore(nuspace.Cell.from_id("a")))
+        await _until(lambda: browser.shown("entry")[-1:] == [{"error": ""}])
+        await _until(lambda: browser.shown("entry", "control")[-1:] == ["Basil"])
+        await _listening()
+        browser.type("entry", "control", value="Thyme")
+        await _settles(store, _value(Text, "a"), lambda v: v == "Thyme")
+    finally:
+        task.cancel()
+
+
+async def test_an_editor_started_on_a_removed_cell_says_so(store):
+    await _spec_cell(store, number_input.CELL)
+    await _cell(store, "p", NOOP, "x")
+    await store.do(nuspace.cell.remove(nuspace.Cell.from_id("x")))
+    # A program pointed it by id alone: the id says where.
+    await _write(store, _state("c", Target).target.set({"node": "x"}))
+    browser = _Inputs()
+    task = await _running(store, "p", "c", browser)
+    try:
+        await _until(lambda: {"error": "No cell at @x"} in browser.shown("entry"))
+        assert not task.done()
+    finally:
+        task.cancel()
+
+
 async def test_a_blank_path_points_an_editor_back_at_its_own_cell(store):
     await _spec_cell(store, number_input.CELL, "x")
     browser, task = await _input(store, number_input)
