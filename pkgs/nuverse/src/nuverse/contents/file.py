@@ -21,10 +21,8 @@ import nuspace
 import nustd.kv
 import nustd.ui
 from nu.lang.sentinels import UNSET, Unset
-from nuspace.shapes.content import Content
-from nuspace.specs import ContentSpec
-
-from .text import matches
+from nuspace.specs import EntitySpec
+from nuverse.utils import matches
 
 
 if TYPE_CHECKING:
@@ -33,12 +31,11 @@ if TYPE_CHECKING:
 
 __all__ = [
     "AUDIO",
-    "CONTENT",
+    "ENTITY",
     "FILE",
     "IMAGE",
     "VIDEO",
     "File",
-    "FileContent",
     "Hit",
     "MimeIs",
     "Shown",
@@ -52,15 +49,6 @@ __all__ = [
 
 #: What a mime's first part names, as :func:`kind` reads it. Any other is a :data:`FILE`.
 IMAGE, VIDEO, AUDIO, FILE = "image", "video", "audio", "file"
-
-
-class File(nu.Shape):
-    """A file item: the blob it is kept in, its name, mime type and size in bytes."""
-
-    blob = nustd.kv.StrRef.slot()
-    name = nustd.kv.StrRef.slot()
-    mime = nustd.kv.StrRef.slot()
-    size = nustd.kv.IntRef.slot()
 
 
 def _mime_is(mime: object, query: object) -> bool:
@@ -186,8 +174,16 @@ def _pick(k: nu.Str, only: Callable[[str], nu.Nu]) -> nu.Nu:
     )
 
 
-class FileContent(Content[File], name="nuverse.File"):
-    """The file kind: matched by the words in its name and by its type, drawn by its type."""
+class File(nuspace.Entity, name="nuverse.File"):
+    """The file kind: the blob it is kept in, its name, mime type and size in bytes.
+
+    Matched by the words in its name and by its type, drawn by its type.
+    """
+
+    blob = nustd.kv.StrRef.slot()
+    name = nustd.kv.StrRef.slot()
+    mime = nustd.kv.StrRef.slot()
+    size = nustd.kv.IntRef.slot()
 
     @classmethod
     def match(
@@ -219,7 +215,7 @@ class FileContent(Content[File], name="nuverse.File"):
         return draw(item, Shown)
 
     @classmethod
-    def render_hit(cls, item: File) -> nu.Nu:
+    def repr(cls, item: File) -> nu.Nu:
         """The file's name and size on one line."""
         return nustd.ui.TextRef("hit").set(
             nu.Str(Hit(item.name.fallback(""), item.size.fallback(None)))
@@ -227,4 +223,4 @@ class FileContent(Content[File], name="nuverse.File"):
 
 
 #: The spec nuverse registers the kind with, as ``nuverse.File``.
-CONTENT = ContentSpec(FileContent, description="A file kept in the blob store, found by its name.")
+ENTITY = EntitySpec(File, description="A file kept in the blob store, found by its name.")

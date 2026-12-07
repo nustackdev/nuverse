@@ -1,7 +1,7 @@
-"""A camera cell: a photo or a video taken in place, kept as file content, live across tabs.
+"""A camera cell: a photo or a video taken in place, kept as a file, live across tabs.
 
-The take is a :class:`~nuverse.contents.file.FileContent` item: the cell's
-own ``value`` unless its Config points it elsewhere (:mod:`._capture`). Its
+The take is a :class:`~nuverse.contents.file.File` item of the cell's own,
+unless its Config points it at another cell (:mod:`._capture`). Its
 Config picks photo or video, kept in the cell's own state.
 
 The kept photo or video shows above. A camera frame is as big as the
@@ -12,8 +12,6 @@ With nothing kept the camera shows at once.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
-
 import nu
 import nuspace
 import nustd.kv
@@ -21,14 +19,10 @@ import nustd.ui
 from nuspace.specs import CellSpec
 from nuverse import installs
 
-from ...contents.file import FileContent, draw
+from ...contents.file import File, draw
 from .. import source
-from .._editing import editor, setting
+from .._editing import editor, kept, setting
 from ._capture import keep, order, parts, shown
-
-
-if TYPE_CHECKING:
-    from ...contents.file import File
 
 
 __all__ = ["CELL", "MODE", "PARTS", "Shot", "out"]
@@ -98,7 +92,7 @@ def out() -> nu.Nu:
 
     first = order(PARTS, ("shown", "again", "take", "bar", "note")) >> AGAIN.hide() >> apply()
     return editor(
-        FileContent,
+        kept(File),
         _edit,
         first=first,
         also=(
@@ -111,7 +105,7 @@ def out() -> nu.Nu:
 CELL = CellSpec(
     "camera",
     "Camera",
-    description="A photo or a video taken in place, kept as file content in the blob store.",
+    description="A photo or a video taken in place, kept as a file in the blob store.",
     group="Media",
     icon="camera",
     install=installs.cell(source(__name__)),

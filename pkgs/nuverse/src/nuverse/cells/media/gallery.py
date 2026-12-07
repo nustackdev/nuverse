@@ -1,15 +1,15 @@
 """A gallery cell: images, videos and sounds dropped in, kept as File items, shown in a grid.
 
-Each file is a :class:`~nuverse.contents.file.FileContent` item in the cell's
-own scope, under a fresh, time ordered content key (``nuspace.utils.MintId``),
-so search, the items cell and the content lenses see them like any other.
+Each file is a :class:`~nuverse.contents.file.File` item in the cell's own
+collection, under a fresh, time ordered key (``nuspace.utils.MintId``), so
+search sees them like any other.
 
 A drop shows a tile per file with a progress bar and pulls each file to the
 server. As each lands it streams from the upload intake into the space's
 blob store (``nuspace.Blobs.put_stream``): no step holds the whole file. The
 item is written in one commit and the file leaves the selection.
 
-The grid is the items: one arm per item, kept in step with the scope
+The grid is the items: one arm per item, kept in step with the collection
 (``nu.ReconcileLatestEach``), newest first. An arm draws its tile by the
 file's type (:func:`~nuverse.contents.file.draw`), with a Remove button. A
 click erases the item; its blob stays readable, as a removed cell's do.
@@ -19,15 +19,15 @@ from __future__ import annotations
 
 import nu
 import nuspace
+import nuspace.entity
 import nustd.kv
 import nustd.ui
 from nuspace.kernel.here import here_id
-from nuspace.shapes.content import entries
 from nuspace.specs import CellSpec
 from nuspace.utils import MintId
 from nuverse import installs
 
-from ...contents.file import FileContent, draw, slots
+from ...contents.file import File, draw, slots
 from .. import source
 
 
@@ -77,9 +77,9 @@ BODY = View.body
 GRID, DROP = BODY.grid, BODY.drop
 
 
-def _items() -> nustd.kv.DictRef:
-    """The cell's own file items, by content key."""
-    return entries(FileContent, here_id())
+def _items() -> nustd.kv.OrderedDictRef:
+    """The cell's own file items, by key."""
+    return nuspace.entity.collection(File, here_id())
 
 
 # ---- the grid -------------------------------------------------------------------------
@@ -103,7 +103,7 @@ def _tile(key: nu.Nu) -> nu.Nu:
 def _grid() -> nu.Nu:
     """One tile per item, kept in step with the cell's items."""
     items = _items()
-    # A scope no item landed in yet has no mapping: it holds none.
+    # A collection no item landed in yet does not exist: it holds none.
     keys = nuspace.atomic(nu.list(nu.If(items.exists(), nu.list(items.keys()), [])))
     return nu.ReconcileLatestEach(keys, items.on_children_change(), _tile)
 
@@ -191,7 +191,7 @@ def out() -> nu.Nu:
 CELL = CellSpec(
     "gallery",
     "Gallery",
-    description="Images, videos and sound dropped in a grid, kept as file content.",
+    description="Images, videos and sound dropped in a grid, kept as files.",
     group="Media",
     icon="images",
     install=installs.cell(source(__name__)),

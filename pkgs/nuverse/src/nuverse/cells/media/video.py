@@ -1,7 +1,7 @@
 """A video cell: one video, dropped in place and played, kept live across tabs.
 
-The file is a :class:`~nuverse.contents.file.FileContent` item: the
-cell's own ``value`` unless its Config points it elsewhere (:mod:`._media`).
+The file is a :class:`~nuverse.contents.file.File` item of the cell's
+own, unless its Config points it at another cell (:mod:`._media`).
 """
 
 from __future__ import annotations
@@ -30,7 +30,7 @@ def out() -> nu.Nu:
 CELL = CellSpec(
     "video",
     "Video",
-    description="A video dropped in place, kept as file content in the blob store.",
+    description="A video dropped in place, kept as a file in the blob store.",
     group="Media",
     icon="video",
     install=installs.cell(source(__name__)),

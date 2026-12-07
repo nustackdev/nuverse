@@ -1,8 +1,8 @@
 """What the capture Cells share: a take recorded in the tab, kept as the cell's File item.
 
-A mic or camera cell keeps one :class:`~nuverse.contents.file.FileContent`
-item, as an audio or image cell does (:mod:`._media`): the cell's own
-``value`` unless its Config points it elsewhere. The kept file draws above
+A mic or camera cell keeps one :class:`~nuverse.contents.file.File`
+item, as an audio or image cell does (:mod:`._media`): the cell's own,
+unless its Config points it at another cell. The kept file draws above
 by its type (:func:`~nuverse.contents.file.draw`), from the blob store, so
 every tab and every cell on the item shows it.
 

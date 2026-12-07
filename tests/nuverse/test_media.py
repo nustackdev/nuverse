@@ -19,14 +19,13 @@ import nu
 import nuspace
 import nustd.blob
 from nuspace.kernel.here import inside
-from nuspace.shapes.content import entries
 from nuspace.web.shell import Shell
 from nuspace.web.utils import CellRoot
 from nustd.ui.core import OP_NOTIFY, Frame, WsSession
 from nustd.ui.core.session import Session
 from nustd.ui.uploads import UploadView
 from nuverse.cells.media import audio, camera, file, gallery, image, mic, video
-from nuverse.contents.file import FileContent, Hit, MimeIs, kind
+from nuverse.contents.file import File, Hit, MimeIs, kind
 from nuverse.progs import parallel
 
 
@@ -227,7 +226,7 @@ async def _blob(store, blobs: nu.Nu, bid: str) -> bytes:
 
 
 def _item(cell: str = "c", key: str = "value") -> nu.Nu:
-    return nuspace.Cell.from_id(cell).entity(FileContent)[key]
+    return nuspace.Cell.from_id(cell).entity(File, key)
 
 
 async def _listening() -> None:
@@ -280,13 +279,13 @@ async def test_a_file_matches_by_the_words_in_its_name_and_by_type(store):
         (None, "application/pdf", True),
     ]:
         asked = {k: v for k, v in (("text", text), ("type", type_)) if v is not None}
-        assert await store.read(FileContent.match(item, **asked)) is hit, asked
+        assert await store.read(File.match(item, **asked)) is hit, asked
 
 
 async def test_a_file_never_given_one_is_nothing_to_find(store):
     await _spec_cell(store, image.CELL)
     await store.do(_item().set({"name": "draft"}))
-    assert await store.read(FileContent.match(_item())) is False
+    assert await store.read(File.match(_item())) is False
 
 
 # --- the single file cells ---------------------------------------------------------------
@@ -506,7 +505,7 @@ async def test_a_camera_mode_is_kept_in_the_cell_and_names_its_button(store, tmp
 
 
 def _files(cell: str = "c") -> nu.Nu:
-    return entries(FileContent, cell)
+    return nuspace.Cell.from_id(cell).collection(File)
 
 
 def _keys(cell: str = "c") -> nu.Nu:

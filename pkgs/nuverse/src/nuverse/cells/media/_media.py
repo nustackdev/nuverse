@@ -1,8 +1,9 @@
 """What the single file Cells share: a drop zone over one File item, and the file drawn above it.
 
 An image, video, audio or file cell keeps one
-:class:`~nuverse.contents.file.FileContent` item: the cell's own ``value``
-unless its Config points it elsewhere, as any editor's (:mod:`.._editing`).
+:class:`~nuverse.contents.file.File` item: under :data:`~.._editing.ITEM` in
+its own cell's collection, unless its Config points it at another cell, as
+any editor's (:mod:`.._editing`).
 Its control is a :class:`Box`: the file drawn by its type
 (:func:`~nuverse.contents.file.draw`), a progress bar while one goes up, the
 drop zone, and a note when one fails.
@@ -22,8 +23,8 @@ import nu
 import nuspace
 import nustd.ui
 
-from ...contents.file import File, FileContent, draw, slots
-from .._editing import ENTRY, editor
+from ...contents.file import File, draw, slots
+from .._editing import ENTRY, editor, kept
 
 
 if TYPE_CHECKING:
@@ -119,4 +120,4 @@ def cell(*, accept: str, empty: str, filled: str) -> nu.Nu:
         filled: Its prompt once it holds one.
     """
     first = ORDER >> BAR.hide() >> DROP.set_accept(accept)
-    return editor(FileContent, _edit(empty, filled), first=first)
+    return editor(kept(File), _edit(empty, filled), first=first)
