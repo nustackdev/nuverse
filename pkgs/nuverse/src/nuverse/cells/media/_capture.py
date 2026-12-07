@@ -1,17 +1,19 @@
-"""What the capture Cells share: a take recorded in the tab, kept as the cell's File item.
+"""What the capture Cells share: a take recorded in the tab, kept as the cell's item of its kind.
 
-A mic or camera cell keeps one :class:`~nuverse.contents.file.FileContent`
-item, as an audio or image cell does (:mod:`._media`): the cell's own
-``value`` unless its Config points it elsewhere. The kept file draws above
-by its type (:func:`~nuverse.contents.file.draw`), from the blob store, so
+A mic cell keeps one :class:`~nuverse.entities.audio.Audio` item, as an
+audio cell does (:mod:`._media`); a camera one
+:class:`~nuverse.entities.image.Image` or one
+:class:`~nuverse.entities.video.Video`, by its mode: the cell's own,
+unless its Config points it at another cell. The kept file draws above
+by its type (:func:`~nuverse.entities.file.draw`), from the blob store, so
 every tab and every cell on the item shows it.
 
 A take reads as an upload (``nustd.ui.MicCaptureRef``,
 ``nustd.ui.CameraCaptureRef``), so keeping one is the drop zone's keep
-(:func:`._media.keeping`): the take streams from the upload intake into the
-space's blob store, the item is pointed at the new blob in one commit, and
-the capture lets the take go and resets, ready for the next. A new take
-replaces the kept one; the old blob stays readable.
+(:func:`~nuverse.entities.file.keeping`): the take streams from the upload
+intake into the space's blob store, the item is pointed at the new blob in
+one commit, and the capture lets the take go and resets, ready for the
+next. A new take replaces the kept one; the old blob stays readable.
 """
 
 from __future__ import annotations
@@ -21,15 +23,14 @@ from typing import TYPE_CHECKING
 import nu
 import nustd.ui
 
-from ...contents.file import slots
+from ...entities.file import keeping, slots
 from .._editing import ENTRY
-from ._media import keeping
 
 
 if TYPE_CHECKING:
     from nu.domains.shape import Slot
 
-    from ...contents.file import File
+    from ...entities.file import Held
 
 
 __all__ = ["Parts", "keep", "order", "parts", "shown"]
@@ -82,6 +83,6 @@ def order(p: Parts, names: tuple[str, ...]) -> nu.Nu:
     return nu.Sequential(*(getattr(p.control, n).init() for n in names)) >> p.bar.hide()
 
 
-def keep(item: File, p: Parts) -> nu.Nu:
+def keep(item: Held, p: Parts) -> nu.Nu:
     """Each take kept into ``item`` through the blob store, for as long as it runs."""
     return keeping(item, p.take, p.bar, p.note)

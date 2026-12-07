@@ -2,6 +2,24 @@
 
 The full commit stream, every package. Newest first.
 
+## Unreleased
+
+- File kinds describe themselves without their blob id; data is read off the item
+- File kinds read as plain data for programs and as one line for display
+- File kinds read as one line of text, and search hits show that text
+- Docs and comments now name Entity as a primitive, alongside Cell and Plane
+- The search viewer draws each kind's own filters instead of reading its signature
+- File, image, video and sound kinds draw their own search filters and edit forms
+- Search package docs describe entity search and drop the removed node walk
+- Search plane docs name a kind nuverse still ships, not a removed one
+- Images, videos and sounds are their own kinds, each found by search
+- The kinds cells keep live in an entities package, named for what they are
+- Editors pointed at a removed cell say it is missing until it comes back
+- Search and reaction tests run again on test kinds declared as entities
+- Files are entities now, and search finds them through the shared entity scan
+- Inputs, prose and tables keep values in their cell's State, pointed by path
+- Item cells and content lenses are gone, a collection view comes next
+
 - Content kinds declare their full name, so cells start without loading every package
 - Builtin and spec cells declare classes and fabrics and skip validation on write
 - Plane progs run only their own cells; child planes run when opened

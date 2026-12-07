@@ -9,11 +9,11 @@
   ``.home``, ``.search``, ``.settings``, ``.home-indexer``,
   ``.desk-pruner``, ``.supervisor``).
 - :mod:`.cells`: what ``/`` inserts, one module each, by category:
-  prose, agents, media, inputs, planes, items, lenses, examples.
+  prose, agents, media, inputs, planes, lenses, examples.
 - :mod:`.agents`: a coding agent run on a headless plane, which the
   agents cells view.
-- :mod:`.contents`: the content kinds the Cells keep their findable data
-  in, Text, Number, Flag, Date, Row and File.
+- :mod:`.entities`: the entity kinds the Cells keep in their
+  collections, File, Image, Video and Audio.
 
 nuspace finds this package through the ``nuspace.extensions`` entry point,
 which names :func:`extension`. Nothing is imported here at module scope:
@@ -33,9 +33,9 @@ __all__ = ["extension"]
 
 
 def extension() -> Extension:
-    """Every nuverse Plane, Cell and content kind, as one extension.
+    """Every nuverse Plane, Cell and Entity kind, as one extension.
 
-    Each spec lives beside its code, ``PLANE``, ``CELL`` or ``CONTENT`` in
+    Each spec lives beside its code, ``PLANE``, ``CELL`` or ``ENTITY`` in
     its module, gathered here in order: Planes as the picker lists them
     (the empty plane first; dot-named system ones hidden from it, last,
     the reactions before the indexer and the pruner, which add a reaction),
@@ -44,14 +44,7 @@ def extension() -> Extension:
     from nuspace.specs import Extension
 
     from .cells.agents import chat
-    from .cells.debugging import (
-        cell_content_lens,
-        cell_lens,
-        lens,
-        plane_content_lens,
-        plane_lens,
-        space_content_lens,
-    )
+    from .cells.debugging import cell_lens, lens, plane_lens
     from .cells.examples import converter, password, ticker
     from .cells.inputs import (
         checkbox,
@@ -62,12 +55,13 @@ def extension() -> Extension:
         switch,
         text_input,
     )
-    from .cells.items import item, item_picker, items
     from .cells.media import audio, camera, file, gallery, image, mic, video
     from .cells.planes import plane
     from .cells.text import table, text_editor
-    from .contents import date, flag, number, row, text
-    from .contents import file as file_kind
+    from .entities import audio as audio_kind
+    from .entities import file as file_kind
+    from .entities import image as image_kind
+    from .entities import video as video_kind
     from .planes import empty, jobs, planes, quickstart, runs, workers
     from .system_planes.home import plane as home
     from .system_planes.indexer import plane as indexer
@@ -96,15 +90,9 @@ def extension() -> Extension:
         select,
         date_picker,
         plane,
-        item,
-        items,
-        item_picker,
         lens,
         plane_lens,
         cell_lens,
-        space_content_lens,
-        plane_content_lens,
-        cell_content_lens,
         ticker,
         password,
         converter,
@@ -113,5 +101,5 @@ def extension() -> Extension:
     return Extension(
         planes=tuple(m.PLANE for m in (empty, quickstart, jobs, runs, workers, planes, *system)),
         cells=tuple(m.CELL for m in cells),
-        contents=tuple(m.CONTENT for m in (text, number, flag, date, row, file_kind)),
+        entities=tuple(m.ENTITY for m in (file_kind, image_kind, video_kind, audio_kind)),
     )

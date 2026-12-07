@@ -1,4 +1,4 @@
-"""nuverse's media: the File kind, the single file Cells and the gallery, run on a real store.
+"""nuverse's media: the file kinds, the single file Cells and the gallery, run on a real store.
 
 A fake tab plays the browser's part of an upload: it holds the picked
 files, answers a pull with a progress and a landing, writing the bytes into a
@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import asyncio
 import uuid
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 import pytest
@@ -18,21 +19,23 @@ from _support import fixed
 import nu
 import nuspace
 import nustd.blob
+import nustd.ui
 from nuspace.kernel.here import inside
-from nuspace.shapes.content import entries
 from nuspace.web.shell import Shell
 from nuspace.web.utils import CellRoot
 from nustd.ui.core import OP_NOTIFY, Frame, WsSession
 from nustd.ui.core.session import Session
 from nustd.ui.uploads import UploadView
 from nuverse.cells.media import audio, camera, file, gallery, image, mic, video
-from nuverse.contents.file import FileContent, Hit, MimeIs, kind
+from nuverse.entities.audio import Audio
+from nuverse.entities.file import File, Hit, MimeIs, kind
+from nuverse.entities.image import Image
+from nuverse.entities.video import Video
 from nuverse.progs import parallel
 
 
 if TYPE_CHECKING:
     from collections.abc import Callable
-    from pathlib import Path
 
 
 Space = nuspace.Space
@@ -226,8 +229,9 @@ async def _blob(store, blobs: nu.Nu, bid: str) -> bytes:
     return await store.run(nu.With(blobs, body=nuspace.Blobs.get(bid)))
 
 
-def _item(cell: str = "c", key: str = "value") -> nu.Nu:
-    return nuspace.Cell.from_id(cell).entity(FileContent)[key]
+def _item(of: type = File, cell: str = "c", key: str = "value") -> nu.Nu:
+    """The single file cell's item, of the kind ``of``."""
+    return nuspace.Cell.from_id(cell).entity(of, key)
 
 
 async def _listening() -> None:
@@ -280,13 +284,98 @@ async def test_a_file_matches_by_the_words_in_its_name_and_by_type(store):
         (None, "application/pdf", True),
     ]:
         asked = {k: v for k, v in (("text", text), ("type", type_)) if v is not None}
-        assert await store.read(FileContent.match(item, **asked)) is hit, asked
+        assert await store.read(File.match(item, **asked)) is hit, asked
+
+
+async def test_a_file_reads_as_plain_data_and_as_one_line_of_text(store):
+    item = _item()
+    await _spec_cell(store, image.CELL)
+    held = {"blob": "b1", "name": "Quarterly report.pdf", "mime": "application/pdf", "size": 9}
+    await store.do(item.set(held))
+    assert await store.read(File.repr(item)) == {k: v for k, v in held.items() if k != "blob"}
+    assert await store.read(File.str(item)) == "Quarterly report.pdf · 9 B"
 
 
 async def test_a_file_never_given_one_is_nothing_to_find(store):
     await _spec_cell(store, image.CELL)
     await store.do(_item().set({"name": "draft"}))
-    assert await store.read(FileContent.match(_item())) is False
+    assert await store.read(File.match(_item())) is False
+
+
+# --- each file kind's forms --------------------------------------------------------------
+
+KINDS = [File, Image, Video, Audio]
+
+
+async def _drawn(store, term: nu.Nu) -> list[tuple[str, ...]]:
+    """Where ``term`` draws, in order, run against the store with a tab that records it."""
+    tab = _Tab(Path("unused"))
+    await nu.arun(term, store.ctx.bind(Session, tab))
+    return [f.ref for f in tab.frames]
+
+
+@pytest.mark.parametrize("of", KINDS, ids=lambda k: k.__name__)
+async def test_a_kinds_search_form_draws_a_filter_per_match_keyword(store, of):
+    form = nustd.ui.FormRef("asked")
+    drawn = await _drawn(store, nu.shape.reroot(of.search_form(), form))
+    # Named by the keywords match takes, so the form's values are what it is asked.
+    assert drawn == [("asked", "text"), ("asked", "type", "control")]
+
+
+#: A cell drawing a kind's form over its own item ``k``, as a cell consuming the form would.
+FORM = """\
+import nuspace
+from nuspace.kernel.here import here_id
+from nuverse.entities.{module} import {kind}
+
+
+def out():
+    item = nuspace.entity.collection({kind}, here_id())["k"]
+    return nuspace.bracketed({kind}.form(item))
+"""
+
+
+@pytest.mark.parametrize(
+    ("of", "accept", "empty", "filled"),
+    [
+        (File, "", "Drop a file", "Drop a file to replace it"),
+        (Image, "image/*", "Drop an image", "Drop an image to replace it"),
+        (Video, "video/*", "Drop a video", "Drop a video to replace it"),
+        (Audio, "audio/*", "Drop a sound", "Drop a sound to replace it"),
+    ],
+    ids=lambda v: getattr(v, "__name__", None),
+)
+async def test_a_kinds_form_makes_a_new_item_then_edits_it(
+    store, tmp_path, blobs, of, accept, empty, filled
+):
+    source = FORM.format(module=of.__name__.lower(), kind=of.__name__)
+    await store.do(fixed.plane("root", parallel.serve.async_.SOURCE, id="p"))
+    await store.do(fixed.cell("p", source, id="c"))
+    item = _item(of, key="k")
+    tab = _Tab(tmp_path / "area")
+    task = await _running(store, tab, blobs)
+    try:
+        # Nothing kept yet: a new item's form, its drop zone taking the kind's files.
+        await _until(lambda: {"prompt": empty} in tab.written("drop"))
+        assert {"accept": accept} in tab.written("drop")
+        assert not await store.read(item.exists())
+        await _listening()
+        tab.pick(("one.bin", "application/octet-stream", PDF))
+        first = await _settles(store, item.blob.fallback(""), bool)
+        assert await store.read(item.name) == "one.bin"
+        assert await _blob(store, blobs, first) == PDF
+        # Kept: the form edits it, a file dropped replacing its file.
+        await _until(lambda: {"prompt": filled} in tab.written("drop"))
+        await _until(lambda: "reset" in tab.ops("drop"))
+        tab.pick(("two.bin", "application/octet-stream", PNG))
+        second = await _settles(store, item.blob.fallback(""), lambda b: b not in ("", first))
+        assert await store.read(item.name) == "two.bin"
+        assert await _blob(store, blobs, second) == PNG
+        assert await _blob(store, blobs, first) == PDF
+        # Kept where the caller pointed it, nowhere else: the form adds nothing.
+        assert await store.read(nu.list(nuspace.Cell.from_id("c").collection(of).keys())) == ["k"]
+    finally:
+        task.cancel()
 
 
 # --- the single file cells ---------------------------------------------------------------
@@ -303,10 +392,10 @@ async def test_an_image_dropped_is_kept_in_the_blob_store_and_shown(store, tmp_p
         await _listening()
         tab.pick(("lizard.png", "image/png", PNG))
 
-        bid = await _settles(store, _item().blob.fallback(""), bool)
-        assert await store.read(_item().name) == "lizard.png"
-        assert await store.read(_item().mime) == "image/png"
-        assert await store.read(_item().size) == len(PNG)
+        bid = await _settles(store, _item(Image).blob.fallback(""), bool)
+        assert await store.read(_item(Image).name) == "lizard.png"
+        assert await store.read(_item(Image).mime) == "image/png"
+        assert await store.read(_item(Image).size) == len(PNG)
         assert await _blob(store, blobs, bid) == PNG
 
         src = f"/blobs/{bid}"
@@ -330,11 +419,13 @@ async def test_a_file_dropped_over_one_replaces_it_and_the_old_blob_stays(store,
         await _until(lambda: tab.has("drop"))
         await _listening()
         tab.pick(("one.png", "image/png", PNG))
-        first = await _settles(store, _item().blob.fallback(""), bool)
+        first = await _settles(store, _item(Image).blob.fallback(""), bool)
         await _until(lambda: "reset" in tab.ops("drop"))
         tab.pick(("two.png", "image/png", PNG[::-1]))
-        second = await _settles(store, _item().blob.fallback(""), lambda b: b not in ("", first))
-        assert await store.read(_item().name) == "two.png"
+        second = await _settles(
+            store, _item(Image).blob.fallback(""), lambda b: b not in ("", first)
+        )
+        assert await store.read(_item(Image).name) == "two.png"
         assert await _blob(store, blobs, second) == PNG[::-1]
         assert await _blob(store, blobs, first) == PNG
         await _until(lambda: {"src": f"/blobs/{second}"} in tab.written("image"))
@@ -350,7 +441,7 @@ async def test_a_file_written_by_a_program_draws_by_its_type(store, tmp_path, bl
         await _until(lambda: tab.has("drop"))
         await _listening()
         held = {"blob": "b1", "name": "notes.pdf", "mime": "application/pdf", "size": 3009}
-        await store.do(_item().set(held))
+        await store.do(_item(Image).set(held))
         want = {
             "src": "/blobs/b1",
             "name": "notes.pdf",
@@ -366,15 +457,15 @@ async def test_a_file_written_by_a_program_draws_by_its_type(store, tmp_path, bl
 
 
 @pytest.mark.parametrize(
-    ("spec", "accept", "name", "mime", "slot"),
+    ("spec", "of", "accept", "name", "mime", "slot"),
     [
-        (video.CELL, "video/*", "clip.mp4", "video/mp4", "video"),
-        (audio.CELL, "audio/*", "take.mp3", "audio/mpeg", "audio"),
-        (file.CELL, "", "notes.pdf", "application/pdf", "file"),
+        (video.CELL, Video, "video/*", "clip.mp4", "video/mp4", "video"),
+        (audio.CELL, Audio, "audio/*", "take.mp3", "audio/mpeg", "audio"),
+        (file.CELL, File, "", "notes.pdf", "application/pdf", "file"),
     ],
 )
 async def test_each_single_file_cell_takes_its_kind_and_draws_it(
-    store, tmp_path, blobs, spec, accept, name, mime, slot
+    store, tmp_path, blobs, spec, of, accept, name, mime, slot
 ):
     await _spec_cell(store, spec)
     tab = _Tab(tmp_path / "area")
@@ -383,9 +474,12 @@ async def test_each_single_file_cell_takes_its_kind_and_draws_it(
         await _until(lambda: {"accept": accept} in tab.written("drop"))
         await _listening()
         tab.pick((name, mime, PDF))
-        bid = await _settles(store, _item().blob.fallback(""), bool)
+        bid = await _settles(store, _item(of).blob.fallback(""), bool)
         assert await _blob(store, blobs, bid) == PDF
         await _until(lambda: any(w.get("src") == f"/blobs/{bid}" for w in tab.written(slot)))
+        # Kept as its own kind only: no other kind holds an item of the cell.
+        held = nuspace.State.entities.keys()
+        assert await store.read(nu.list(held)) == [nuspace.entity.kind_name(of)]
     finally:
         task.cancel()
 
@@ -415,9 +509,9 @@ async def test_a_mic_take_is_kept_in_the_blob_store_and_plays_above(store, tmp_p
         await _listening()
         tab.pick(("recording-2026-11-17-140322.webm", "audio/webm", WEBM))
 
-        bid = await _settles(store, _item().blob.fallback(""), bool)
-        assert await store.read(_item().name) == "recording-2026-11-17-140322.webm"
-        assert await store.read(_item().mime) == "audio/webm"
+        bid = await _settles(store, _item(Audio).blob.fallback(""), bool)
+        assert await store.read(_item(Audio).name) == "recording-2026-11-17-140322.webm"
+        assert await store.read(_item(Audio).mime) == "audio/webm"
         assert await _blob(store, blobs, bid) == WEBM
         await _until(lambda: any(w.get("src") == f"/blobs/{bid}" for w in tab.written("audio")))
         # The bar went up and away; the recorder let the take go, ready for the next.
@@ -436,11 +530,13 @@ async def test_a_mic_take_over_a_kept_one_replaces_it(store, tmp_path, blobs):
         await _until(lambda: tab.has("take"))
         await _listening()
         tab.pick(("one.webm", "audio/webm", WEBM))
-        first = await _settles(store, _item().blob.fallback(""), bool)
+        first = await _settles(store, _item(Audio).blob.fallback(""), bool)
         await _until(lambda: "reset" in tab.ops("take"))
         tab.pick(("two.webm", "audio/webm", WEBM[::-1]))
-        second = await _settles(store, _item().blob.fallback(""), lambda b: b not in ("", first))
-        assert await store.read(_item().name) == "two.webm"
+        second = await _settles(
+            store, _item(Audio).blob.fallback(""), lambda b: b not in ("", first)
+        )
+        assert await store.read(_item(Audio).name) == "two.webm"
         assert await _blob(store, blobs, second) == WEBM[::-1]
         assert await _blob(store, blobs, first) == WEBM
     finally:
@@ -469,8 +565,8 @@ async def test_a_camera_photo_is_kept_and_the_camera_waits_behind_a_button(store
         await _listening()
         tab.pick(("photo-2026-11-17-140322.jpg", "image/jpeg", PNG))
 
-        bid = await _settles(store, _item().blob.fallback(""), bool)
-        assert await store.read(_item().mime) == "image/jpeg"
+        bid = await _settles(store, _item(Image).blob.fallback(""), bool)
+        assert await store.read(_item(Image).mime) == "image/jpeg"
         assert await _blob(store, blobs, bid) == PNG
         await _until(lambda: {"src": f"/blobs/{bid}"} in tab.written("image"))
         # Kept: the camera goes behind the button.
@@ -484,6 +580,37 @@ async def test_a_camera_photo_is_kept_and_the_camera_waits_behind_a_button(store
         tab.notify(tab.path("take"), {"event": "status", "status": "live", "error": ""})
         tab.notify(tab.path("take"), {"event": "status", "status": "idle", "error": ""})
         await _until(lambda: _seen(tab, "take") is False and _seen(tab, "again") is True)
+    finally:
+        task.cancel()
+
+
+async def test_a_camera_keeps_a_photo_as_an_image_and_a_video_as_a_video(store, tmp_path, blobs):
+    await _spec_cell(store, camera.CELL)
+    tab = _Tab(tmp_path / "area", given="take")
+    task = await _running(store, tab, blobs)
+    try:
+        await _until(lambda: "display" in tab.ops("take"))
+        await _listening()
+        tab.pick(("photo.jpg", "image/jpeg", PNG))
+        photo = await _settles(store, _item(Image).blob.fallback(""), bool)
+        await _until(lambda: _seen(tab, "again") is True)
+
+        # Video mode: nothing kept in it yet, so the camera shows at once.
+        await store.do(_shot().mode.set("video"))
+        await _until(lambda: {"mode": "video"} in tab.written("take"))
+        await _until(lambda: _seen(tab, "take") is True)
+        await _listening()
+        tab.pick(("clip.webm", "video/webm", WEBM))
+        clip = await _settles(store, _item(Video).blob.fallback(""), bool)
+        assert await store.read(_item(Video).mime) == "video/webm"
+        await _until(lambda: {"src": f"/blobs/{clip}"} in tab.written("video"))
+        # The photo stays an Image, untouched.
+        assert await store.read(_item(Image).blob) == photo
+
+        # Back to photo mode: the photo drawn again.
+        drawn = tab.written("image").count({"src": f"/blobs/{photo}"})
+        await store.do(_shot().mode.set("photo"))
+        await _until(lambda: tab.written("image").count({"src": f"/blobs/{photo}"}) > drawn)
     finally:
         task.cancel()
 
@@ -506,7 +633,7 @@ async def test_a_camera_mode_is_kept_in_the_cell_and_names_its_button(store, tmp
 
 
 def _files(cell: str = "c") -> nu.Nu:
-    return entries(FileContent, cell)
+    return nuspace.Cell.from_id(cell).collection(File)
 
 
 def _keys(cell: str = "c") -> nu.Nu:

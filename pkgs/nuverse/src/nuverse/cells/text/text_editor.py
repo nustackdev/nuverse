@@ -1,12 +1,11 @@
-"""A text editor cell: one editable markdown surface over a Text item, kept live both ways.
+"""A text editor cell: one editable markdown surface over a text, kept live both ways.
 
 Registered as ``nuverse.text``, a ``prose`` Cell and that class's default:
 typing on a plane's input line starts one, and its cells are written like a
 document. The class holds it to one markdown document and a markdown value,
 so it draws the surface alone, no Config:
-it edits the cell's own ``value``, a
-:class:`~nuverse.contents.text.TextContent` item, unless a program points
-it elsewhere through its :class:`~._editing.Target`.
+it edits a :class:`~.._editing.Text` in the cell's own State, unless a
+program points it at another cell through its :class:`~.._editing.Target`.
 """
 
 from __future__ import annotations
@@ -17,17 +16,16 @@ import nustd.ui
 from nuspace.specs import CellSpec
 from nuverse import installs
 
-from ...contents.text import Text, TextContent
 from .. import source
-from .._editing import editing
+from .._editing import Text, editing, state
 
 
 __all__ = ["CELL", "out"]
 
 
 def _edit(item: Text) -> nu.Nu:
-    """The item's markdown on the surface, both ways."""
-    text, body = item.value, nustd.ui.MarkdownRef("text")
+    """The markdown on the surface, both ways."""
+    text, body = item.text, nustd.ui.MarkdownRef("text")
     return (
         body.set(text.fallback(""))
         >> body.set_readonly(False)
@@ -45,15 +43,15 @@ def _edit(item: Text) -> nu.Nu:
 
 
 def out() -> nu.Nu:
-    """The editor over the cell's item, for as long as the cell runs."""
+    """The editor over the cell's text, for as long as the cell runs."""
     # Brackets placed per step: each read and each keystroke's write is its own.
-    return nuspace.bracketed(editing(TextContent, _edit))
+    return nuspace.bracketed(editing(state(Text), _edit))
 
 
 CELL = CellSpec(
     "text",
     "Prose",
-    description="Text a person reads and edits, markdown kept as text content.",
+    description="Text a person reads and edits, kept as markdown.",
     group="Text",
     icon="type",
     tags=("default-for-prose",),

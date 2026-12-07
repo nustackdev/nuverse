@@ -1,4 +1,4 @@
-"""Search: a content search is a plane that runs once, and a web plane that asks and shows them.
+"""Search: an Entity search is a plane that runs once, and a web plane that asks and shows them.
 
 Search is by kind, never by CellSpec or by who made a cell. Three parts,
 all planes and cells:
@@ -6,40 +6,40 @@ all planes and cells:
 - **a search**: a plane under the service plane :data:`SEARCHES`, made by
   :func:`search`. Not on the web. What it asks is plain data, per kind name
   the ``match`` keywords given, kept in its plane state (:class:`Search`),
-  and its one cell, named :data:`CELL`, looks: per kind it walks the
-  nodes holding items of it, cells, planes and the root plane (the
-  space's own) (:func:`walk`), skipping removed ones, checks each item
-  with the kind's ``match`` and appends the hits, a commit per node, so a
-  reader sees them land. A hit is the item's address, ``{kind, node,
-  key}`` (:class:`Hit`). It stamps ``finished_at`` once it is through, then ends,
+  and its one cell, named :data:`CELL`, looks: per kind it scans every
+  item of it with the kind's ``match`` (``nuspace.entity.search``, removed
+  nodes skipped) and appends the hits, a commit per kind, so a reader sees
+  them land. A hit is the item's address, ``{kind, node, key}``
+  (:class:`Hit`). It stamps ``finished_at`` once it is through, then ends,
   and its run with it. The plane stays: it is the record.
 - **what is searched**: every item of the kinds asked, wherever it lives.
   A keyword left out stays ``UNSET``, so ``match`` checks only what was
   asked, and a kind asked nothing lists all its items.
 - **the viewer**: the plane the ``search`` role names, a system web
   plane like home. Its ``form`` cell asks: a query bar of the installed
-  kinds, the picked kind's first text keyword and a Search button, its
-  other keywords on a line under it. Its ``pick`` cell heads the results
+  kinds with a ``match`` and a ``search_form``, the picked kind's search
+  form, and a Search button. The kind draws its filters
+  (:class:`~nuspace.entity.SupportsSearchForm`), in a form whose values
+  are its ``match`` keywords (:func:`keywords`); the viewer never reads a
+  signature. Its ``pick`` cell heads the results
   with the searches, newest first, and its ``results`` cell draws the
-  picked one's hits, live, a table row each: its kind's ``render_hit``,
-  the kind, where the item lives. The kinds are read from the installed
+  picked one's hits, live, a table row each: its kind's ``str`` (else its
+  ``repr`` as text), the kind, where the item lives. The kinds are read from the installed
   specs where the cell is built (:func:`kinds`), never from the store.
 
 A search's cell runs on a worker, where the host's registry is not. Its
 prog names the request, and each kind is found there by its registered
-name, through its installed spec (:func:`~nuspace.specs.content_spec`).
+name, through its installed spec (:func:`~nuspace.specs.entity_spec`).
 Like a system plane's prog, it is a thin shim over this module.
 
-Content search reads every item of a kind: there is no index for it yet.
+An Entity search reads every item of a kind: there is no index for it yet.
 
 Workers import this module: nothing here may pull in a server.
 """
 
 from __future__ import annotations
 
-import inspect
 import re
-from dataclasses import asdict
 from typing import TYPE_CHECKING, Any
 
 import nu
@@ -47,23 +47,28 @@ import nuspace
 import nustd.kv
 import nustd.time
 from nu.lang import UNSET, Unset
+from nuspace.entity import SupportsMatch, SupportsSearchForm
+from nuspace.entity import search as entities
 from nuspace.kernel.init import install as installed
 from nuspace.kernel.init import plane_named
 from nuspace.ops.brackets import atomic
 from nuspace.ops.node import free_name
-from nuspace.shapes import content
-from nuspace.shapes.content import address
 from nuspace.shapes.node import NOOP
-from nuspace.specs import PlaneSpec, content_spec, content_specs, registered_name, short_name
+from nuspace.specs import (
+    EntitySpec,
+    PlaneSpec,
+    entity_spec,
+    entity_specs,
+    registered_name,
+    short_name,
+)
 from nuverse.progs import parallel
 
 from .. import roles
 
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Mapping
-
-    from nuspace.shapes.content import Content
+    from collections.abc import Mapping
 
 
 __all__ = [
@@ -80,17 +85,18 @@ __all__ = [
     "SEARCHES",
     "Describe",
     "Hit",
+    "Keywords",
     "Search",
     "Source",
     "describe",
     "folder",
     "install",
     "install_searches",
+    "keywords",
     "kinds",
     "run",
     "search",
     "source",
-    "walk",
 ]
 
 
@@ -117,7 +123,7 @@ BY = "search"
 
 
 class Hit(nu.Shape):
-    """One hit: the item's address. ``node`` holds it, ``key`` is the item's content key."""
+    """One hit: the item's address. ``node`` holds it, ``key`` is the item's key in its collection."""
 
     kind = nustd.kv.StrRef.slot()
     node = nustd.kv.StrRef.slot()
@@ -139,46 +145,28 @@ class Search(nu.Shape):
     hits = nustd.kv.ListRef.slot(Hit)
 
 
-# --- Walking a kind ---------------------------------------------------------------------
+# --- Asking a kind ----------------------------------------------------------------------
 
 
-def _asked(kind: type[Content[Any]], keywords: Mapping[str, Any]) -> dict[str, Any]:
-    """The keywords ``kind``'s ``match`` takes, the rest dropped: a form older than the kind asks no more."""
-    params = inspect.signature(kind.match).parameters
-    if any(p.kind is inspect.Parameter.VAR_KEYWORD for p in params.values()):
-        return dict(keywords)
-    return {k: v for k, v in keywords.items() if k in params}
+def keywords(values: object) -> dict[str, Any]:
+    """A search form's values as ``match``'s keywords: text stripped, a filter left blank dropped.
 
-
-def walk(
-    kind: type[Content[Any]],
-    keywords: Mapping[str, Any],
-    found: Callable[[nu.StrArg, nu.ObjectRef], nu.Nu],
-) -> nu.Nu:
-    """Every item of one kind searched: node by node, each node holding items of it.
-
-    Only the kind's holders are read (:func:`~nuspace.shapes.content.holders`),
-    in id order: cells, then planes, then root (the space's own). A removed
-    node is skipped. Per node its matches are read in a snapshot of their
-    own (:func:`~nuspace.shapes.content.matched`), then handed to ``found``
-    with the node, so nothing is held open across the walk. The keywords
-    are filtered to what ``match`` takes (:func:`_asked`).
-
-    Args:
-        kind: The kind.
-        keywords: ``match``'s keywords; one left out stays ``UNSET``.
-        found: ``(node, keys)`` to what is done with one node's hits, its
-            keys a list, possibly empty. Its writes are its own to bracket.
+    Blank is empty text, no value (an empty number) or a switch off, so
+    ``match`` is asked only what was filled in. A switch asks when on.
     """
-    question = _asked(kind, keywords)
+    if not isinstance(values, dict):
+        return {}
+    asked: dict[str, Any] = {}
+    for key, value in values.items():
+        given = value.strip() if isinstance(value, str) else value
+        if given is None or given is False or given == "":
+            continue
+        asked[str(key)] = given
+    return asked
 
-    def one(node: nu.StrArg) -> nu.Nu:
-        hits = atomic(content.matched(kind, node, question).to_list())
-        return nu.let(lambda keys: found(node, keys), keys=hits)
 
-    there = lambda at: nuspace.cell.exists(nuspace.Cell.from_id(at))  # noqa: E731
-    held = atomic(content.holders(kind).iter().filter(there).to_list())
-    return nu.ForEachDo(held, lambda at: one(nu.Str(at)))
+#: :func:`keywords` of a form's values read at run time.
+Keywords = nu.host(keywords, name="SearchKeywords")
 
 
 # --- The search's own cell --------------------------------------------------------------
@@ -189,36 +177,37 @@ def _found() -> Search:
     return nuspace.Cell.from_entry(nuspace.Here.cell).parent().state(Search)
 
 
-def _hits(kind: type[Content[Any]], node: nu.StrArg, keys: nu.ObjectRef) -> nu.Nu:
-    """One node's hits appended, in one commit, when there are any."""
-
-    def one(item: nu.Nu) -> nu.Nu:
-        return _found().hits.append(address(kind, node, nu.Str(item)))
-
-    hits = atomic(nu.ForEachDo(nu.List(keys), one))
-    return nu.IfDo(nu.List(keys).len() > 0, hits)
+def _hits(hits: nu.ObjectRef) -> nu.Nu:
+    """One kind's hits appended, in one commit, when there are any."""
+    held = nu.List(hits)
+    appended = atomic(nu.ForEachDo(held, lambda hit: _found().hits.append(hit)))
+    return nu.IfDo(held.len() > 0, appended)
 
 
 def run(request: Mapping[str, Mapping[str, Any]]) -> nu.Nu:
-    """A search's cell: each kind asked, its hits appended as they turn up, then ``finished_at``.
+    """A search's cell: each kind asked, its hits appended as each kind is through, then ``finished_at``.
 
-    Each node's read is a snapshot of its own and its hits one commit, so
-    nothing is held open across the walk and a reader sees hits land one
-    node at a time. ``finished_at`` is stamped however the walk ends, a
-    failure or an interrupt included.
+    Each kind is one full scan (``nuspace.entity.search``) in a snapshot of
+    its own, then its hits one commit, so a reader sees them land a kind at
+    a time. ``finished_at`` is stamped however the scan ends, a failure or
+    an interrupt included.
 
     Args:
-        request: Per kind name, the ``match`` keywords given; a keyword left
-            out stays ``UNSET``. A name no installed kind registers under
-            is not searched.
+        request: Per kind name, the ``match`` keywords given, passed as
+            they are; a keyword left out stays ``UNSET``. A name no
+            installed kind registers under, or a kind with no ``match``, is
+            not searched.
     """
     kinds: list[nu.Nu] = []
     for name, keywords in request.items():
         try:
-            kind = content_spec(name).kind
+            kind = entity_spec(name).kind
         except LookupError:
             continue
-        kinds.append(walk(kind, keywords, lambda node, ids, kind=kind: _hits(kind, node, ids)))
+        if not isinstance(kind, SupportsMatch):
+            continue
+        found = atomic(entities(kind, **keywords))
+        kinds.append(nu.let(_hits, hits=found))
     walked = nu.Sequential(*kinds) if kinds else nu.Noop()
     return nu.TryCatch(walked, finally_=atomic(_found().finished_at.set(nustd.time.time())))
 
@@ -243,7 +232,7 @@ def source(request: Mapping[str, Mapping[str, Any]]) -> str:
 def describe(request: Mapping[str, Mapping[str, Any]]) -> str:
     """What a search is called, a name: each kind, short, and what was asked of it.
 
-    ``{"nuverse.Text": {"text": "tomato"}}`` reads ``Text-tomato``: the
+    ``{"nuverse.File": {"text": "tomato"}}`` reads ``File-tomato``: the
     kind's label, off its spec (the name's last part for a kind not
     installed), a number or another value as ``min-10``, a switch on as its
     keyword, and a kind asked nothing as ``all``. Every run of characters a
@@ -258,7 +247,7 @@ def describe(request: Mapping[str, Mapping[str, Any]]) -> str:
     parts = []
     for name, keywords in request.items():
         try:
-            short = content_spec(name).label
+            short = entity_spec(name).label
         except LookupError:
             short = short_name(name)
         asked = ", ".join(said(k, v) for k, v in keywords.items()) or "all"
@@ -267,17 +256,17 @@ def describe(request: Mapping[str, Mapping[str, Any]]) -> str:
     return re.sub(r"[^A-Za-z0-9_.-]+", "-", said_all).strip("-.") or "search"
 
 
-def kinds() -> dict[str, dict[str, Any]]:
-    """Every installed kind by name, as the viewer offers it: ``{label, fields}``, plain data.
+def kinds() -> dict[str, EntitySpec]:
+    """Every installed kind the viewer offers, by name: its spec, for a kind with ``match`` and ``search_form``.
 
-    ``label`` is its spec's, ``fields`` its search form, ``{name, input,
-    label}`` per ``match`` keyword, in order (:meth:`~nuspace.shapes.Content.form`).
-    Built in whatever process asks, from the installed specs
-    (:func:`~nuspace.specs.content_specs`).
+    Read in whatever process asks, from the installed specs
+    (:func:`~nuspace.specs.entity_specs`). A kind with ``match`` alone is
+    still searched when asked (:func:`run`), only not offered.
     """
     return {
-        name: {"label": spec.label, "fields": [asdict(f) for f in spec.kind.form()]}
-        for name, spec in content_specs().items()
+        name: spec
+        for name, spec in entity_specs().items()
+        if isinstance(spec.kind, SupportsMatch) and isinstance(spec.kind, SupportsSearchForm)
     }
 
 
@@ -358,9 +347,10 @@ import nu
 import nustd.kv
 import nustd.ui as ui
 import nuspace
+from nuspace.web.utils import rooted
 from nuverse.system_planes.search import plane as search
 
-# Every installed kind, read off the registry as the cell is built: name to {label, fields}.
+# Every kind offered, read off the registry as the cell is built: name to spec.
 KINDS = search.kinds()
 
 
@@ -376,17 +366,16 @@ class View(nu.Shape):
     ask = ui.CardRef.slot(size="sm")
 
 
-# The query bar: the kind, its main question, the button. The kind's other
-# filters sit on a line under it. Each kind's parts are drawn once and shown
-# while it is the kind picked, so what was typed for one stays when it comes back.
-BAR = View.ask[0].to(ui.RowRef.slot(gap=2, grow={1: 1}, basis={0: 160, 1: 200}))
+# The query bar: the kind, its search form, the button. Each kind's form is
+# drawn once and shown while it is the kind picked, so what was typed for one
+# stays when it comes back.
+BAR = View.ask[0].to(ui.RowRef.slot(gap=2, grow={1: 1}, basis={0: 160, 1: 200}, align="start"))
 KIND = BAR[0].to(ui.SelectRef)
-MAIN = BAR[1].to(ui.ColumnRef.slot(gap=0))
+FORMS = BAR[1].to(ui.ColumnRef.slot(gap=0))
 GO = BAR[2].to(ui.ButtonRef.slot(label="Search", icon="search"))
-MORE = View.ask[1].to(ui.ColumnRef.slot(gap=0))
-NONE = View.ask[2].to(
+NONE = View.ask[1].to(
     ui.EmptyStateRef.slot(
-        label="No content kinds installed",
+        label="No searchable kinds installed",
         description="Search finds the items of the kinds extensions register. Install one to search it.",
         icon="search-x",
         size="sm",
@@ -394,59 +383,35 @@ NONE = View.ask[2].to(
 )
 
 
-def primary(kind):
-    # The field the bar asks with: the kind's first text one, None when it has none.
-    return next((f for f in kind["fields"] if f["input"] == "text"), None)
+def form(i):
+    # A kind's form: the filters its search_form draws, its values the kind's match keywords.
+    return FORMS[i].to(ui.FormRef.slot(gap=2))
 
 
-def filters(i):
-    # One kind's other filters, on the line under the bar, sharing its width; stacked when narrow.
-    return MORE[i].to(ui.RowRef.slot(gap=4, align="end", stack_below=320))
-
-
-def control(i, kind, f):
-    # A filter's input: the main one in the bar, the others labelled under it.
-    if f is primary(kind):
-        return MAIN[i].to(ui.InputRef.slot(placeholder="Search by " + f["label"].lower()))
-    field = filters(i)[f["name"]].to(ui.FieldRef.slot(label=f["label"]))
-    if f["input"] == "number":
-        return field.control.to(ui.InputRef.slot(type="number", placeholder="Any"))
-    if f["input"] == "switch":
-        return field.control.to(ui.SwitchRef)
-    return field.control.to(ui.InputRef.slot(placeholder="Anything"))
-
-
-def draw_kind(i, kind):
-    blank = [control(i, kind, f).init() for f in kind["fields"]]
-    if primary(kind) is None:
-        said = "Asks nothing: lists every item" if not kind["fields"] else "Set the filters below"
-        blank.insert(0, MAIN[i].to(ui.TextRef.slot(tone="muted", size="sm")).set(said))
-    return nu.Sequential(*blank)
+def draw_kind(i, spec):
+    return nu.shape.reroot(spec.kind.search_form(), form(i), rooted=rooted)
 
 
 def show(kind):
-    # The picked kind's parts shown, every other kind's hidden.
-    each = []
-    for i, (name, k) in enumerate(KINDS.items()):
-        parts = [MAIN[i]]
-        if any(f is not primary(k) for f in k["fields"]):
-            parts.append(filters(i))
-        for part in parts:
-            each.append(nu.IfDo(kind == name, part.display(), part.hide()))
+    # The picked kind's form shown, every other kind's hidden.
+    each = [
+        nu.IfDo(kind == name, form(i).display(), form(i).hide())
+        for i, name in enumerate(KINDS)
+    ]
     return nu.Sequential(*each) if each else nu.Noop()
 
 
 def draw():
     if not KINDS:
-        return BAR.hide() >> MORE.hide() >> NONE.init()
-    options = [{"value": name, "label": kind["label"]} for name, kind in KINDS.items()]
+        return BAR.hide() >> NONE.init()
+    options = [{"value": name, "label": spec.label} for name, spec in KINDS.items()]
     names = nu.List(nu.Literal(list(KINDS)))
     kept = nuspace.atomic(ASKED.kind.fallback(""))
     kind = nu.If(names.contains(kept), kept, next(iter(KINDS)))
-    kinds = nu.Sequential(*[draw_kind(i, k) for i, k in enumerate(KINDS.values())])
+    kinds = nu.Sequential(*[draw_kind(i, spec) for i, spec in enumerate(KINDS.values())])
 
     def picked(k):
-        # Hidden before drawn, so another kind's parts never flash.
+        # Hidden before drawn, so another kind's form never flashes.
         shown = show(nu.Str(k)) >> kinds
         return shown >> KIND.set_options(options) >> KIND.set(k) >> GO.init()
 
@@ -460,48 +425,28 @@ def pick():
 
 class Building(nu.Shape):
     # The request as it is read off the form.
-    keywords = nu.DictRef.slot(object)
     request = nu.DictRef.slot(object)
 
 
-def read_field(i, kind, f):
-    put, given = Building.keywords[f["name"]], control(i, kind, f)
-    if f["input"] == "number":
-        number = nu.Str(given).fallback("").strip()
-        return nu.IfDo(number != "", put.set(nu.float(number)))
-    if f["input"] == "switch":
-        return nu.IfDo(nu.bool(given).fallback(False), put.set(True))
-    text = nu.Str(given).fallback("").strip()
-    return nu.IfDo(text != "", put.set(text))
-
-
 def asked(kind):
-    # The picked kind's filters read into its request.
+    # The picked kind's form read, its values the kind's keywords.
     chosen = nu.Noop()
-    for i, (name, k) in reversed(list(enumerate(KINDS.items()))):
-        reads = [read_field(i, k, f) for f in k["fields"]]
-        read = nu.Sequential(*reads) if reads else nu.Noop()
-        filled = read >> Building.request[name].set(Building.keywords.extract())
-        chosen = nu.IfDo(kind == name, filled, chosen)
+    for i, name in reversed(list(enumerate(KINDS))):
+        read = Building.request[name].set(search.Keywords(form(i).values()))
+        chosen = nu.IfDo(kind == name, read, chosen)
     return chosen
 
 
 def go():
     kind = nu.Str(KIND)
     made = asked(kind) >> search.search(Building.request.extract())
-    building = nu.let(Building, made, keywords=nu.Dict.of(), request=nu.Dict.of())
+    building = nu.let(Building, made, request=nu.Dict.of())
     return nu.IfDo(kind != "", building)
 
 
 def asks():
-    # Search, or Enter in any of the kinds' text and number filters.
-    typed = [
-        control(i, k, f).on_submit()
-        for i, k in enumerate(KINDS.values())
-        for f in k["fields"]
-        if f["input"] != "switch"
-    ]
-    return nu.OnAny(GO.on_click(), *typed)
+    # Search, or Enter in any kind's form.
+    return nu.OnAny(GO.on_click(), *[form(i).on_submit() for i in range(len(KINDS))])
 
 
 def out():
@@ -604,20 +549,23 @@ import nustd.kv
 import nustd.ui as ui
 import nuspace
 import nuspace.web as web
+from nuspace.entity import SupportsRepr, SupportsStr, collection
 from nuspace.shapes import ROOT
-from nuspace.shapes.content import entries
-from nuspace.specs import content_specs
+from nuspace.specs import entity_specs
 from nuspace.utils.tree import parent_of
 from nuverse.system_planes.search import plane as search
-from nuspace.web.utils import rooted
 
 #: Hits drawn at most. The rest are counted.
 SHOWN = 200
 
 # Every installed kind's label, read off the registry as the cell is built.
-LABELS = nu.Dict(nu.Literal({name: kind["label"] for name, kind in search.kinds().items()}))
-# Every installed kind, read off the registry as the cell is built: a hit draws with one of them.
-KINDS = {name: spec.kind for name, spec in content_specs().items()}
+LABELS = nu.Dict(nu.Literal({name: spec.label for name, spec in entity_specs().items()}))
+# Every installed kind with a str or a repr, read off the registry as the cell is built.
+KINDS = {
+    name: spec.kind
+    for name, spec in entity_specs().items()
+    if isinstance(spec.kind, (SupportsStr, SupportsRepr))
+}
 
 
 class Chosen(nu.Shape):
@@ -640,7 +588,7 @@ SINCE = SUMMARY[2].to(ui.TextRef.slot(size="sm", tone="muted"))
 WHEN = SUMMARY[3].to(ui.RelativeTimeRef)
 EMPTY = View.results[1].to(ui.EmptyStateRef.slot(icon="search", size="sm"))
 WAITING = View.results[2].to(ui.SkeletonRef.slot(lines=3))
-# The hits, a row each: what the kind draws, the kind, where it lives.
+# The hits, a row each: the item as text, the kind, where it lives.
 HITS = View.results[3].to(
     ui.TableRef.slot(columns=[{"label": "Hit"}, {"label": "Kind"}, {"label": "Where"}], label="Hits")
 )
@@ -651,11 +599,20 @@ def of(sel):
     return nuspace.Cell.from_id(sel).state(search.Search)
 
 
-def drawing(kind, at, key):
-    # A hit's render_hit, one branch per installed kind, picked by the hit's
-    # own. An unknown one raises, and the hit says so.
-    kinds = {name: found.render_hit(entries(found, at)[key]) for name, found in KINDS.items()}
-    unknown = nu.Raise(nu.Str("No content kind ") + kind + " installed", exc_cls=LookupError)
+def text(found, item):
+    # The item as one line of text: its kind's str, else its repr as text, as Python's does.
+    return found.str(item) if isinstance(found, SupportsStr) else nu.str(found.repr(item))
+
+
+def drawing(kind, at, key, into):
+    # A hit's text set into ``into``, one branch per installed kind, picked
+    # by the hit's own, read in one snapshot. An unknown one raises, and the
+    # hit says so.
+    kinds = {
+        name: into.set(nuspace.atomic(text(found, collection(found, at)[key])))
+        for name, found in KINDS.items()
+    }
+    unknown = nu.Raise(nu.Str("No kind ") + kind + " installed that draws a hit", exc_cls=LookupError)
     return nu.SwitchDo(kind, kinds, default=unknown)
 
 
@@ -695,10 +652,8 @@ def hit(i, h):
             >> where[1].to(ui.TextRef.slot(size="xs", tone="muted")).set(said)
         )
 
-    # One draw of what the item holds now, in one snapshot. The kind draws
-    # bare ui: placed under the hit's item here, it lands with the rest of
-    # the cell's ui.
-    drawn = nuspace.atomic(nu.shape.reroot(drawing(kind, at, key), item, rooted=rooted))
+    # What the item holds now, as text, under the hit's item.
+    drawn = drawing(kind, at, key, item[0].to(ui.TextRef.slot()))
     note = body[1].to(ui.TextRef.slot(size="sm", tone="danger"))
     failed = lambda err: note.set(nu.Str("Cannot draw this hit: ") + nu.str(err))
     return nu.let(head, found=place) >> nu.TryCatch(drawn, catch=failed)
@@ -830,7 +785,7 @@ PLANE = PlaneSpec(
     ".search",
     NAME,
     icon=ICON,
-    description="Find content across the space.",
+    description="Find entities across the space.",
     autoseed=True,
     install=install,
 )

@@ -11,7 +11,7 @@ import asyncio
 
 import pytest
 from _support import fixed
-from _support.contents import NoteContent, PlainContent, registered, write
+from _support.entities import Note, Plain, registered, write
 from _support.made import MADE
 from _support.system import install_favorites, install_roles, install_searches
 
@@ -22,7 +22,6 @@ import nustd.kv
 import nuverse
 from nuspace.kernel.here import inside
 from nuspace.shapes import ROOT, Space
-from nuspace.shapes.content import address
 from nuspace.shapes.node import NOOP
 from nuspace.utils.tree import entry, parent_of
 from nustd.ui import Session
@@ -202,12 +201,12 @@ async def _garden(store) -> None:
     for c in ("c1", "c2"):
         await do(store, fixed.cell("p1", "x = 1", id=c, fabrics=[]))
     await store.run(
-        write(NoteContent, "c1", "a", body="Tomato needs sun", stars=4.0)
-        >> write(NoteContent, "c1", "b", body="Basil", stars=1.0, done=True)
-        >> write(NoteContent, "c2", "a", body="Buy TOMATO seeds", stars=2.0)
-        >> write(NoteContent, "p1", "t", body="Tomato plan", stars=5.0, done=True)
-        >> write(NoteContent, ROOT, "r", body="Read me")
-        >> write(PlainContent, "c1", "z", body="tomato, plainly")
+        write(Note, "c1", "a", body="Tomato needs sun", stars=4.0)
+        >> write(Note, "c1", "b", body="Basil", stars=1.0, done=True)
+        >> write(Note, "c2", "a", body="Buy TOMATO seeds", stars=2.0)
+        >> write(Note, "p1", "t", body="Tomato plan", stars=5.0, done=True)
+        >> write(Note, ROOT, "r", body="Read me")
+        >> write(Plain, "c1", "z", body="tomato, plainly")
     )
 
 
@@ -254,7 +253,7 @@ async def test_search_makes_a_plane_under_searches_its_state_and_its_run(store):
     assert await store.read(nuspace.run.any_live(pid)) is True
 
 
-async def test_the_cell_walks_cells_then_planes_then_the_space(store):
+async def test_the_cell_finds_hits_in_cells_planes_and_the_space(store):
     await _garden(store)
     pid = await _searched(store, {NOTE: {"text": "tomato"}})
     await _run(store, pid)
@@ -325,8 +324,8 @@ CHOSEN = nuspace.Cell.from_id(VIEWER).state(_Chosen)
 
 # Where the viewer's cells draw, as the browser is sent it.
 FORM_KIND = ("ask", "0", "0")
-FORM_MAIN = ("ask", "0", "1")
-FORM_MORE = ("ask", "1")
+FORM_FORMS = ("ask", "0", "1")
+FORM_NONE = ("ask", "1")
 PICK_SELECT = ("head", "1")
 RESULTS_STATE = ("results", "0", "0")
 RESULTS_COUNT = ("results", "0", "1")
@@ -355,22 +354,22 @@ def ours(monkeypatch):
 
 
 @pytest.mark.usefixtures("ours")
-async def test_the_form_offers_the_kinds_and_the_picked_ones_fields(store):
+async def test_the_form_offers_the_kinds_with_a_search_form_and_draws_each(store):
     await store.run(ensure())
     framed = await _framed(store, _viewer(search.FORM, "draw"))
     got = dict(framed)
     options = next(p for r, p in framed if r == FORM_KIND)
-    assert options == {
-        "options": [{"value": NOTE, "label": "Note"}, {"value": PLAIN, "label": "Plain note"}]
-    }
+    # Plain has a match but no search form: searched when asked, never offered.
+    assert options == {"options": [{"value": NOTE, "label": "Note"}]}
     assert got[FORM_KIND] == NOTE
-    # The note's first text keyword is the bar's own input, the rest are filters under it.
-    # Each control is drawn as declared (an init, no value), so what was typed stays.
-    assert got[(*FORM_MAIN, "0")] is None
-    assert got[(*FORM_MORE, "0", "min_stars", "control")] is None
-    assert got[(*FORM_MORE, "0", "done", "control")] is None
-    # A kind that asks nothing says so in the bar.
-    assert got[(*FORM_MAIN, "1")] == {"value": "Asks nothing: lists every item"}
+    # The note's filters, its own search form, drawn in the form named by its match keywords.
+    # Each is drawn as declared (an init, no value), so what was typed stays.
+    note = (*FORM_FORMS, "0")
+    assert got[(*note, "text")] is None
+    assert got[(*note, "min_stars", "control")] is None
+    assert got[(*note, "done", "control")] is None
+    # Shown (picked) before its filters are drawn, so no other kind's form flashes.
+    assert framed[0] == (note, None)
 
 
 async def test_the_form_says_so_when_no_kind_is_installed(store, monkeypatch):
@@ -378,34 +377,32 @@ async def test_the_form_says_so_when_no_kind_is_installed(store, monkeypatch):
     await store.run(ensure())
     got = await _frames(store, _viewer(search.FORM, "out"))
     # The empty state is drawn as declared, and the bar never is.
-    assert ("ask", "2") in got
+    assert FORM_NONE in got
     assert FORM_KIND not in got
 
 
 @pytest.mark.usefixtures("ours")
 async def test_the_forms_button_makes_a_search_of_what_was_filled_in(store):
     await store.run(ensure())
-    values = {
-        FORM_KIND: NOTE,
-        (*FORM_MAIN, "0"): "  tomato ",
-        (*FORM_MORE, "0", "min_stars", "control"): "",
-        (*FORM_MORE, "0", "done", "control"): True,
-    }
+    note = (*FORM_FORMS, "0")
+    values = {FORM_KIND: NOTE, note: {"text": "  tomato ", "min_stars": None, "done": True}}
     await _framed(store, _viewer(search.FORM, "go"), values)
     kids = nuspace.plane.children(search.folder())
     (pid,) = await store.read(kids)
     state = nuspace.Cell.from_id(pid).state(search.Search)
     assert await store.read(state.request) == {NOTE: {"text": "tomato", "done": True}}
     assert await store.read(nuspace.cell.title(nuspace.Cell.from_id(pid))) == "Note-tomato-done"
-    stars = {
-        **values,
-        (*FORM_MAIN, "0"): "",
-        (*FORM_MORE, "0", "min_stars", "control"): "3",
-    }
+    stars = {**values, note: {"text": "", "min_stars": 3.0, "done": True}}
     await _framed(store, _viewer(search.FORM, "go"), stars)
     newest = (await store.read(kids))[-1]
     newest_state = nuspace.Cell.from_id(newest).state(search.Search)
     assert await store.read(newest_state.request) == {NOTE: {"min_stars": 3.0, "done": True}}
+
+
+def test_a_forms_values_ask_only_what_was_filled_in():
+    values = {"text": " basil ", "type": "", "min": None, "done": False, "on": True, "n": 0.0}
+    assert search.keywords(values) == {"text": "basil", "on": True, "n": 0.0}
+    assert search.keywords(None) == {}
 
 
 async def test_pick_lists_searches_newest_first_and_shows_the_newest(store):
@@ -455,14 +452,14 @@ async def test_results_follow_hits_as_they_land_and_end_once_done(store):
         await _until(lambda: session.last(RESULTS_COUNT) == {"value": "0 hits"})
         assert session.last(RESULTS_STATE) == {"label": "Searching", "tone": "info"}
         assert not task.done()
-        await do(store, state.hits.append(address(NoteContent, "c1", "a")))
+        await do(store, state.hits.append({"kind": NOTE, "node": "c1", "key": "a"}))
         await _until(lambda: session.last(RESULTS_COUNT) == {"value": "1 hit"})
         await do(store, state.finished_at.set(1.0))
         await asyncio.wait_for(task, 3.0)
         assert session.last(RESULTS_STATE) == {"label": "Done", "tone": "ok"}
         assert session.last(RESULTS_COUNT) == {"value": "1 hit"}
-        # Row 0 of the hits table: what the kind draws, its kind, where it lives.
-        assert session.last((*RESULTS_HITS, "0", "0", "0", "body")) == {"value": "Tomato needs sun"}
+        # Row 0 of the hits table: the kind's str, its kind, where it lives.
+        assert session.last((*RESULTS_HITS, "0", "0", "0", "0")) == {"value": "Tomato needs sun"}
         assert session.last((*RESULTS_HITS, "0", "1")) == {"label": "Note"}
         # The hit links to its cell's plane by permalink, titled with its name.
         link = session.last((*RESULTS_HITS, "0", "2", "0"))
@@ -474,16 +471,32 @@ async def test_results_follow_hits_as_they_land_and_end_once_done(store):
 
 @pytest.mark.parametrize(
     ("kind", "node", "said"),
-    [("testing.Gone", "c1", "No content kind testing.Gone installed")],
+    [("testing.Gone", "c1", "No kind testing.Gone installed that draws a hit")],
 )
 async def test_results_say_so_when_a_hit_cannot_be_drawn(store, kind, node, said):
     await _garden(store)
     pid = await _searched(store, {NOTE: {}})
     state = nuspace.Cell.from_id(pid).state(search.Search)
-    await do(store, state.hits.append(address(kind, node, "a")) >> state.finished_at.set(1.0))
+    await do(
+        store,
+        state.hits.append({"kind": kind, "node": node, "key": "a"}) >> state.finished_at.set(1.0),
+    )
     got = await _frames(store, _viewer(search.RESULTS, "shown", nu.Str(pid)))
     assert got[RESULTS_COUNT] == {"value": "1 hit"}
     assert got[(*RESULTS_HITS, "0", "0", "1")] == {"value": f"Cannot draw this hit: {said}"}
+
+
+async def test_a_hit_of_a_kind_without_str_shows_its_repr_as_text(store):
+    await _garden(store)
+    await store.run(write(Plain, "c1", "z", body="tomato, plainly"))
+    pid = await _searched(store, {NOTE: {}})
+    state = nuspace.Cell.from_id(pid).state(search.Search)
+    await do(
+        store,
+        state.hits.append({"kind": PLAIN, "node": "c1", "key": "z"}) >> state.finished_at.set(1.0),
+    )
+    got = await _frames(store, _viewer(search.RESULTS, "shown", nu.Str(pid)))
+    assert got[(*RESULTS_HITS, "0", "0", "0", "0")] == {"value": "{'body': 'tomato, plainly'}"}
 
 
 async def test_results_say_when_nothing_was_found_or_searched(store):
@@ -643,11 +656,11 @@ async def test_a_search_walks_only_the_live_holders_of_its_kind(store, monkeypat
         ops = ops >> fixed.cell("p", "s", id=c, name=c)
     await store.run(nuspace.atomic(ops))
     await store.run(
-        write(NoteContent, "c1", "a", body="tomato in a cell")
-        >> write(NoteContent, "c2", "a", body="tomato, removed")
-        >> write(NoteContent, "p", "t", body="tomato on a plane")
-        >> write(NoteContent, ROOT, "r", body="tomato in the space")
-        >> write(PlainContent, "o0", "z", body="tomato, plainly")
+        write(Note, "c1", "a", body="tomato in a cell")
+        >> write(Note, "c2", "a", body="tomato, removed")
+        >> write(Note, "p", "t", body="tomato on a plane")
+        >> write(Note, ROOT, "r", body="tomato in the space")
+        >> write(Plain, "o0", "z", body="tomato, plainly")
         >> nuspace.atomic(nuspace.cell.remove(nuspace.Cell.from_id("c2")))
     )
 
@@ -670,7 +683,7 @@ async def test_a_search_walks_only_the_live_holders_of_its_kind(store, monkeypat
     assert few == [(NOTE, "c1", "a"), (NOTE, "p", "t"), (NOTE, ROOT, "r")]
     # Thirty holders of another kind: the same hits, and nothing more scanned.
     for i in range(1, 30):
-        await store.run(write(PlainContent, f"o{i}", "z", body="tomato, plainly"))
+        await store.run(write(Plain, f"o{i}", "z", body="tomato, plainly"))
     many, many_reads = await searched("s2")
     assert many == few
     assert many_reads == few_reads > 0
