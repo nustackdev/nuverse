@@ -1,8 +1,9 @@
 """Kinds of Entity for the search tests. A module of its own so a worker can import it.
 
 ``Note`` asks three things, draws a filter for each in its search form, and
-draws a hit; ``Plain`` asks nothing, so a search of it lists every item. It
-draws no search form, so the viewer does not offer it, and no hit.
+reads as one line of text; ``Plain`` asks nothing, so a search of it lists
+every item. It draws no search form, so the viewer does not offer it, and
+has no repr.
 """
 
 from __future__ import annotations
@@ -13,12 +14,6 @@ import nuspace.entity
 import nustd.kv
 import nustd.ui
 from nu.lang import UNSET, Unset
-
-
-class Shown(nustd.ui.Column):
-    """How a note draws as a hit."""
-
-    body = nustd.ui.TextRef.slot()
 
 
 class Asked(nu.Shape):
@@ -60,8 +55,8 @@ class Note(nuspace.Entity, name="testing.Note"):
         return Asked.text.init() >> stars.init() >> done.init()
 
     @classmethod
-    def repr(cls, item: Note) -> nu.Nu:
-        return Shown.body.set(item.body)
+    def repr(cls, item: Note) -> nu.Str:
+        return nu.Str(item.body.fallback(""))
 
 
 class Plain(nuspace.Entity, name="testing.Plain"):

@@ -225,11 +225,9 @@ def found(
     return nu.Bool(hit)
 
 
-def line(item: Held) -> nu.Nu:
-    """The item's name and size on one line (:data:`Hit`)."""
-    return nustd.ui.TextRef("hit").set(
-        nu.Str(Hit(item.name.fallback(""), item.size.fallback(None)))
-    )
+def line(item: Held) -> nu.Str:
+    """The item's name and size as one line of text (:data:`Hit`)."""
+    return nu.Str(Hit(item.name.fallback(""), item.size.fallback(None)))
 
 
 class Asked(nu.Shape):
@@ -375,8 +373,8 @@ class File(nuspace.Entity, name="nuverse.File"):
         return draw(item, Shown)
 
     @classmethod
-    def repr(cls, item: File) -> nu.Nu:
-        """The file's name and size on one line."""
+    def repr(cls, item: File) -> nu.Str:
+        """The file's name and size as one line of text."""
         return line(item)
 
 

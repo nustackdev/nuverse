@@ -4,6 +4,7 @@ The full commit stream, every package. Newest first.
 
 ## Unreleased
 
+- File kinds read as one line of text, and search hits show that text
 - Docs and comments now name Entity as a primitive, alongside Cell and Plane
 - The search viewer draws each kind's own filters instead of reading its signature
 - File, image, video and sound kinds draw their own search filters and edit forms

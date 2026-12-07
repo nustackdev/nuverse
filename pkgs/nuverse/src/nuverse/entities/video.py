@@ -66,8 +66,8 @@ class Video(nuspace.Entity, name="nuverse.Video"):
         return draw(item, Shown)
 
     @classmethod
-    def repr(cls, item: Video) -> nu.Nu:
-        """The video's name and size on one line."""
+    def repr(cls, item: Video) -> nu.Str:
+        """The video's name and size as one line of text."""
         return line(item)
 
 

@@ -458,8 +458,8 @@ async def test_results_follow_hits_as_they_land_and_end_once_done(store):
         await asyncio.wait_for(task, 3.0)
         assert session.last(RESULTS_STATE) == {"label": "Done", "tone": "ok"}
         assert session.last(RESULTS_COUNT) == {"value": "1 hit"}
-        # Row 0 of the hits table: what the kind draws, its kind, where it lives.
-        assert session.last((*RESULTS_HITS, "0", "0", "0", "body")) == {"value": "Tomato needs sun"}
+        # Row 0 of the hits table: the kind's repr text, its kind, where it lives.
+        assert session.last((*RESULTS_HITS, "0", "0", "0", "0")) == {"value": "Tomato needs sun"}
         assert session.last((*RESULTS_HITS, "0", "1")) == {"label": "Note"}
         # The hit links to its cell's plane by permalink, titled with its name.
         link = session.last((*RESULTS_HITS, "0", "2", "0"))

@@ -66,8 +66,8 @@ class Audio(nuspace.Entity, name="nuverse.Audio"):
         return draw(item, Shown)
 
     @classmethod
-    def repr(cls, item: Audio) -> nu.Nu:
-        """The audio's name and size on one line."""
+    def repr(cls, item: Audio) -> nu.Str:
+        """The audio's name and size as one line of text."""
         return line(item)
 
 

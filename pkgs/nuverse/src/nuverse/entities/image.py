@@ -66,8 +66,8 @@ class Image(nuspace.Entity, name="nuverse.Image"):
         return draw(item, Shown)
 
     @classmethod
-    def repr(cls, item: Image) -> nu.Nu:
-        """The image's name and size on one line."""
+    def repr(cls, item: Image) -> nu.Str:
+        """The image's name and size as one line of text."""
         return line(item)
 
 
