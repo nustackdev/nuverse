@@ -4,6 +4,7 @@ The full commit stream, every package. Newest first.
 
 ## Unreleased
 
+- Search plane finds text: editor text and file names indexed, ranked hits as you type
 - File kinds describe themselves without their blob id; data is read off the item
 - File kinds read as plain data for programs and as one line for display
 - File kinds read as one line of text, and search hits show that text

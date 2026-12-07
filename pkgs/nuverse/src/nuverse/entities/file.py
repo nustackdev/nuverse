@@ -4,7 +4,9 @@ What the file cell keeps, one item, and the gallery cell keeps many of. The
 bytes are a blob (``nuspace.Blobs``), served at ``nuspace.blobs``; the item
 holds the blob's id and what the person said the file was: its name, its
 mime type, its size. A new file is a new blob: an item replaced points at
-the new one and the old one stays readable.
+the new one and the old one stays readable. The name is searchable
+(``nuspace.IndexedStrRef``): it is always written through its own ref, the
+other three set as one, so the space's text index keeps it.
 
 Image, Video and Audio (:mod:`.image`, :mod:`.video`, :mod:`.audio`) are
 kinds of their own with the same four slots, no base shared: what they
@@ -117,7 +119,7 @@ class Held(Protocol):
     """An item of a file kind: File, Image, Video or Audio, each declaring these four slots."""
 
     blob: nustd.kv.StrRef
-    name: nustd.kv.StrRef
+    name: nuspace.IndexedStrRef
     mime: nustd.kv.StrRef
     size: nustd.kv.IntRef
 
@@ -287,8 +289,9 @@ def keeping(item: Held, given: nu.Nu, bar: nu.Nu, note: nu.Nu) -> nu.Nu:
         put = nuspace.Blobs.put_stream(given.open(), mime=f["mime"], name=f["name"])
 
         def kept(bid: nu.Nu) -> nu.Nu:
-            fields = nu.Dict.of(blob=bid, name=f["name"], mime=f["mime"], size=f["size"])
-            return nuspace.atomic(item.set(fields))
+            # The name through its own ref, so the space's text index keeps it.
+            fields = nu.Dict.of(blob=bid, mime=f["mime"], size=f["size"])
+            return nuspace.atomic(item.set(fields) >> item.name.set(f["name"]))
 
         going = note.set("") >> bar.set(0.0, caption=nu.Str("Uploading ") + f["name"])
         stored = bar.display() >> going >> nu.let(kept, bid=put)
@@ -349,10 +352,11 @@ class File(nuspace.Entity, name="nuverse.File"):
     """The file kind: the blob it is kept in, its name, mime type and size in bytes.
 
     Matched by the words in its name and by its type, drawn by its type.
+    Its name is in the space's text index.
     """
 
     blob = nustd.kv.StrRef.slot()
-    name = nustd.kv.StrRef.slot()
+    name = nuspace.IndexedStrRef.slot()
     mime = nustd.kv.StrRef.slot()
     size = nustd.kv.IntRef.slot()
 

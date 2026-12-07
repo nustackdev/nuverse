@@ -2,12 +2,13 @@
 
 Each file is a :class:`~nuverse.entities.file.File` item in the cell's own
 collection, under a fresh, time ordered key (``nuspace.utils.MintId``), so
-search sees them like any other.
+search sees them like any other: each name is found by text search.
 
 A drop shows a tile per file with a progress bar and pulls each file to the
 server. As each lands it streams from the upload intake into the space's
 blob store (``nuspace.Blobs.put_stream``): no step holds the whole file. The
-item is written in one commit and the file leaves the selection.
+item is written in one commit, its name through its own ref so the text
+index keeps it, and the file leaves the selection.
 
 The grid is the items: one arm per item, kept in step with the collection
 (``nu.ReconcileLatestEach``), newest first. An arm draws its tile by the
@@ -155,8 +156,10 @@ def _landed(event: nu.Nu) -> nu.Nu:
         put = nuspace.Blobs.put_stream(file.open(), mime=f["mime"], name=f["name"])
 
         def kept(bid: nu.Nu, minted: nu.Nu) -> nu.Nu:
-            fields = nu.Dict.of(blob=bid, name=f["name"], mime=f["mime"], size=f["size"])
-            return nuspace.atomic(_items()[nu.Str(minted)].set(fields))
+            item = _items()[nu.Str(minted)]
+            # The name through its own ref, so the space's text index keeps it.
+            fields = nu.Dict.of(blob=bid, mime=f["mime"], size=f["size"])
+            return nuspace.atomic(item.set(fields) >> item.name.set(f["name"]))
 
         stored = nu.let(
             lambda bid: nu.let(lambda minted: kept(bid, minted), minted=MintId("f")), bid=put

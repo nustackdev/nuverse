@@ -33,7 +33,7 @@ class Audio(nuspace.Entity, name="nuverse.Audio"):
     """
 
     blob = nustd.kv.StrRef.slot()
-    name = nustd.kv.StrRef.slot()
+    name = nuspace.IndexedStrRef.slot()
     mime = nustd.kv.StrRef.slot()
     size = nustd.kv.IntRef.slot()
 

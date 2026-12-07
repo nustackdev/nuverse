@@ -1,7 +1,9 @@
 """Shared fixtures: a space's stores (Space, State, Web, Conn) held open across evaluations.
 
-``store`` is in memory. A test module that sets ``STORES`` to backend names
-(``"memory"``, ``"sqlite"``) runs each of its ``store`` tests once per name.
+``store`` is in memory, its text index (``nuspace.Search``) a SQLite file
+of the test's own, bound as every process of a space binds it. A test
+module that sets ``STORES`` to backend names (``"memory"``, ``"sqlite"``)
+runs each of its ``store`` tests once per name.
 A module that sets ``SYSTEM = True`` gets ``/.init`` and the supervisor
 installed in each store, as a space's init makes them: its demos put jobs
 under the supervisor.
@@ -18,7 +20,9 @@ import pytest_asyncio
 from _support.made import MADE, MADE_STORE
 
 import nu
+import nuspace
 import nustd.kv
+import nustd.search
 from nu.lang import UNSET, ScalarQuery
 from nuspace.kernel import seed_live
 from nuspace.shapes.stores import SPACE_STORE, STATE_STORE
@@ -136,7 +140,9 @@ async def store(request, tmp_path):
     loop = asyncio.get_running_loop()
     opened, done = loop.create_future(), asyncio.Event()
     navigators = _navigators(getattr(request, "param", "memory"), tmp_path / "space")
-    held = asyncio.create_task(nu.arun(nu.With(*navigators, MADE_STORE, body=_Hold(opened, done))))
+    index = nustd.search.sqlite(nuspace.Search, tmp_path / "search.db")
+    bound = nu.With(*navigators, MADE_STORE, index, body=_Hold(opened, done))
+    held = asyncio.create_task(nu.arun(bound))
     ctx = await opened
     held_store = Store(ctx)
     await held_store.run(init_stores())

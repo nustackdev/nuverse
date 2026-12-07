@@ -88,9 +88,12 @@ GEAR = nustd.ui.PopoverRef.slot(icon="settings-2", tooltip="Config", title="Conf
 
 
 class Text(nu.Shape):
-    """A text an editor keeps: what text input, select and prose cells edit."""
+    """A text an editor keeps: what text input, select and prose cells edit.
 
-    text = nustd.kv.StrRef.slot()
+    Searchable: kept in the space's text index as the editor writes it.
+    """
+
+    text = nuspace.IndexedStrRef.slot()
 
 
 class Number(nu.Shape):

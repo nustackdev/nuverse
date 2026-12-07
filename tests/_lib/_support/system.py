@@ -15,9 +15,7 @@ from nuspace.kernel import init
 from nuspace.kernel.here import inside
 from nuspace.kernel.init import plane_named
 from nuspace.shapes import ROOT
-from nuspace.specs import registered_name
 from nuspace.web.driver import ensure_favorites
-from nuverse.system_planes import roles
 from nuverse.system_planes.home import plane as home
 from nuverse.system_planes.indexer import plane as indexer
 from nuverse.system_planes.pruner import plane as pruner
@@ -33,7 +31,6 @@ __all__ = [
     "install_indexer",
     "install_pruner",
     "install_roles",
-    "install_searches",
     "named",
 ]
 
@@ -47,20 +44,9 @@ def install_roles() -> nu.Nu:
     """Home, search and settings, each where its role finds none: the role half of their install trees."""
     return nu.Sequential(
         home.install(),
-        roles.install(
-            search.ROLE,
-            search.NAME,
-            search.ICON,
-            search.CELLS,
-            spec=registered_name(search.PLANE),
-        ),
+        search.install(),
         settings.install(),
     )
-
-
-def install_searches() -> nu.Nu:
-    """The searches folder where missing."""
-    return search.install_searches()
 
 
 def install_favorites() -> nu.Nu:
@@ -79,14 +65,8 @@ def install_pruner() -> nu.Nu:
 
 
 def install() -> nu.Nu:
-    """Every web plane a space's init makes, but the reactions: roles, searches, indexer, pruner, Favorites."""
-    return (
-        install_roles()
-        >> install_searches()
-        >> install_indexer()
-        >> install_pruner()
-        >> install_favorites()
-    )
+    """Every web plane a space's init makes, but the reactions: roles, indexer, pruner, Favorites."""
+    return install_roles() >> install_indexer() >> install_pruner() >> install_favorites()
 
 
 async def as_indexer(store, term: nu.Nu) -> object:
