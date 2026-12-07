@@ -17,6 +17,7 @@ from nuspace.entity import (
     SupportsRender,
     SupportsRepr,
     SupportsSearchForm,
+    SupportsStr,
 )
 from nuspace.kernel.here import inside
 from nuspace.shapes import Space, State
@@ -68,7 +69,14 @@ def test_each_kind_declares_its_own_slots_and_every_verb(kind):
     # No kind inherits another: each is an Entity of its own.
     assert kind.__bases__ == (nuspace.Entity,)
     assert {"blob", "name", "mime", "size"} <= set(vars(kind))
-    for verb in (SupportsMatch, SupportsSearchForm, SupportsForm, SupportsRender, SupportsRepr):
+    for verb in (
+        SupportsMatch,
+        SupportsSearchForm,
+        SupportsForm,
+        SupportsRender,
+        SupportsRepr,
+        SupportsStr,
+    ):
         assert isinstance(kind, verb)
 
 

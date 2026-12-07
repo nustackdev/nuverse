@@ -458,7 +458,7 @@ async def test_results_follow_hits_as_they_land_and_end_once_done(store):
         await asyncio.wait_for(task, 3.0)
         assert session.last(RESULTS_STATE) == {"label": "Done", "tone": "ok"}
         assert session.last(RESULTS_COUNT) == {"value": "1 hit"}
-        # Row 0 of the hits table: the kind's repr text, its kind, where it lives.
+        # Row 0 of the hits table: the kind's str, its kind, where it lives.
         assert session.last((*RESULTS_HITS, "0", "0", "0", "0")) == {"value": "Tomato needs sun"}
         assert session.last((*RESULTS_HITS, "0", "1")) == {"label": "Note"}
         # The hit links to its cell's plane by permalink, titled with its name.
@@ -484,6 +484,19 @@ async def test_results_say_so_when_a_hit_cannot_be_drawn(store, kind, node, said
     got = await _frames(store, _viewer(search.RESULTS, "shown", nu.Str(pid)))
     assert got[RESULTS_COUNT] == {"value": "1 hit"}
     assert got[(*RESULTS_HITS, "0", "0", "1")] == {"value": f"Cannot draw this hit: {said}"}
+
+
+async def test_a_hit_of_a_kind_without_str_shows_its_repr_as_text(store):
+    await _garden(store)
+    await store.run(write(Plain, "c1", "z", body="tomato, plainly"))
+    pid = await _searched(store, {NOTE: {}})
+    state = nuspace.Cell.from_id(pid).state(search.Search)
+    await do(
+        store,
+        state.hits.append({"kind": PLAIN, "node": "c1", "key": "z"}) >> state.finished_at.set(1.0),
+    )
+    got = await _frames(store, _viewer(search.RESULTS, "shown", nu.Str(pid)))
+    assert got[(*RESULTS_HITS, "0", "0", "0", "0")] == {"value": "{'body': 'tomato, plainly'}"}
 
 
 async def test_results_say_when_nothing_was_found_or_searched(store):

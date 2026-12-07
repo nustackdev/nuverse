@@ -9,9 +9,9 @@ the new one and the old one stays readable.
 Image, Video and Audio (:mod:`.image`, :mod:`.video`, :mod:`.audio`) are
 kinds of their own with the same four slots, no base shared: what they
 have in common is here, as plain functions over any item with those slots
-(:class:`Held`). :func:`found` is their ``match``, :func:`line` their
-``repr``, :func:`draw` their ``render``, :func:`asking` their
-``search_form`` and :func:`fill` their ``form``.
+(:class:`Held`). :func:`found` is their ``match``, :func:`plain` their
+``repr``, :func:`line` their ``str``, :func:`draw` their ``render``,
+:func:`asking` their ``search_form`` and :func:`fill` their ``form``.
 
 How an item draws follows its mime: an image in the viewer, a video, a sound
 in the audio row, any other file as a file row. :func:`draw` puts it on any
@@ -65,6 +65,7 @@ __all__ = [
     "keeping",
     "kind",
     "line",
+    "plain",
     "slots",
 ]
 
@@ -225,6 +226,16 @@ def found(
     return nu.Bool(hit)
 
 
+def plain(item: Held) -> nu.Dict:
+    """The item as plain data: its name, mime type, size in bytes and blob id."""
+    return nu.Dict.of(
+        name=item.name.fallback(""),
+        mime=item.mime.fallback(""),
+        size=item.size.fallback(None),
+        blob=item.blob.fallback(""),
+    )
+
+
 def line(item: Held) -> nu.Str:
     """The item's name and size as one line of text (:data:`Hit`)."""
     return nu.Str(Hit(item.name.fallback(""), item.size.fallback(None)))
@@ -373,7 +384,12 @@ class File(nuspace.Entity, name="nuverse.File"):
         return draw(item, Shown)
 
     @classmethod
-    def repr(cls, item: File) -> nu.Str:
+    def repr(cls, item: File) -> nu.Dict:
+        """The file as plain data: name, mime type, size and blob id."""
+        return plain(item)
+
+    @classmethod
+    def str(cls, item: File) -> nu.Str:
         """The file's name and size as one line of text."""
         return line(item)
 

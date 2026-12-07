@@ -1,9 +1,9 @@
 """Kinds of Entity for the search tests. A module of its own so a worker can import it.
 
 ``Note`` asks three things, draws a filter for each in its search form, and
-reads as one line of text; ``Plain`` asks nothing, so a search of it lists
-every item. It draws no search form, so the viewer does not offer it, and
-has no repr.
+reads as one line of text (``str``); ``Plain`` asks nothing, so a search of
+it lists every item. It draws no search form, so the viewer does not offer
+it, and has a ``repr`` but no ``str``, so a hit shows its repr as text.
 """
 
 from __future__ import annotations
@@ -55,7 +55,15 @@ class Note(nuspace.Entity, name="testing.Note"):
         return Asked.text.init() >> stars.init() >> done.init()
 
     @classmethod
-    def repr(cls, item: Note) -> nu.Str:
+    def repr(cls, item: Note) -> nu.Nu:
+        return nu.Dict.of(
+            body=item.body.fallback(""),
+            stars=item.stars.fallback(0.0),
+            done=item.done.fallback(False),
+        )
+
+    @classmethod
+    def str(cls, item: Note) -> nu.Str:
         return nu.Str(item.body.fallback(""))
 
 
@@ -65,6 +73,10 @@ class Plain(nuspace.Entity, name="testing.Plain"):
     @classmethod
     def match(cls, item: Plain) -> nu.Bool:
         return nu.Bool(True)
+
+    @classmethod
+    def repr(cls, item: Plain) -> nu.Nu:
+        return nu.Dict.of(body=item.body.fallback(""))
 
 
 def write(kind: type[nuspace.Entity], node: str, key: str, **fields: object) -> nu.Nu:

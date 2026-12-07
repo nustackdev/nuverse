@@ -3,8 +3,8 @@
 What the video cell and the camera in video mode keep, one item each. The
 same four slots as :class:`~.file.File`, declared again, no base shared:
 the blob's id, the name, the mime type, the size in bytes. Matched, drawn,
-put on one line, searched for and filled in by the functions every file
-kind shares (:mod:`.file`).
+read as plain data, put on one line, searched for and filled in by the
+functions every file kind shares (:mod:`.file`).
 """
 
 from __future__ import annotations
@@ -16,7 +16,7 @@ import nustd.kv
 from nu.lang.sentinels import UNSET, Unset
 from nuspace.specs import EntitySpec
 
-from .file import Shown, asking, draw, fill, found, line
+from .file import Shown, asking, draw, fill, found, line, plain
 
 
 if TYPE_CHECKING:
@@ -66,7 +66,12 @@ class Video(nuspace.Entity, name="nuverse.Video"):
         return draw(item, Shown)
 
     @classmethod
-    def repr(cls, item: Video) -> nu.Str:
+    def repr(cls, item: Video) -> nu.Dict:
+        """The video as plain data: name, mime type, size and blob id."""
+        return plain(item)
+
+    @classmethod
+    def str(cls, item: Video) -> nu.Str:
         """The video's name and size as one line of text."""
         return line(item)
 

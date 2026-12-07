@@ -287,6 +287,15 @@ async def test_a_file_matches_by_the_words_in_its_name_and_by_type(store):
         assert await store.read(File.match(item, **asked)) is hit, asked
 
 
+async def test_a_file_reads_as_plain_data_and_as_one_line_of_text(store):
+    item = _item()
+    await _spec_cell(store, image.CELL)
+    held = {"blob": "b1", "name": "Quarterly report.pdf", "mime": "application/pdf", "size": 9}
+    await store.do(item.set(held))
+    assert await store.read(File.repr(item)) == held
+    assert await store.read(File.str(item)) == "Quarterly report.pdf · 9 B"
+
+
 async def test_a_file_never_given_one_is_nothing_to_find(store):
     await _spec_cell(store, image.CELL)
     await store.do(_item().set({"name": "draft"}))

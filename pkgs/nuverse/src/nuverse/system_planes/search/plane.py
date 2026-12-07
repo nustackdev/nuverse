@@ -23,8 +23,8 @@ all planes and cells:
   are its ``match`` keywords (:func:`keywords`); the viewer never reads a
   signature. Its ``pick`` cell heads the results
   with the searches, newest first, and its ``results`` cell draws the
-  picked one's hits, live, a table row each: its kind's ``repr`` text,
-  the kind, where the item lives. The kinds are read from the installed
+  picked one's hits, live, a table row each: its kind's ``str`` (else its
+  ``repr`` as text), the kind, where the item lives. The kinds are read from the installed
   specs where the cell is built (:func:`kinds`), never from the store.
 
 A search's cell runs on a worker, where the host's registry is not. Its
@@ -549,7 +549,7 @@ import nustd.kv
 import nustd.ui as ui
 import nuspace
 import nuspace.web as web
-from nuspace.entity import SupportsRepr, collection
+from nuspace.entity import SupportsRepr, SupportsStr, collection
 from nuspace.shapes import ROOT
 from nuspace.specs import entity_specs
 from nuspace.utils.tree import parent_of
@@ -560,8 +560,12 @@ SHOWN = 200
 
 # Every installed kind's label, read off the registry as the cell is built.
 LABELS = nu.Dict(nu.Literal({name: spec.label for name, spec in entity_specs().items()}))
-# Every installed kind with a repr, read off the registry as the cell is built: a hit's text is one of theirs.
-KINDS = {name: spec.kind for name, spec in entity_specs().items() if isinstance(spec.kind, SupportsRepr)}
+# Every installed kind with a str or a repr, read off the registry as the cell is built.
+KINDS = {
+    name: spec.kind
+    for name, spec in entity_specs().items()
+    if isinstance(spec.kind, (SupportsStr, SupportsRepr))
+}
 
 
 class Chosen(nu.Shape):
@@ -584,7 +588,7 @@ SINCE = SUMMARY[2].to(ui.TextRef.slot(size="sm", tone="muted"))
 WHEN = SUMMARY[3].to(ui.RelativeTimeRef)
 EMPTY = View.results[1].to(ui.EmptyStateRef.slot(icon="search", size="sm"))
 WAITING = View.results[2].to(ui.SkeletonRef.slot(lines=3))
-# The hits, a row each: the kind's repr text, the kind, where it lives.
+# The hits, a row each: the item as text, the kind, where it lives.
 HITS = View.results[3].to(
     ui.TableRef.slot(columns=[{"label": "Hit"}, {"label": "Kind"}, {"label": "Where"}], label="Hits")
 )
@@ -595,12 +599,17 @@ def of(sel):
     return nuspace.Cell.from_id(sel).state(search.Search)
 
 
+def text(found, item):
+    # The item as one line of text: its kind's str, else its repr as text, as Python's does.
+    return found.str(item) if isinstance(found, SupportsStr) else nu.str(found.repr(item))
+
+
 def drawing(kind, at, key, into):
-    # A hit's repr text set into ``into``, one branch per installed kind,
-    # picked by the hit's own, read in one snapshot. An unknown one raises,
-    # and the hit says so.
+    # A hit's text set into ``into``, one branch per installed kind, picked
+    # by the hit's own, read in one snapshot. An unknown one raises, and the
+    # hit says so.
     kinds = {
-        name: into.set(nuspace.atomic(found.repr(collection(found, at)[key])))
+        name: into.set(nuspace.atomic(text(found, collection(found, at)[key])))
         for name, found in KINDS.items()
     }
     unknown = nu.Raise(nu.Str("No kind ") + kind + " installed that draws a hit", exc_cls=LookupError)
@@ -643,7 +652,7 @@ def hit(i, h):
             >> where[1].to(ui.TextRef.slot(size="xs", tone="muted")).set(said)
         )
 
-    # What the item holds now: the kind's repr text, under the hit's item.
+    # What the item holds now, as text, under the hit's item.
     drawn = drawing(kind, at, key, item[0].to(ui.TextRef.slot()))
     note = body[1].to(ui.TextRef.slot(size="sm", tone="danger"))
     failed = lambda err: note.set(nu.Str("Cannot draw this hit: ") + nu.str(err))
