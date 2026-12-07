@@ -1,4 +1,4 @@
-"""nuverse's media: the File kind, the single file Cells and the gallery, run on a real store.
+"""nuverse's media: the file kinds, the single file Cells and the gallery, run on a real store.
 
 A fake tab plays the browser's part of an upload: it holds the picked
 files, answers a pull with a progress and a landing, writing the bytes into a
@@ -25,7 +25,10 @@ from nustd.ui.core import OP_NOTIFY, Frame, WsSession
 from nustd.ui.core.session import Session
 from nustd.ui.uploads import UploadView
 from nuverse.cells.media import audio, camera, file, gallery, image, mic, video
+from nuverse.entities.audio import Audio
 from nuverse.entities.file import File, Hit, MimeIs, kind
+from nuverse.entities.image import Image
+from nuverse.entities.video import Video
 from nuverse.progs import parallel
 
 
@@ -225,8 +228,9 @@ async def _blob(store, blobs: nu.Nu, bid: str) -> bytes:
     return await store.run(nu.With(blobs, body=nuspace.Blobs.get(bid)))
 
 
-def _item(cell: str = "c", key: str = "value") -> nu.Nu:
-    return nuspace.Cell.from_id(cell).entity(File, key)
+def _item(of: type = File, cell: str = "c", key: str = "value") -> nu.Nu:
+    """The single file cell's item, of the kind ``of``."""
+    return nuspace.Cell.from_id(cell).entity(of, key)
 
 
 async def _listening() -> None:
@@ -302,10 +306,10 @@ async def test_an_image_dropped_is_kept_in_the_blob_store_and_shown(store, tmp_p
         await _listening()
         tab.pick(("lizard.png", "image/png", PNG))
 
-        bid = await _settles(store, _item().blob.fallback(""), bool)
-        assert await store.read(_item().name) == "lizard.png"
-        assert await store.read(_item().mime) == "image/png"
-        assert await store.read(_item().size) == len(PNG)
+        bid = await _settles(store, _item(Image).blob.fallback(""), bool)
+        assert await store.read(_item(Image).name) == "lizard.png"
+        assert await store.read(_item(Image).mime) == "image/png"
+        assert await store.read(_item(Image).size) == len(PNG)
         assert await _blob(store, blobs, bid) == PNG
 
         src = f"/blobs/{bid}"
@@ -329,11 +333,13 @@ async def test_a_file_dropped_over_one_replaces_it_and_the_old_blob_stays(store,
         await _until(lambda: tab.has("drop"))
         await _listening()
         tab.pick(("one.png", "image/png", PNG))
-        first = await _settles(store, _item().blob.fallback(""), bool)
+        first = await _settles(store, _item(Image).blob.fallback(""), bool)
         await _until(lambda: "reset" in tab.ops("drop"))
         tab.pick(("two.png", "image/png", PNG[::-1]))
-        second = await _settles(store, _item().blob.fallback(""), lambda b: b not in ("", first))
-        assert await store.read(_item().name) == "two.png"
+        second = await _settles(
+            store, _item(Image).blob.fallback(""), lambda b: b not in ("", first)
+        )
+        assert await store.read(_item(Image).name) == "two.png"
         assert await _blob(store, blobs, second) == PNG[::-1]
         assert await _blob(store, blobs, first) == PNG
         await _until(lambda: {"src": f"/blobs/{second}"} in tab.written("image"))
@@ -349,7 +355,7 @@ async def test_a_file_written_by_a_program_draws_by_its_type(store, tmp_path, bl
         await _until(lambda: tab.has("drop"))
         await _listening()
         held = {"blob": "b1", "name": "notes.pdf", "mime": "application/pdf", "size": 3009}
-        await store.do(_item().set(held))
+        await store.do(_item(Image).set(held))
         want = {
             "src": "/blobs/b1",
             "name": "notes.pdf",
@@ -365,15 +371,15 @@ async def test_a_file_written_by_a_program_draws_by_its_type(store, tmp_path, bl
 
 
 @pytest.mark.parametrize(
-    ("spec", "accept", "name", "mime", "slot"),
+    ("spec", "of", "accept", "name", "mime", "slot"),
     [
-        (video.CELL, "video/*", "clip.mp4", "video/mp4", "video"),
-        (audio.CELL, "audio/*", "take.mp3", "audio/mpeg", "audio"),
-        (file.CELL, "", "notes.pdf", "application/pdf", "file"),
+        (video.CELL, Video, "video/*", "clip.mp4", "video/mp4", "video"),
+        (audio.CELL, Audio, "audio/*", "take.mp3", "audio/mpeg", "audio"),
+        (file.CELL, File, "", "notes.pdf", "application/pdf", "file"),
     ],
 )
 async def test_each_single_file_cell_takes_its_kind_and_draws_it(
-    store, tmp_path, blobs, spec, accept, name, mime, slot
+    store, tmp_path, blobs, spec, of, accept, name, mime, slot
 ):
     await _spec_cell(store, spec)
     tab = _Tab(tmp_path / "area")
@@ -382,9 +388,12 @@ async def test_each_single_file_cell_takes_its_kind_and_draws_it(
         await _until(lambda: {"accept": accept} in tab.written("drop"))
         await _listening()
         tab.pick((name, mime, PDF))
-        bid = await _settles(store, _item().blob.fallback(""), bool)
+        bid = await _settles(store, _item(of).blob.fallback(""), bool)
         assert await _blob(store, blobs, bid) == PDF
         await _until(lambda: any(w.get("src") == f"/blobs/{bid}" for w in tab.written(slot)))
+        # Kept as its own kind only: no other kind holds an item of the cell.
+        held = nuspace.State.entities.keys()
+        assert await store.read(nu.list(held)) == [nuspace.entity.kind_name(of)]
     finally:
         task.cancel()
 
@@ -414,9 +423,9 @@ async def test_a_mic_take_is_kept_in_the_blob_store_and_plays_above(store, tmp_p
         await _listening()
         tab.pick(("recording-2026-11-17-140322.webm", "audio/webm", WEBM))
 
-        bid = await _settles(store, _item().blob.fallback(""), bool)
-        assert await store.read(_item().name) == "recording-2026-11-17-140322.webm"
-        assert await store.read(_item().mime) == "audio/webm"
+        bid = await _settles(store, _item(Audio).blob.fallback(""), bool)
+        assert await store.read(_item(Audio).name) == "recording-2026-11-17-140322.webm"
+        assert await store.read(_item(Audio).mime) == "audio/webm"
         assert await _blob(store, blobs, bid) == WEBM
         await _until(lambda: any(w.get("src") == f"/blobs/{bid}" for w in tab.written("audio")))
         # The bar went up and away; the recorder let the take go, ready for the next.
@@ -435,11 +444,13 @@ async def test_a_mic_take_over_a_kept_one_replaces_it(store, tmp_path, blobs):
         await _until(lambda: tab.has("take"))
         await _listening()
         tab.pick(("one.webm", "audio/webm", WEBM))
-        first = await _settles(store, _item().blob.fallback(""), bool)
+        first = await _settles(store, _item(Audio).blob.fallback(""), bool)
         await _until(lambda: "reset" in tab.ops("take"))
         tab.pick(("two.webm", "audio/webm", WEBM[::-1]))
-        second = await _settles(store, _item().blob.fallback(""), lambda b: b not in ("", first))
-        assert await store.read(_item().name) == "two.webm"
+        second = await _settles(
+            store, _item(Audio).blob.fallback(""), lambda b: b not in ("", first)
+        )
+        assert await store.read(_item(Audio).name) == "two.webm"
         assert await _blob(store, blobs, second) == WEBM[::-1]
         assert await _blob(store, blobs, first) == WEBM
     finally:
@@ -468,8 +479,8 @@ async def test_a_camera_photo_is_kept_and_the_camera_waits_behind_a_button(store
         await _listening()
         tab.pick(("photo-2026-11-17-140322.jpg", "image/jpeg", PNG))
 
-        bid = await _settles(store, _item().blob.fallback(""), bool)
-        assert await store.read(_item().mime) == "image/jpeg"
+        bid = await _settles(store, _item(Image).blob.fallback(""), bool)
+        assert await store.read(_item(Image).mime) == "image/jpeg"
         assert await _blob(store, blobs, bid) == PNG
         await _until(lambda: {"src": f"/blobs/{bid}"} in tab.written("image"))
         # Kept: the camera goes behind the button.
@@ -483,6 +494,37 @@ async def test_a_camera_photo_is_kept_and_the_camera_waits_behind_a_button(store
         tab.notify(tab.path("take"), {"event": "status", "status": "live", "error": ""})
         tab.notify(tab.path("take"), {"event": "status", "status": "idle", "error": ""})
         await _until(lambda: _seen(tab, "take") is False and _seen(tab, "again") is True)
+    finally:
+        task.cancel()
+
+
+async def test_a_camera_keeps_a_photo_as_an_image_and_a_video_as_a_video(store, tmp_path, blobs):
+    await _spec_cell(store, camera.CELL)
+    tab = _Tab(tmp_path / "area", given="take")
+    task = await _running(store, tab, blobs)
+    try:
+        await _until(lambda: "display" in tab.ops("take"))
+        await _listening()
+        tab.pick(("photo.jpg", "image/jpeg", PNG))
+        photo = await _settles(store, _item(Image).blob.fallback(""), bool)
+        await _until(lambda: _seen(tab, "again") is True)
+
+        # Video mode: nothing kept in it yet, so the camera shows at once.
+        await store.do(_shot().mode.set("video"))
+        await _until(lambda: {"mode": "video"} in tab.written("take"))
+        await _until(lambda: _seen(tab, "take") is True)
+        await _listening()
+        tab.pick(("clip.webm", "video/webm", WEBM))
+        clip = await _settles(store, _item(Video).blob.fallback(""), bool)
+        assert await store.read(_item(Video).mime) == "video/webm"
+        await _until(lambda: {"src": f"/blobs/{clip}"} in tab.written("video"))
+        # The photo stays an Image, untouched.
+        assert await store.read(_item(Image).blob) == photo
+
+        # Back to photo mode: the photo drawn again.
+        drawn = tab.written("image").count({"src": f"/blobs/{photo}"})
+        await store.do(_shot().mode.set("photo"))
+        await _until(lambda: tab.written("image").count({"src": f"/blobs/{photo}"}) > drawn)
     finally:
         task.cancel()
 

@@ -47,7 +47,11 @@ def test_an_editor_loads_only_what_editors_share():
 
 def test_a_media_cell_loads_its_kind():
     loaded = _loaded("from nuverse.cells.media.image import out")
-    assert [m for m in loaded if m.startswith("nuverse.entities.")] == ["nuverse.entities.file"]
+    # Its own kind, and what the file kinds share.
+    assert [m for m in loaded if m.startswith("nuverse.entities.")] == [
+        "nuverse.entities.file",
+        "nuverse.entities.image",
+    ]
 
 
 def test_the_extension_gathers_every_spec_in_order():
@@ -56,4 +60,9 @@ def test_the_extension_gathers_every_spec_in_order():
     ext = nuverse.extension()
     assert [s.name for s in ext.cells][:3] == ["text", "table", "chat"]
     assert [s.name for s in ext.planes][:2] == ["empty", "quickstart"]
-    assert [s.name for s in ext.entities] == ["nuverse.File"]
+    assert [s.name for s in ext.entities] == [
+        "nuverse.File",
+        "nuverse.Image",
+        "nuverse.Video",
+        "nuverse.Audio",
+    ]

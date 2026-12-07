@@ -1,6 +1,6 @@
-"""A mic cell: a sound recorded in place, kept as file content and played with its waveform, live across tabs.
+"""A mic cell: a sound recorded in place, kept as a sound in the blob store and played with its waveform, live across tabs.
 
-The recording is a :class:`~nuverse.entities.file.File` item of the cell's
+The recording is a :class:`~nuverse.entities.audio.Audio` item of the cell's
 own, unless its Config points it at another cell (:mod:`._capture`).
 The kept sound plays above; the recorder sits under it, ready for the next
 take, which replaces the kept one once it is stopped.
@@ -13,7 +13,8 @@ import nustd.ui
 from nuspace.specs import CellSpec
 from nuverse import installs
 
-from ...entities.file import File, draw
+from ...entities.audio import Audio
+from ...entities.file import draw
 from .. import source
 from .._editing import editor, kept
 from ._capture import keep, order, parts, shown
@@ -28,7 +29,7 @@ PARTS = parts(nustd.ui.MicCaptureRef.slot(size="sm", max_duration=600))
 SHOWN = shown(PARTS)
 
 
-def _edit(item: File) -> nu.Nu:
+def _edit(item: Audio) -> nu.Nu:
     """The kept sound shown, and each take kept into the item."""
     show = draw(item, SHOWN)
     return show >> nu.ParallelAsync(keep(item, PARTS), nu.ReactEvery(item.on_change(), show))
@@ -37,7 +38,7 @@ def _edit(item: File) -> nu.Nu:
 def out() -> nu.Nu:
     """The recorder, the kept sound and Config, for as long as the cell runs."""
     first = order(PARTS, ("shown", "take", "bar", "note"))
-    return editor(kept(File), _edit, first=first)
+    return editor(kept(Audio), _edit, first=first)
 
 
 CELL = CellSpec(

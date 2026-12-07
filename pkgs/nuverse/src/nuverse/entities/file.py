@@ -1,10 +1,16 @@
 """File: one file any cell keeps in the space's blob store, found by its name.
 
-What the image, audio, video and file cells keep, one item each, and the
-gallery cell keeps many of. The bytes are a blob (``nuspace.Blobs``), served
-at ``nuspace.blobs``; the item holds the blob's id and what the person said
-the file was: its name, its mime type, its size. A new file is a new blob:
-an item replaced points at the new one and the old one stays readable.
+What the file cell keeps, one item, and the gallery cell keeps many of. The
+bytes are a blob (``nuspace.Blobs``), served at ``nuspace.blobs``; the item
+holds the blob's id and what the person said the file was: its name, its
+mime type, its size. A new file is a new blob: an item replaced points at
+the new one and the old one stays readable.
+
+Image, Video and Audio (:mod:`.image`, :mod:`.video`, :mod:`.audio`) are
+kinds of their own with the same four slots, no base shared: what they
+have in common is here, as plain functions over any item with those slots
+(:class:`Held`). :func:`found` is their ``match``, :func:`line` their
+``repr``, :func:`draw` their ``render``.
 
 How an item draws follows its mime: an image in the viewer, a video, a sound
 in the audio row, any other file as a file row. :func:`draw` puts it on any
@@ -36,13 +42,16 @@ __all__ = [
     "IMAGE",
     "VIDEO",
     "File",
+    "Held",
     "Hit",
     "MimeIs",
     "Shown",
     "Slots",
     "Surface",
     "draw",
+    "found",
     "kind",
+    "line",
     "slots",
 ]
 
@@ -88,6 +97,15 @@ def kind(mime: nu.StrArg) -> nu.Str:
     first = nu.Str(mime).lower().split("/")[0]
     media = nu.Or(first == IMAGE, nu.Or(first == VIDEO, first == AUDIO))
     return nu.Str(nu.If(media, first, FILE))
+
+
+class Held(Protocol):
+    """An item of a file kind: File, Image, Video or Audio, each declaring these four slots."""
+
+    blob: nustd.kv.StrRef
+    name: nustd.kv.StrRef
+    mime: nustd.kv.StrRef
+    size: nustd.kv.IntRef
 
 
 class Surface(Protocol):
@@ -138,7 +156,7 @@ def slots(
     )
 
 
-def draw(item: File, at: Surface) -> nu.Nu:
+def draw(item: Held, at: Surface) -> nu.Nu:
     """``item`` on ``at``, in the slot its mime names, the other three erased.
 
     A slot's node keeps its type once drawn, so a file that changes kind
@@ -174,6 +192,33 @@ def _pick(k: nu.Str, only: Callable[[str], nu.Nu]) -> nu.Nu:
     )
 
 
+def found(
+    item: Held, *, text: nu.StrArg | Unset = UNSET, type: nu.StrArg | Unset = UNSET
+) -> nu.Bool:
+    """Whether ``text`` stands in the name as whole words, and the mime is ``type``.
+
+    Asked nothing, every item holding a file. An item never given a file is
+    nothing to find.
+    """
+    held = item.blob.exists()
+    asks: list[nu.Nu] = [held]
+    if text is not UNSET:
+        asks.append(matches(nu.str(item.name.fallback("")), text))
+    if type is not UNSET:
+        asks.append(MimeIs(nu.str(item.mime.fallback("")), type))
+    hit = asks[0]
+    for ask in asks[1:]:
+        hit = nu.And(hit, ask)
+    return nu.Bool(hit)
+
+
+def line(item: Held) -> nu.Nu:
+    """The item's name and size on one line (:data:`Hit`)."""
+    return nustd.ui.TextRef("hit").set(
+        nu.Str(Hit(item.name.fallback(""), item.size.fallback(None)))
+    )
+
+
 class File(nuspace.Entity, name="nuverse.File"):
     """The file kind: the blob it is kept in, its name, mime type and size in bytes.
 
@@ -193,21 +238,8 @@ class File(nuspace.Entity, name="nuverse.File"):
         text: nu.StrArg | Unset = UNSET,
         type: nu.StrArg | Unset = UNSET,
     ) -> nu.Bool:
-        """Whether ``text`` stands in the name as whole words, and the mime is ``type``.
-
-        Asked nothing, every item holding a file. An item never given a
-        file is nothing to find.
-        """
-        held = item.blob.exists()
-        asks: list[nu.Nu] = [held]
-        if text is not UNSET:
-            asks.append(matches(nu.str(item.name.fallback("")), text))
-        if type is not UNSET:
-            asks.append(MimeIs(nu.str(item.mime.fallback("")), type))
-        found = asks[0]
-        for ask in asks[1:]:
-            found = nu.And(found, ask)
-        return nu.Bool(found)
+        """Whether ``text`` stands in the name as whole words, and the mime is ``type`` (:func:`found`)."""
+        return found(item, text=text, type=type)
 
     @classmethod
     def render(cls, item: File) -> nu.Nu:
@@ -217,9 +249,7 @@ class File(nuspace.Entity, name="nuverse.File"):
     @classmethod
     def repr(cls, item: File) -> nu.Nu:
         """The file's name and size on one line."""
-        return nustd.ui.TextRef("hit").set(
-            nu.Str(Hit(item.name.fallback(""), item.size.fallback(None)))
-        )
+        return line(item)
 
 
 #: The spec nuverse registers the kind with, as ``nuverse.File``.

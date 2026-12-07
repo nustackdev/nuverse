@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING
 from nuspace.specs import CellSpec
 from nuverse import installs
 
+from ...entities.file import File
 from .. import source
 from ._media import cell
 
@@ -24,7 +25,7 @@ __all__ = ["CELL", "out"]
 
 def out() -> nu.Nu:
     """The file, its drop zone and Config, for as long as the cell runs."""
-    return cell(accept="", empty="Drop a file", filled="Drop a file to replace it")
+    return cell(File, accept="", empty="Drop a file", filled="Drop a file to replace it")
 
 
 CELL = CellSpec(

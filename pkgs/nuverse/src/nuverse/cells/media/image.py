@@ -1,6 +1,6 @@
 """An image cell: one image, dropped in place and shown in the viewer, kept live across tabs.
 
-The file is a :class:`~nuverse.entities.file.File` item of the cell's
+The image is a :class:`~nuverse.entities.image.Image` item of the cell's
 own, unless its Config points it at another cell (:mod:`._media`).
 """
 
@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING
 from nuspace.specs import CellSpec
 from nuverse import installs
 
+from ...entities.image import Image
 from .. import source
 from ._media import cell
 
@@ -24,7 +25,9 @@ __all__ = ["CELL", "out"]
 
 def out() -> nu.Nu:
     """The image, its drop zone and Config, for as long as the cell runs."""
-    return cell(accept="image/*", empty="Drop an image", filled="Drop an image to replace it")
+    return cell(
+        Image, accept="image/*", empty="Drop an image", filled="Drop an image to replace it"
+    )
 
 
 CELL = CellSpec(

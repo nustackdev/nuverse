@@ -11,6 +11,7 @@ from _support.made import MADE
 import nu
 import nuspace
 import nuverse
+from nuspace.entity import SupportsMatch, SupportsRender, SupportsRepr
 from nuspace.kernel.here import inside
 from nuspace.shapes import Space, State
 from nuspace.specs import entity_spec, kind_name
@@ -25,15 +26,19 @@ from nuverse.cells.inputs import (
     switch,
     text_input,
 )
-from nuverse.cells.media import gallery, image
+from nuverse.cells.media import audio, camera, file, gallery, image, mic, video
 from nuverse.cells.text import text_editor
+from nuverse.entities.audio import Audio
 from nuverse.entities.file import File
+from nuverse.entities.image import Image
+from nuverse.entities.video import Video
 from nuverse.progs import parallel
 from nuverse.system_planes.search import plane as search
 from nuverse.utils import matches
 
 
 ENTITIES = nuverse.extension().entities
+ENTITY_NAMES = ["nuverse.File", "nuverse.Image", "nuverse.Video", "nuverse.Audio"]
 
 
 # --- registered ---------------------------------------------------------------------
@@ -41,7 +46,7 @@ ENTITIES = nuverse.extension().entities
 
 def test_every_kind_is_registered_by_its_package_and_name():
     names = [kind_name(c.kind) for c in ENTITIES]
-    assert names == ["nuverse.File"]
+    assert names == ENTITY_NAMES
     assert [entity_spec(n) for n in names] == list(ENTITIES)
     specs = Specs(["nuverse"])
     nu.run(listing(specs))
@@ -49,8 +54,20 @@ def test_every_kind_is_registered_by_its_package_and_name():
 
 
 def test_the_search_form_asks_by_each_kinds_match_keywords():
-    asked = {name: [(f["name"], f["input"]) for f in k["fields"]] for name, k in search.kinds().items()}
-    assert asked == {"nuverse.File": [("text", "text"), ("type", "text")]}
+    asked = {
+        name: [(f["name"], f["input"]) for f in k["fields"]] for name, k in search.kinds().items()
+    }
+    each = [("text", "text"), ("type", "text")]
+    assert asked == dict.fromkeys(ENTITY_NAMES, each)
+
+
+@pytest.mark.parametrize("kind", [File, Image, Video, Audio], ids=kind_name)
+def test_each_kind_declares_its_own_slots_and_every_verb(kind):
+    # No kind inherits another: each is an Entity of its own.
+    assert kind.__bases__ == (nuspace.Entity,)
+    assert {"blob", "name", "mime", "size"} <= set(vars(kind))
+    for verb in (SupportsMatch, SupportsRender, SupportsRepr):
+        assert isinstance(kind, verb)
 
 
 # --- whole words ----------------------------------------------------------------------
@@ -114,25 +131,55 @@ async def _hits(store, request: dict) -> list[tuple[str, str, str]]:
 
 
 async def test_a_search_by_kind_finds_what_cells_keep(store):
-    def kept(cell: str, key: str, name: str, mime: str) -> nu.Nu:
-        fields = {"blob": f"b-{key}", "name": name, "mime": mime, "size": 1}
-        return nuspace.Cell.from_id(cell).entity(File, key).set(fields)
+    def kept(kind: type, cell: str, key: str, name: str, mime: str) -> nu.Nu:
+        fields = {"blob": f"b-{cell}-{key}", "name": name, "mime": mime, "size": 1}
+        return nuspace.Cell.from_id(cell).entity(kind, key).set(fields)
 
     await store.run(search.install_searches())
     await _plane(store, name="Garden")
-    for module, cid in [(image, "i"), (gallery, "g")]:
+    for module, cid in [
+        (image, "i"),
+        (video, "v"),
+        (audio, "a"),
+        (mic, "m"),
+        (camera, "c"),
+        (file, "f"),
+        (gallery, "g"),
+    ]:
         await store.do(fixed.spec_cell("p", module.CELL, id=cid, fabrics=["ui"]))
     await store.do(
-        kept("i", "value", "basil.png", "image/png")
-        >> kept("g", "f1", "mint.png", "image/png")
-        >> kept("g", "f2", "basil notes.pdf", "application/pdf")
+        kept(Image, "i", "value", "basil.png", "image/png")
+        >> kept(Video, "v", "value", "basil growing.mp4", "video/mp4")
+        >> kept(Audio, "a", "value", "basil song.mp3", "audio/mpeg")
+        >> kept(Audio, "m", "value", "mint take.webm", "audio/webm")
+        >> kept(Image, "c", "value", "basil photo.jpg", "image/jpeg")
+        >> kept(Video, "c", "value", "mint clip.webm", "video/webm")
+        >> kept(File, "f", "value", "basil notes.pdf", "application/pdf")
+        >> kept(File, "g", "f1", "mint.png", "image/png")
+        >> kept(File, "g", "f2", "basil.txt", "text/plain")
     )
-    files = kind_name(File)
-    found = await _hits(store, {files: {"text": "basil"}})
-    assert found == [(files, "i", "value"), (files, "g", "f2")]
-    assert await _hits(store, {files: {"type": "image"}}) == [
-        (files, "i", "value"),
-        (files, "g", "f1"),
+    files, images, videos, sounds = (kind_name(k) for k in (File, Image, Video, Audio))
+    # Each kind on its own: only its items, from every cell keeping one.
+    assert await _hits(store, {images: {"text": "basil"}}) == [
+        (images, "i", "value"),
+        (images, "c", "value"),
+    ]
+    assert await _hits(store, {videos: {}}) == [(videos, "v", "value"), (videos, "c", "value")]
+    assert await _hits(store, {sounds: {"type": "audio/webm"}}) == [(sounds, "m", "value")]
+    assert await _hits(store, {files: {"text": "basil"}}) == [
+        (files, "f", "value"),
+        (files, "g", "f2"),
+    ]
+    assert await _hits(store, {files: {"type": "image"}}) == [(files, "g", "f1")]
+    # Every kind at once, kind by kind.
+    every = {name: {"text": "basil"} for name in ENTITY_NAMES}
+    assert [h[0] for h in await _hits(store, every)] == [
+        files,
+        files,
+        images,
+        images,
+        videos,
+        sounds,
     ]
     # A kind no installed package registers is not searched.
     assert await _hits(store, {"nowhere.Kind": {}}) == []

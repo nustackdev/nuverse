@@ -13,7 +13,7 @@
 - :mod:`.agents`: a coding agent run on a headless plane, which the
   agents cells view.
 - :mod:`.entities`: the entity kinds the Cells keep in their
-  collections, File.
+  collections, File, Image, Video and Audio.
 
 nuspace finds this package through the ``nuspace.extensions`` entry point,
 which names :func:`extension`. Nothing is imported here at module scope:
@@ -58,7 +58,10 @@ def extension() -> Extension:
     from .cells.media import audio, camera, file, gallery, image, mic, video
     from .cells.planes import plane
     from .cells.text import table, text_editor
+    from .entities import audio as audio_kind
     from .entities import file as file_kind
+    from .entities import image as image_kind
+    from .entities import video as video_kind
     from .planes import empty, jobs, planes, quickstart, runs, workers
     from .system_planes.home import plane as home
     from .system_planes.indexer import plane as indexer
@@ -98,5 +101,5 @@ def extension() -> Extension:
     return Extension(
         planes=tuple(m.PLANE for m in (empty, quickstart, jobs, runs, workers, planes, *system)),
         cells=tuple(m.CELL for m in cells),
-        entities=(file_kind.ENTITY,),
+        entities=tuple(m.ENTITY for m in (file_kind, image_kind, video_kind, audio_kind)),
     )

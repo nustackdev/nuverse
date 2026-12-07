@@ -4,6 +4,7 @@ The full commit stream, every package. Newest first.
 
 ## Unreleased
 
+- Images, videos and sounds are their own kinds, each found by search
 - The kinds cells keep live in an entities package, named for what they are
 - Editors pointed at a removed cell say it is missing until it comes back
 - Search and reaction tests run again on test kinds declared as entities
