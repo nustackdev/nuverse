@@ -1,6 +1,6 @@
 """A mic cell: a sound recorded in place, kept as file content and played with its waveform, live across tabs.
 
-The recording is a :class:`~nuverse.contents.file.File` item of the cell's
+The recording is a :class:`~nuverse.entities.file.File` item of the cell's
 own, unless its Config points it at another cell (:mod:`._capture`).
 The kept sound plays above; the recorder sits under it, ready for the next
 take, which replaces the kept one once it is stopped.
@@ -13,7 +13,7 @@ import nustd.ui
 from nuspace.specs import CellSpec
 from nuverse import installs
 
-from ...contents.file import File, draw
+from ...entities.file import File, draw
 from .. import source
 from .._editing import editor, kept
 from ._capture import keep, order, parts, shown

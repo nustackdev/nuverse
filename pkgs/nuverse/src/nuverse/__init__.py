@@ -12,7 +12,7 @@
   prose, agents, media, inputs, planes, lenses, examples.
 - :mod:`.agents`: a coding agent run on a headless plane, which the
   agents cells view.
-- :mod:`.contents`: the entity kinds the Cells keep in their
+- :mod:`.entities`: the entity kinds the Cells keep in their
   collections, File.
 
 nuspace finds this package through the ``nuspace.extensions`` entry point,
@@ -58,7 +58,7 @@ def extension() -> Extension:
     from .cells.media import audio, camera, file, gallery, image, mic, video
     from .cells.planes import plane
     from .cells.text import table, text_editor
-    from .contents import file as file_kind
+    from .entities import file as file_kind
     from .planes import empty, jobs, planes, quickstart, runs, workers
     from .system_planes.home import plane as home
     from .system_planes.indexer import plane as indexer

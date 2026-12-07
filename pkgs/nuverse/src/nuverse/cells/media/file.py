@@ -1,6 +1,6 @@
 """A file cell: any one file, dropped in place, to open or save, kept live across tabs.
 
-The file is a :class:`~nuverse.contents.file.File` item of the cell's
+The file is a :class:`~nuverse.entities.file.File` item of the cell's
 own, unless its Config points it at another cell (:mod:`._media`).
 """
 

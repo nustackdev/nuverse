@@ -16,7 +16,7 @@ def _loaded(code: str) -> list[str]:
         "import sys\n"
         f"{code}\n"
         "print(sorted(m for m in sys.modules"
-        " if m.startswith(('nuverse.cells.', 'nuverse.planes.', 'nuverse.contents.'))))\n"
+        " if m.startswith(('nuverse.cells.', 'nuverse.planes.', 'nuverse.entities.'))))\n"
     )
     done = subprocess.run(  # noqa: S603
         [sys.executable, "-c", script], capture_output=True, text=True, timeout=60, check=True
@@ -25,7 +25,7 @@ def _loaded(code: str) -> list[str]:
 
 
 def test_importing_the_packages_loads_no_member():
-    assert _loaded("import nuverse.cells, nuverse.planes, nuverse.contents") == []
+    assert _loaded("import nuverse.cells, nuverse.planes, nuverse.entities") == []
 
 
 def test_a_cell_prog_loads_only_its_own_module():
@@ -33,12 +33,12 @@ def test_a_cell_prog_loads_only_its_own_module():
     cells = [m for m in loaded if m.startswith("nuverse.cells.")]
     assert cells == ["nuverse.cells.text", "nuverse.cells.text.table"]
     # Its rows are its own State: no kind.
-    assert [m for m in loaded if m.startswith("nuverse.contents.")] == []
+    assert [m for m in loaded if m.startswith("nuverse.entities.")] == []
 
 
 def test_an_editor_loads_only_what_editors_share():
     loaded = _loaded("from nuverse.cells.inputs.slider import out")
-    assert [m for m in loaded if m.startswith(("nuverse.cells.", "nuverse.contents."))] == [
+    assert [m for m in loaded if m.startswith(("nuverse.cells.", "nuverse.entities."))] == [
         "nuverse.cells._editing",
         "nuverse.cells.inputs",
         "nuverse.cells.inputs.slider",
@@ -47,7 +47,7 @@ def test_an_editor_loads_only_what_editors_share():
 
 def test_a_media_cell_loads_its_kind():
     loaded = _loaded("from nuverse.cells.media.image import out")
-    assert [m for m in loaded if m.startswith("nuverse.contents.")] == ["nuverse.contents.file"]
+    assert [m for m in loaded if m.startswith("nuverse.entities.")] == ["nuverse.entities.file"]
 
 
 def test_the_extension_gathers_every_spec_in_order():

@@ -25,7 +25,7 @@ from nustd.ui.core import OP_NOTIFY, Frame, WsSession
 from nustd.ui.core.session import Session
 from nustd.ui.uploads import UploadView
 from nuverse.cells.media import audio, camera, file, gallery, image, mic, video
-from nuverse.contents.file import File, Hit, MimeIs, kind
+from nuverse.entities.file import File, Hit, MimeIs, kind
 from nuverse.progs import parallel
 
 

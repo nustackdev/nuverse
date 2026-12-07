@@ -1,6 +1,6 @@
 """A camera cell: a photo or a video taken in place, kept as a file, live across tabs.
 
-The take is a :class:`~nuverse.contents.file.File` item of the cell's own,
+The take is a :class:`~nuverse.entities.file.File` item of the cell's own,
 unless its Config points it at another cell (:mod:`._capture`). Its
 Config picks photo or video, kept in the cell's own state.
 
@@ -19,7 +19,7 @@ import nustd.ui
 from nuspace.specs import CellSpec
 from nuverse import installs
 
-from ...contents.file import File, draw
+from ...entities.file import File, draw
 from .. import source
 from .._editing import editor, kept, setting
 from ._capture import keep, order, parts, shown

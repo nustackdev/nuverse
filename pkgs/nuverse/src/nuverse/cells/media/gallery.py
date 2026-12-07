@@ -1,6 +1,6 @@
 """A gallery cell: images, videos and sounds dropped in, kept as File items, shown in a grid.
 
-Each file is a :class:`~nuverse.contents.file.File` item in the cell's own
+Each file is a :class:`~nuverse.entities.file.File` item in the cell's own
 collection, under a fresh, time ordered key (``nuspace.utils.MintId``), so
 search sees them like any other.
 
@@ -11,7 +11,7 @@ item is written in one commit and the file leaves the selection.
 
 The grid is the items: one arm per item, kept in step with the collection
 (``nu.ReconcileLatestEach``), newest first. An arm draws its tile by the
-file's type (:func:`~nuverse.contents.file.draw`), with a Remove button. A
+file's type (:func:`~nuverse.entities.file.draw`), with a Remove button. A
 click erases the item; its blob stays readable, as a removed cell's do.
 """
 
@@ -27,7 +27,7 @@ from nuspace.specs import CellSpec
 from nuspace.utils import MintId
 from nuverse import installs
 
-from ...contents.file import File, draw, slots
+from ...entities.file import File, draw, slots
 from .. import source
 
 
@@ -46,7 +46,7 @@ VIDEO = {"aspect": "16/9", "radius": "md"}
 class Tile(nustd.ui.Column):
     """One item: its file, then Remove."""
 
-    # The file lands here, in the one slot its type names (:func:`~nuverse.contents.file.slots`).
+    # The file lands here, in the one slot its type names (:func:`~nuverse.entities.file.slots`).
     shown = nustd.ui.ColumnRef.slot()
     delete = nustd.ui.ButtonRef.slot(label="Remove", icon="trash-2", variant="ghost", size="sm")
 

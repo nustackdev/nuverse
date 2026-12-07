@@ -1,11 +1,11 @@
 """What the single file Cells share: a drop zone over one File item, and the file drawn above it.
 
 An image, video, audio or file cell keeps one
-:class:`~nuverse.contents.file.File` item: under :data:`~.._editing.ITEM` in
+:class:`~nuverse.entities.file.File` item: under :data:`~.._editing.ITEM` in
 its own cell's collection, unless its Config points it at another cell, as
 any editor's (:mod:`.._editing`).
 Its control is a :class:`Box`: the file drawn by its type
-(:func:`~nuverse.contents.file.draw`), a progress bar while one goes up, the
+(:func:`~nuverse.entities.file.draw`), a progress bar while one goes up, the
 drop zone, and a note when one fails.
 
 A file dropped streams from the upload intake into the space's blob store
@@ -23,7 +23,7 @@ import nu
 import nuspace
 import nustd.ui
 
-from ...contents.file import File, draw, slots
+from ...entities.file import File, draw, slots
 from .._editing import ENTRY, editor, kept
 
 
@@ -37,7 +37,7 @@ __all__ = ["BAR", "CONTROL", "DROP", "NOTE", "SHOWN", "Box", "cell", "keeping"]
 class Box(nustd.ui.Column):
     """A single file cell's control: the file, the bar while one goes up, the drop zone, a note."""
 
-    # The file lands here, in the one slot its type names (:func:`~nuverse.contents.file.slots`).
+    # The file lands here, in the one slot its type names (:func:`~nuverse.entities.file.slots`).
     shown = nustd.ui.ColumnRef.slot(gap=2)
     bar = nustd.ui.ProgressRef.slot(caption="Uploading")
     drop = nustd.ui.UploadFileRef.slot(size="sm")

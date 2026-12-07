@@ -27,7 +27,7 @@ from nuverse.cells.inputs import (
 )
 from nuverse.cells.media import gallery, image
 from nuverse.cells.text import text_editor
-from nuverse.contents.file import File
+from nuverse.entities.file import File
 from nuverse.progs import parallel
 from nuverse.system_planes.search import plane as search
 from nuverse.utils import matches

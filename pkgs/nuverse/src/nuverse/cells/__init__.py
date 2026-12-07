@@ -3,7 +3,7 @@
 - :mod:`.text`: prose and a table.
 - :mod:`.media`: an image, a video, a sound or any file, a gallery of
   them, and a mic and a camera recording in place, kept as file items
-  (:mod:`nuverse.contents.file`).
+  (:mod:`nuverse.entities.file`).
 - :mod:`.inputs`: one control each over a value in a cell's State.
 - :mod:`.planes`: a new plane under the cell's own, and a link to it.
 - :mod:`.agents`: a chat with a coding agent, a view on its agent plane.
