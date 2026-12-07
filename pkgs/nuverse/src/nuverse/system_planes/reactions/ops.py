@@ -24,7 +24,7 @@ from nuspace.errors import Missing
 from nuspace.ops.brackets import atomic
 from nuspace.shapes import ROOT, Space
 from nuspace.utils import keys_of
-from nuspace.utils.checks import node_live, refuse
+from nuspace.utils.checks import node_live
 from nuspace.utils.tree import stamped
 
 from .shapes import NAME, PATH, Reaction, registry
@@ -166,7 +166,7 @@ def remove(reaction: nu.StrArg) -> nu.Nu:
             is not a reaction (the park cell).
     """
     mine = Cell.from_id(reaction).state(Reaction).plane
-    checked = refuse(_known(reaction).not_(), Missing, "no reaction ", reaction)
+    checked = nu.RaiseIf(_known(reaction).not_(), "no reaction ", reaction, exc_cls=Missing)
     dropped = nu.IfDo(
         mine.exists(), registry().by_plane[mine].ids.del_item(reaction, missing_ok=True)
     )

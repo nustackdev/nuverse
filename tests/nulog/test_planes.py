@@ -23,7 +23,7 @@ from nulog.planes import state
 from nuspace import Space
 from nuspace.kernel.here import inside
 from nuspace.web.shell import Shell
-from nuspace.web.specs import Specs, listing
+from nuspace.web.specs import registry
 from nuspace.web.utils import CellRoot
 from nustd.ui.core import Frame, WsSession
 from nustd.ui.core.protocol import OP_NOTIFY
@@ -197,9 +197,7 @@ async def _stop(task: asyncio.Task) -> None:
 
 
 def test_the_extension_registers_the_log_plane():
-    specs = Specs(["nulog"])
-    nu.run(listing(specs))
-    reg = specs.registry
+    reg = nu.run(registry(["nulog"]))[0]
     assert list(reg.planes) == ["nulog.log"]
     spec = reg.planes["nulog.log"]
     assert [c.name for c in spec.install.planes] == [
@@ -212,9 +210,7 @@ def test_the_extension_registers_the_log_plane():
 
 
 def test_the_entry_point_finds_it():
-    specs = Specs()
-    nu.run(listing(specs))
-    assert "nulog.log" in specs.registry.planes
+    assert "nulog.log" in nu.run(registry())[0].planes
 
 
 def test_every_plane_opens_with_the_bar():
