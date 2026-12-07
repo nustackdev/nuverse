@@ -117,7 +117,7 @@ def state(shape: type[S]) -> Callable[[nu.Str], S]:
 
 
 def kept(kind: type[E]) -> Callable[[nu.Str], E]:
-    """What a single item editor of entity ``kind`` edits at a node: its item under :data:`ITEM`."""
+    """What a single item editor of Entity ``kind`` edits at a node: its item under :data:`ITEM`."""
     return lambda node: nuspace.entity.collection(kind, node)[ITEM]
 
 

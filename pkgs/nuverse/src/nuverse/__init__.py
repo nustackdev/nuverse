@@ -33,7 +33,7 @@ __all__ = ["extension"]
 
 
 def extension() -> Extension:
-    """Every nuverse Plane, Cell and entity kind, as one extension.
+    """Every nuverse Plane, Cell and Entity kind, as one extension.
 
     Each spec lives beside its code, ``PLANE``, ``CELL`` or ``ENTITY`` in
     its module, gathered here in order: Planes as the picker lists them

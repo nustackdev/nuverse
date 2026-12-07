@@ -369,7 +369,7 @@ async def test_table_seeds_once_and_stores_what_the_browser_asks(store):
 
 
 async def test_table_rows_are_the_cells_own_state(store):
-    """The grid's rows sit in the cell's State beside the order: no entity of any kind."""
+    """The grid's rows sit in the cell's State beside the order: no Entity of any kind."""
     await _spec_cell(store, table.CELL)
     rows = _state("c", table.Sheet).rows
     await _write(store, rows["r1"].cells["name"].set("Basil"))

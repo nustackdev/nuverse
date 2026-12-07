@@ -10,7 +10,7 @@
 - :mod:`.debugging`: lenses on the store.
 - :mod:`.examples`: small programs showing what a cell can do.
 
-A Cell is a view over State and entities: it reads and writes them by
+A Cell is a view over State and Entities: it reads and writes them by
 address and exposes no data ops of its own. A Cell module is the cell's
 real code, ``out()`` and the shapes it keeps its own state in, and its
 ``CELL``, registered with :func:`source` of the module as the cell's
