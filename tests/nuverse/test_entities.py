@@ -1,4 +1,4 @@
-"""nuverse's entity kinds and its editors' values: what is registered, matched, kept and found."""
+"""nuverse's Entity kinds and its editors' values: what is registered, matched, kept and found."""
 
 from __future__ import annotations
 
@@ -11,7 +11,13 @@ from _support.made import MADE
 import nu
 import nuspace
 import nuverse
-from nuspace.entity import SupportsMatch, SupportsRender, SupportsRepr
+from nuspace.entity import (
+    SupportsForm,
+    SupportsMatch,
+    SupportsRender,
+    SupportsRepr,
+    SupportsSearchForm,
+)
 from nuspace.kernel.here import inside
 from nuspace.shapes import Space, State
 from nuspace.specs import entity_spec, kind_name
@@ -53,12 +59,8 @@ def test_every_kind_is_registered_by_its_package_and_name():
     assert list(specs.registry.entities) == names
 
 
-def test_the_search_form_asks_by_each_kinds_match_keywords():
-    asked = {
-        name: [(f["name"], f["input"]) for f in k["fields"]] for name, k in search.kinds().items()
-    }
-    each = [("text", "text"), ("type", "text")]
-    assert asked == dict.fromkeys(ENTITY_NAMES, each)
+def test_the_search_viewer_offers_every_kind():
+    assert list(search.kinds()) == ENTITY_NAMES
 
 
 @pytest.mark.parametrize("kind", [File, Image, Video, Audio], ids=kind_name)
@@ -66,7 +68,7 @@ def test_each_kind_declares_its_own_slots_and_every_verb(kind):
     # No kind inherits another: each is an Entity of its own.
     assert kind.__bases__ == (nuspace.Entity,)
     assert {"blob", "name", "mime", "size"} <= set(vars(kind))
-    for verb in (SupportsMatch, SupportsRender, SupportsRepr):
+    for verb in (SupportsMatch, SupportsSearchForm, SupportsForm, SupportsRender, SupportsRepr):
         assert isinstance(kind, verb)
 
 
@@ -109,7 +111,7 @@ async def test_an_editor_keeps_its_value_in_its_cells_own_state(store, module, s
     await store.do(held.set(value))
     assert await store.read(held) == value
     assert slot in await store.read(State.nodes["c"].extract())
-    # No entity of any kind: an editor's value is not an item.
+    # No Entity of any kind: an editor's value is not an item.
     assert await store.read(nu.list(State.entities.keys())) == []
 
 

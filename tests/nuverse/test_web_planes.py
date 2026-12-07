@@ -324,8 +324,8 @@ CHOSEN = nuspace.Cell.from_id(VIEWER).state(_Chosen)
 
 # Where the viewer's cells draw, as the browser is sent it.
 FORM_KIND = ("ask", "0", "0")
-FORM_MAIN = ("ask", "0", "1")
-FORM_MORE = ("ask", "1")
+FORM_FORMS = ("ask", "0", "1")
+FORM_NONE = ("ask", "1")
 PICK_SELECT = ("head", "1")
 RESULTS_STATE = ("results", "0", "0")
 RESULTS_COUNT = ("results", "0", "1")
@@ -354,22 +354,22 @@ def ours(monkeypatch):
 
 
 @pytest.mark.usefixtures("ours")
-async def test_the_form_offers_the_kinds_and_the_picked_ones_fields(store):
+async def test_the_form_offers_the_kinds_with_a_search_form_and_draws_each(store):
     await store.run(ensure())
     framed = await _framed(store, _viewer(search.FORM, "draw"))
     got = dict(framed)
     options = next(p for r, p in framed if r == FORM_KIND)
-    assert options == {
-        "options": [{"value": NOTE, "label": "Note"}, {"value": PLAIN, "label": "Plain note"}]
-    }
+    # Plain has a match but no search form: searched when asked, never offered.
+    assert options == {"options": [{"value": NOTE, "label": "Note"}]}
     assert got[FORM_KIND] == NOTE
-    # The note's first text keyword is the bar's own input, the rest are filters under it.
-    # Each control is drawn as declared (an init, no value), so what was typed stays.
-    assert got[(*FORM_MAIN, "0")] is None
-    assert got[(*FORM_MORE, "0", "min_stars", "control")] is None
-    assert got[(*FORM_MORE, "0", "done", "control")] is None
-    # A kind that asks nothing says so in the bar.
-    assert got[(*FORM_MAIN, "1")] == {"value": "Asks nothing: lists every item"}
+    # The note's filters, its own search form, drawn in the form named by its match keywords.
+    # Each is drawn as declared (an init, no value), so what was typed stays.
+    note = (*FORM_FORMS, "0")
+    assert got[(*note, "text")] is None
+    assert got[(*note, "min_stars", "control")] is None
+    assert got[(*note, "done", "control")] is None
+    # Shown (picked) before its filters are drawn, so no other kind's form flashes.
+    assert framed[0] == (note, None)
 
 
 async def test_the_form_says_so_when_no_kind_is_installed(store, monkeypatch):
@@ -377,34 +377,32 @@ async def test_the_form_says_so_when_no_kind_is_installed(store, monkeypatch):
     await store.run(ensure())
     got = await _frames(store, _viewer(search.FORM, "out"))
     # The empty state is drawn as declared, and the bar never is.
-    assert ("ask", "2") in got
+    assert FORM_NONE in got
     assert FORM_KIND not in got
 
 
 @pytest.mark.usefixtures("ours")
 async def test_the_forms_button_makes_a_search_of_what_was_filled_in(store):
     await store.run(ensure())
-    values = {
-        FORM_KIND: NOTE,
-        (*FORM_MAIN, "0"): "  tomato ",
-        (*FORM_MORE, "0", "min_stars", "control"): "",
-        (*FORM_MORE, "0", "done", "control"): True,
-    }
+    note = (*FORM_FORMS, "0")
+    values = {FORM_KIND: NOTE, note: {"text": "  tomato ", "min_stars": None, "done": True}}
     await _framed(store, _viewer(search.FORM, "go"), values)
     kids = nuspace.plane.children(search.folder())
     (pid,) = await store.read(kids)
     state = nuspace.Cell.from_id(pid).state(search.Search)
     assert await store.read(state.request) == {NOTE: {"text": "tomato", "done": True}}
     assert await store.read(nuspace.cell.title(nuspace.Cell.from_id(pid))) == "Note-tomato-done"
-    stars = {
-        **values,
-        (*FORM_MAIN, "0"): "",
-        (*FORM_MORE, "0", "min_stars", "control"): "3",
-    }
+    stars = {**values, note: {"text": "", "min_stars": 3.0, "done": True}}
     await _framed(store, _viewer(search.FORM, "go"), stars)
     newest = (await store.read(kids))[-1]
     newest_state = nuspace.Cell.from_id(newest).state(search.Search)
     assert await store.read(newest_state.request) == {NOTE: {"min_stars": 3.0, "done": True}}
+
+
+def test_a_forms_values_ask_only_what_was_filled_in():
+    values = {"text": " basil ", "type": "", "min": None, "done": False, "on": True, "n": 0.0}
+    assert search.keywords(values) == {"text": "basil", "on": True, "n": 0.0}
+    assert search.keywords(None) == {}
 
 
 async def test_pick_lists_searches_newest_first_and_shows_the_newest(store):
@@ -479,7 +477,10 @@ async def test_results_say_so_when_a_hit_cannot_be_drawn(store, kind, node, said
     await _garden(store)
     pid = await _searched(store, {NOTE: {}})
     state = nuspace.Cell.from_id(pid).state(search.Search)
-    await do(store, state.hits.append({"kind": kind, "node": node, "key": "a"}) >> state.finished_at.set(1.0))
+    await do(
+        store,
+        state.hits.append({"kind": kind, "node": node, "key": "a"}) >> state.finished_at.set(1.0),
+    )
     got = await _frames(store, _viewer(search.RESULTS, "shown", nu.Str(pid)))
     assert got[RESULTS_COUNT] == {"value": "1 hit"}
     assert got[(*RESULTS_HITS, "0", "0", "1")] == {"value": f"Cannot draw this hit: {said}"}

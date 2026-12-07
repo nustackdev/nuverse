@@ -1,7 +1,8 @@
-"""Kinds of entity for the search tests. A module of its own so a worker can import it.
+"""Kinds of Entity for the search tests. A module of its own so a worker can import it.
 
-``Note`` asks three things, one per input a form generates, and draws a hit;
-``Plain`` asks nothing, so a search of it lists every item, and draws none.
+``Note`` asks three things, draws a filter for each in its search form, and
+draws a hit; ``Plain`` asks nothing, so a search of it lists every item. It
+draws no search form, so the viewer does not offer it, and no hit.
 """
 
 from __future__ import annotations
@@ -18,6 +19,14 @@ class Shown(nustd.ui.Column):
     """How a note draws as a hit."""
 
     body = nustd.ui.TextRef.slot()
+
+
+class Asked(nu.Shape):
+    """A note's search filters, one per ``match`` keyword, named by it."""
+
+    text = nustd.ui.InputRef.slot(placeholder="Search by text")
+    min_stars = nustd.ui.FieldRef.slot(label="Min stars")
+    done = nustd.ui.FieldRef.slot(label="Done")
 
 
 class Note(nuspace.Entity, name="testing.Note"):
@@ -43,6 +52,12 @@ class Note(nuspace.Entity, name="testing.Note"):
         if done is not UNSET:
             checks.append(nu.Bool(item.done.fallback(False)) == done)
         return nu.And(*checks) if checks else nu.Bool(True)
+
+    @classmethod
+    def search_form(cls) -> nu.Nu:
+        stars = Asked.min_stars.control.to(nustd.ui.NumberInputRef.slot(placeholder="Any"))
+        done = Asked.done.control.to(nustd.ui.SwitchRef)
+        return Asked.text.init() >> stars.init() >> done.init()
 
     @classmethod
     def repr(cls, item: Note) -> nu.Nu:
