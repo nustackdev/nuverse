@@ -42,8 +42,8 @@ from nuspace.ops.node import children as nuspace_children
 from nuspace.shapes import Space
 from nuspace.shapes.node import CELL
 from nuspace.utils.tree import parent_of
-from nuspace.web.nav import BY as NAV
 from nuspace.web.ops import plane_link
+from nuspace.web.server.nav import BY as NAV
 
 from . import runs
 from .common import LIVE, Compact, Head, compact, ids, plane_of, title

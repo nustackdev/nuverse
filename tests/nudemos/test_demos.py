@@ -33,8 +33,8 @@ from nuspace.kernel.here import inside
 from nuspace.shapes import CELL
 from nuspace.shapes import PLANE as PLANE_KIND
 from nuspace.web import view
-from nuspace.web.shell import Shell
-from nuspace.web.utils import CellRoot
+from nuspace.web.ui.shell import Shell
+from nuspace.web.ui.utils import CellRoot
 from nustd.ui.core import Frame, WsSession
 from nustd.ui.core.session import Session
 from nuverse.progs import parallel

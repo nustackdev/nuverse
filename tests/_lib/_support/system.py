@@ -16,7 +16,7 @@ from nuspace.kernel.here import inside
 from nuspace.kernel.init import plane_named
 from nuspace.shapes import ROOT
 from nuspace.specs import registered_name
-from nuspace.web.driver import ensure_favorites
+from nuspace.web.server.driver import ensure_favorites
 from nuverse.system_planes import roles
 from nuverse.system_planes.home import plane as home
 from nuverse.system_planes.indexer import plane as indexer

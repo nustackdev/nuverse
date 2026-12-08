@@ -34,7 +34,7 @@ from nuspace.shapes.node import CELL
 from nuspace.specs import CellSpec, PlaneSpec, autoseed
 from nuspace.specs.registry import _installed
 from nuspace.utils.fabrics import GetFabricsList
-from nuspace.web import selectors as web_selectors
+from nuspace.web.tab import selectors as web_selectors
 from nuverse import installs
 from nuverse.planes import agent, jobs
 

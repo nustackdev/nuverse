@@ -224,8 +224,8 @@ async def test_the_first_open_seeds_once(store):
     import nuspace.kernel.here
     from nuspace import Space
     from nuspace.utils.tree import parent_of
-    from nuspace.web.shell import Shell
-    from nuspace.web.utils import CellRoot
+    from nuspace.web.ui.shell import Shell
+    from nuspace.web.ui.utils import CellRoot
     from nustd.ui.core import WsSession
     from nustd.ui.core.session import Session
 

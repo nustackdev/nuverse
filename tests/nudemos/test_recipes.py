@@ -22,8 +22,8 @@ from nudemos.recipes import meridian
 from nuspace import Space
 from nuspace.kernel.here import inside
 from nuspace.web import url
-from nuspace.web.shell import Shell
-from nuspace.web.utils import CellRoot
+from nuspace.web.ui.shell import Shell
+from nuspace.web.ui.utils import CellRoot
 from nustd.ui.core import Frame, WsSession
 from nustd.ui.core.protocol import OP_INIT
 from nustd.ui.core.session import Session

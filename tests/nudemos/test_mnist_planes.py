@@ -14,8 +14,8 @@ from nudemos.mnist.job import job_source
 from nuspace import Space
 from nuspace.shapes import CELL
 from nuspace.shapes import PLANE as PLANE_KIND
-from nuspace.web.shell import Shell
-from nuspace.web.utils import CellRoot
+from nuspace.web.ui.shell import Shell
+from nuspace.web.ui.utils import CellRoot
 from nuverse.progs import parallel
 
 

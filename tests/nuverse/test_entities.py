@@ -22,7 +22,7 @@ from nuspace.entity import (
 from nuspace.kernel.here import inside
 from nuspace.shapes import Space, State
 from nuspace.specs import entity_spec, kind_name
-from nuspace.web.specs import registry
+from nuspace.web.ops.specs import registry
 from nuverse.cells._editing import Date, Flag, Number, Text
 from nuverse.cells.inputs import (
     checkbox,

@@ -26,7 +26,7 @@ from nuspace.kernel.init import plane_named
 from nuspace.shapes import ROOT, Space
 from nuspace.space import local
 from nuspace.utils.tree import parent_of
-from nuspace.web.desks.model import item_problem, items_of
+from nuspace.web.ui.desks.model import item_problem, items_of
 from nuverse.progs.parallel import once
 from nuverse.system_planes import reactions
 from nuverse.system_planes.pruner import plane as pruner
@@ -109,7 +109,7 @@ def made(desk_id: str, held: dict) -> nu.Nu:
 
 
 def _read_desks() -> nu.Nu:
-    from nuspace.web.desks.model import DesksView
+    from nuspace.web.ui.desks.model import DesksView
 
     return DesksView(web.Web.desks.extract())
 
