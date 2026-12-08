@@ -29,12 +29,12 @@ def _checked(policy: nu.StrArg, delay: nu.FloatArg | Unset) -> nu.Nu:
         Refused: When it runs: any other policy, a negative delay.
     """
     unknown = nu.List.of(*POLICIES).contains(policy).not_()
-    checks = nu.RaiseIf(
+    checks = nu.Reject(
         unknown, "policy ", policy, " is none of ", ", ".join(POLICIES), exc_cls=Refused
     )
     if delay is UNSET:
         return checks
-    return checks >> nu.RaiseIf(
+    return checks >> nu.Reject(
         nu.Float(delay) < 0.0, "delay ", nu.ToStr(delay), " is negative", exc_cls=Refused
     )
 
@@ -68,7 +68,7 @@ def supervise(
     """
     checks = _checked(policy, delay)
     row = supervised()[plane]
-    taken = nu.RaiseIf(
+    taken = nu.Reject(
         row.policy.exists(), "plane ", plane, " is supervised already", exc_cls=Exists
     )
     run = row.run.fallback("")
@@ -100,4 +100,4 @@ def unsupervise(plane: nu.StrArg, *, missing_ok: bool = False) -> nu.Nu:
         return planes.del_item(plane, missing_ok=True) >> init.release(plane)
     unknown = planes[plane].policy.exists().not_()
     off = planes.del_item(plane) >> init.release(plane)
-    return nu.RaiseIf(unknown, "plane ", plane, " is not supervised", exc_cls=Missing) >> off
+    return nu.Reject(unknown, "plane ", plane, " is not supervised", exc_cls=Missing) >> off

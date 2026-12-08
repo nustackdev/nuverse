@@ -135,10 +135,10 @@ def add(
     """
     unknown = nu.List.of(*PRESETS).contains(agent).not_()
     relative = nu.Str(cwd).startswith("/").not_()
-    checks = nu.RaiseIf(
+    checks = nu.Reject(
         unknown, "no agent preset ", agent, ", one of ", ", ".join(PRESETS), exc_cls=ValueError
     )
-    checks = checks >> nu.RaiseIf(
+    checks = checks >> nu.Reject(
         relative, "an agent's cwd is absolute, got ", cwd, exc_cls=ValueError
     )
 
@@ -186,7 +186,7 @@ def ask(plane: nu.StrArg, text: nu.StrArg, *, by: nu.StrArg = "") -> nu.Nu:
     def append(qid: nu.ObjectRef) -> nu.Nu:
         prompt = nu.Dict.of(text=text, at=now_ms(), by=by)
         return nuspace.atomic(
-            nu.RaiseIf(nu.Str(text).strip() == "", "an ask needs text", exc_cls=Refused)
+            nu.Reject(nu.Str(text).strip() == "", "an ask needs text", exc_cls=Refused)
             >> prompts.set_item(nu.Str(qid), prompt)
         )
 
@@ -220,10 +220,8 @@ def answer(plane: nu.StrArg, entry: nu.StrArg, option_id: nu.StrArg) -> nu.Nu:
     permission = entries[entry].permission
     offered = Offers(permission["options"].fallback([]), option_id)
     return nuspace.atomic(
-        nu.RaiseIf(nu.Not(entries.contains(entry)), "no entry ", entry, exc_cls=Missing)
-        >> nu.RaiseIf(
-            nu.Not(offered), "entry ", entry, " offers no option ", option_id, exc_cls=Refused
-        )
+        nu.Ensure(entries.contains(entry), "no entry ", entry, exc_cls=Missing)
+        >> nu.Ensure(offered, "entry ", entry, " offers no option ", option_id, exc_cls=Refused)
         >> permission.set_item("answer", option_id)
     )
 

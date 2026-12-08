@@ -166,7 +166,7 @@ def remove(reaction: nu.StrArg) -> nu.Nu:
             is not a reaction (the park cell).
     """
     mine = Cell.from_id(reaction).state(Reaction).plane
-    checked = nu.RaiseIf(_known(reaction).not_(), "no reaction ", reaction, exc_cls=Missing)
+    checked = nu.Ensure(_known(reaction), "no reaction ", reaction, exc_cls=Missing)
     dropped = nu.IfDo(
         mine.exists(), registry().by_plane[mine].ids.del_item(reaction, missing_ok=True)
     )
