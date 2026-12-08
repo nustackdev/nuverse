@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import nu
 import nustd
+from nu.lang import UNSET, Unset
 
 from .shapes import Metrics
 
@@ -32,7 +33,7 @@ __all__ = [
 # --- write -----------------------------------------------------------------
 
 
-def observe(name: nu.StrArg, value: nu.FloatArg, *, ts: nu.FloatArg | None = None) -> nu.Nu:
+def observe(name: nu.StrArg, value: nu.FloatArg, *, ts: nu.FloatArg | Unset = UNSET) -> nu.Nu:
     """Append one point to metric ``name``.
 
     Args:
@@ -41,11 +42,11 @@ def observe(name: nu.StrArg, value: nu.FloatArg, *, ts: nu.FloatArg | None = Non
             Nu expression (Ref / Query yielding a float) is cast through
             ``nu.float`` so live-computed values (rates from a loop,
             deltas over scratch counters, etc.) can be observed directly.
-        ts: optional wall-clock time (seconds since epoch). When ``None``,
+        ts: optional wall-clock time (seconds since epoch). Left out,
             key + ``ts`` are minted at eval time. Same-microsecond writes
             collide (last-write-wins).
     """
-    key_us = nustd.time.time_ns() // 1000 if ts is None else nu.int(nu.float(ts) * 1_000_000)
+    key_us = nustd.time.time_ns() // 1000 if ts is UNSET else nu.int(nu.float(ts) * 1_000_000)
     return nu.let(
         lambda key: Metrics.series[name].points.set_item(
             key,
@@ -82,8 +83,8 @@ def range(
 def sample(
     name: nu.StrArg,
     n: nu.IntArg,
-    begin: nu.IntArg | None = None,
-    end: nu.IntArg | None = None,
+    begin: nu.IntArg | Unset = UNSET,
+    end: nu.IntArg | Unset = UNSET,
 ) -> nu.List:
     """Up to ``n`` kh57-sampled points from ``name`` in ``[begin, end)``.
 

@@ -28,6 +28,7 @@ from virtuals import Navigator
 
 import nu
 import nustd
+from nu.lang import UNSET
 
 from . import messages as _messages
 from . import metrics as _metrics
@@ -134,7 +135,7 @@ class Client:
 
     def observe(self, name: str, value: float, *, ts: float | None = None) -> None:
         """Append one point to metric ``name``."""
-        self._write(_metrics.observe(name, value, ts=ts))
+        self._write(_metrics.observe(name, value, ts=UNSET if ts is None else ts))
 
     # --- metrics: reads -----------------------------------------------------
 
@@ -150,7 +151,11 @@ class Client:
         end: int | None = None,
     ) -> list[dict]:
         """Up to ``n`` kh57-sampled points from ``name`` in ``[begin, end)`` (µs)."""
-        return self._read(_metrics.sample(name, n, begin, end))
+        return self._read(
+            _metrics.sample(
+                name, n, UNSET if begin is None else begin, UNSET if end is None else end
+            )
+        )
 
     # --- lifecycle ----------------------------------------------------------
 
