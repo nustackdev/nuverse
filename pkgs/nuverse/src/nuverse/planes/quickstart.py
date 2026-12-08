@@ -19,9 +19,6 @@ here, not in any cell, so the code a newcomer opens stays short.
 
 from __future__ import annotations
 
-import tempfile
-from pathlib import Path
-
 import nu
 import nuspace
 import nustd.pathlib
@@ -41,7 +38,6 @@ __all__ = [
     "PLANE",
     "SHIPPED_LIMIT",
     "START",
-    "THROWAWAY",
     "WELCOME",
     "again",
     "counting",
@@ -56,11 +52,6 @@ __all__ = [
 
 START = 62.0  # the slider's first value, the still's number
 SHIPPED_LIMIT = 70  # what meter ships with; anything else counts as edited
-
-#: Where the host makes a throwaway space, ``<temp dir>/nuspace-<hex>``. A
-#: space whose path starts with it is gone once it stops.
-THROWAWAY = str(Path(tempfile.gettempdir()) / "nuspace-")
-
 
 WELCOME = """\
 # For agents: this is the person's Quickstart page. Build new work on a page of its own, not here.
@@ -97,7 +88,7 @@ def show(raw):
     gone = (W.said.set("This space is throwaway, it goes when you stop it. To keep one, run:")
             >> W.path.hide() >> W.tail.hide() >> View.again.set(quickstart.again(raw))
             >> View.then.set("Your agent can build here too, prompts are below."))
-    return nu.IfDo(quickstart.throwaway(raw), gone, kept >> back)
+    return nu.IfDo(quickstart.throwaway(), gone, kept >> back)
 
 
 def out():
@@ -229,7 +220,7 @@ def show(raw):
     asks = nu.Sequential(*(A.asks[i].to(PROMPT).set(lead + a) for i, a in enumerate(ASKS))) >> A.none.hide()
     gone = A.asks.hide() >> A.none.set("Your agent finds a space by its folder, and this one has none. "
                                        "Stop it and run nuspace run --with quickstart to get one.")
-    return nu.IfDo(quickstart.throwaway(raw), gone, asks)
+    return nu.IfDo(quickstart.throwaway(), gone, asks)
 
 
 def out():
@@ -378,19 +369,22 @@ def where(raw: nu.StrArg) -> nu.Str:
     return nu.Str(nu.If(path.is_relative_to(home), ("~" / path.relative_to(home)).as_posix(), raw))
 
 
-def throwaway(raw: nu.StrArg) -> nu.Bool:
-    """Whether the space at path ``raw`` is a throwaway one, gone when it stops: no path, or under :data:`THROWAWAY`."""
-    path = nu.Str(raw)
-    return nu.Bool((path == "").or_(path.startswith(THROWAWAY)))
+def throwaway() -> nu.Bool:
+    """Whether this space is a throwaway one, gone when it stops: what it recorded when it was made.
+
+    ``nuspace run --tmp`` makes it so (``Space.info.throwaway``); a space made
+    before the fact was kept reads False. One read, in a snapshot of its own.
+    """
+    return nu.Bool(nuspace.atomic(Space.info.throwaway.fallback(False)))
 
 
 def again(raw: nu.StrArg) -> nu.Str:
-    """The line that reopens this space: no path for home or a throwaway, else the path."""
+    """The line that reopens this space: no path for home, a throwaway or no path known, else the path."""
     path = nu.Str(raw)
     bare = nu.Str("nuspace run --with quickstart")
     named = nu.Str("nuspace run ") + where(raw) + " --with quickstart"
     home = nustd.pathlib.Path.of(path) == nustd.pathlib.Path.home()
-    return nu.Str(nu.If(throwaway(raw).or_(home), bare, named))
+    return nu.Str(nu.If(throwaway().or_(path == "").or_(home), bare, named))
 
 
 class _Tip(nustd.ui.Line):
