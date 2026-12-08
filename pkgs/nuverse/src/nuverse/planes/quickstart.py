@@ -24,6 +24,7 @@ from pathlib import Path
 
 import nu
 import nuspace
+import nustd.pathlib
 import nustd.ui
 from nuspace._telemetry.usage import track
 from nuspace.shapes import Space
@@ -55,9 +56,6 @@ __all__ = [
 
 START = 62.0  # the slider's first value, the still's number
 SHIPPED_LIMIT = 70  # what meter ships with; anything else counts as edited
-
-#: The home folder, read once, so a path under it shows as ``~/...``.
-HOME = str(Path.home())
 
 #: Where the host makes a throwaway space, ``<temp dir>/nuspace-<hex>``. A
 #: space whose path starts with it is gone once it stops.
@@ -375,8 +373,9 @@ PLANE = PlaneSpec(
 
 def where(raw: nu.StrArg) -> nu.Str:
     """The space's path the way the terminal header shows it: absolute, home as ``~``."""
-    path = nu.Str(raw)
-    return nu.Str(nu.If(path.startswith(HOME), path.replace(HOME, "~", 1), path))
+    path = nustd.pathlib.Path.of(raw)
+    home = nustd.pathlib.Path.home()
+    return nu.Str(nu.If(path.is_relative_to(home), ("~" / path.relative_to(home)).as_posix(), raw))
 
 
 def throwaway(raw: nu.StrArg) -> nu.Bool:
@@ -390,7 +389,8 @@ def again(raw: nu.StrArg) -> nu.Str:
     path = nu.Str(raw)
     bare = nu.Str("nuspace run --with quickstart")
     named = nu.Str("nuspace run ") + where(raw) + " --with quickstart"
-    return nu.Str(nu.If(throwaway(raw).or_(path == HOME), bare, named))
+    home = nustd.pathlib.Path.of(path) == nustd.pathlib.Path.home()
+    return nu.Str(nu.If(throwaway(raw).or_(home), bare, named))
 
 
 class _Tip(nustd.ui.Line):

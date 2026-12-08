@@ -320,9 +320,10 @@ async def test_a_slider_left_off_start_says_so(store):
 
 
 async def test_where_shows_home_as_tilde(store):
-    home = quickstart.HOME
+    home = str(Path.home())
     assert await store.run(quickstart.where(f"{home}/my-world")) == "~/my-world"
     assert await store.run(quickstart.where("/srv/space")) == "/srv/space"
+    assert await store.run(quickstart.where(f"{home}x/s")) == f"{home}x/s"
 
 
 async def test_a_throwaway_space_says_so_and_offers_the_line_that_keeps_one(store):
@@ -339,7 +340,7 @@ async def test_a_throwaway_space_says_so_and_offers_the_line_that_keeps_one(stor
 
 
 async def test_the_come_back_line_names_the_path_only_off_home(store):
-    home = quickstart.HOME
+    home = str(Path.home())
     assert await store.run(quickstart.again("")) == "nuspace run --with quickstart"
     throwaway = quickstart.THROWAWAY + "1a2b3c4d"
     assert await store.run(quickstart.again(throwaway)) == "nuspace run --with quickstart"
@@ -355,7 +356,7 @@ async def test_the_come_back_line_names_the_path_only_off_home(store):
 
 async def test_a_home_space_shows_its_data_dir_and_comes_back_with_no_path(store):
     s, cells = await _plane(store)
-    await store.do(Space.info.path.set(quickstart.HOME))
+    await store.do(Space.info.path.set(str(Path.home())))
     text = _texts(_dicts(await _run(store, s, cells["welcome"])))
     assert "~/.nuspace." in text
     assert "nuspace run --with quickstart" in text
@@ -364,7 +365,7 @@ async def test_a_home_space_shows_its_data_dir_and_comes_back_with_no_path(store
 
 async def test_a_space_off_home_shows_its_path_and_comes_back_with_it(store):
     s, cells = await _plane(store)
-    await store.do(Space.info.path.set(f"{quickstart.HOME}/work"))
+    await store.do(Space.info.path.set(f"{Path.home()}/work"))
     text = _texts(_dicts(await _run(store, s, cells["welcome"])))
     assert "This space lives in" in text
     assert "~/work/.nuspace." in text

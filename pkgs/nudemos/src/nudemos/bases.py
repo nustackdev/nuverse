@@ -27,8 +27,6 @@ from nu.lang import UNSET, Unset
 from nuspace import Space
 from nuspace.errors import Exists, Missing, Removed
 from nuspace.specs import PlaneSpec, registered_name
-from nuspace.utils import Require
-from nuspace.utils.checks import refuse
 
 
 if TYPE_CHECKING:
@@ -81,7 +79,9 @@ class Once:
         made = self.inner(found, parent=parent, name=name, id_into=id_into, name_into=name_into)
         if parent is UNSET:
             return nu.IfDo(nu.Bool(held).not_(), made)
-        taken = refuse(held, Exists, "the space holds a ", found.label, " already: one per space")
+        taken = nu.Reject(
+            held, "the space holds a ", found.label, " already: one per space", exc_cls=Exists
+        )
         return taken >> made
 
 
@@ -116,13 +116,13 @@ def recorded(plane: nu.StrArg) -> nu.Str:
     """
     p = nu.Str(plane)
     held = nuspace.Cell.from_id(p).state(Belongs).base
-    known = Require(held.exists(), held, "plane " + p + " belongs to no base", exc_cls=Missing)
+    known = nu.Require(held.exists(), held, "plane " + p + " belongs to no base", exc_cls=Missing)
 
     # Read once into a frame: ``exists`` reads a missing node as False, so the check runs first.
     def there(base: nu.ObjectRef) -> nu.Nu:
         live = nuspace.cell.exists(nuspace.Cell.from_id(nu.Str(base)))
         why = "the base of plane " + p + " is removed"
-        return Require(live, base, why, exc_cls=Removed)
+        return nu.Require(live, base, why, exc_cls=Removed)
 
     return nu.Str(nu.let(there, base=known))
 

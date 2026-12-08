@@ -1,10 +1,10 @@
 """A nulog store opened at a path read at run time, read only, under its own tags.
 
-:func:`~nulog.presets.store_ro` takes its path as Python, when the tree is
-built. A viewer whose path is a setting only learns it while it runs, and a
-``Provide`` takes its kwargs as plain values, never terms. :class:`Opened`
-is the bracket for that: its path is a child, evaluated on entry, and the
-store is opened there for the body and closed after.
+:func:`~nulog.presets.store_ro` opens whatever is at its path, and RocksDB
+makes a store where there is none. A viewer whose path is a setting only
+learns it while it runs, and must refuse a path that holds no store.
+:class:`Opened` is the bracket for that: its path is a child, evaluated on
+entry, checked, and the store is opened there for the body and closed after.
 
 The store is bound under the nulog root shapes as tags (:class:`Messages`,
 :class:`Metrics`), the way a space's own stores are bound under ``Space``

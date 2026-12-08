@@ -22,7 +22,7 @@ from nuspace.entity import (
 from nuspace.kernel.here import inside
 from nuspace.shapes import Space, State
 from nuspace.specs import entity_spec, kind_name
-from nuspace.web.specs import Specs, listing
+from nuspace.web.specs import registry
 from nuverse.cells._editing import Date, Flag, Number, Text
 from nuverse.cells.inputs import (
     checkbox,
@@ -55,9 +55,7 @@ def test_every_kind_is_registered_by_its_package_and_name():
     names = [kind_name(c.kind) for c in ENTITIES]
     assert names == ENTITY_NAMES
     assert [entity_spec(n) for n in names] == list(ENTITIES)
-    specs = Specs(["nuverse"])
-    nu.run(listing(specs))
-    assert list(specs.registry.entities) == names
+    assert list(nu.run(registry(["nuverse"]))[0].entities) == names
 
 
 def test_the_search_viewer_offers_every_kind():

@@ -536,9 +536,13 @@ async def test_a_cleared_date_is_gone(store):
 async def test_select_options_come_from_config(store):
     browser, task = await _input(store, select)
     try:
-        assert {"options": select.OPTIONS} in browser.shown("entry", "control")
+        # Options reach the control normalized: one value/label pair each.
+        def pairs(names):
+            return {"options": [{"value": n, "label": n} for n in names]}
+
+        assert pairs(select.OPTIONS) in browser.shown("entry", "control")
         browser.type("options", "control", value=["Red", "Blue"])
-        await _until(lambda: browser.shown("entry", "control")[-1] == {"options": ["Red", "Blue"]})
+        await _until(lambda: browser.shown("entry", "control")[-1] == pairs(["Red", "Blue"]))
         assert browser.shown("options", "control")[-1] == ["Red", "Blue"]
         assert await store.read(nu.ToList(_state("c", select.Choice).options)) == ["Red", "Blue"]
     finally:
