@@ -198,12 +198,10 @@ def cancel(plane: nu.StrArg) -> nu.Nu:
     return nuspace.atomic(asks_of(plane).cancel_at.set(now_ms()))
 
 
-def _offers(options: object, option_id: object) -> bool:
-    return any(isinstance(o, dict) and o.get("option_id") == option_id for o in options or ())
-
-
 #: Whether a permission request's options hold one with this ``option_id``.
-Offers = nu.host(_offers, name="Offers")
+@nu.host
+def Offers(options: object, option_id: object) -> bool:  # noqa: N802
+    return any(isinstance(o, dict) and o.get("option_id") == option_id for o in options or ())
 
 
 def answer(plane: nu.StrArg, entry: nu.StrArg, option_id: nu.StrArg) -> nu.Nu:

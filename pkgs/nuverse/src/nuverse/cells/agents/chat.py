@@ -211,14 +211,16 @@ def _tokens(n: object) -> str:
     return f"{n / 1000:.0f}k" if n >= 1000 else str(int(n))
 
 
-def _usage_text(usage: object) -> str:
+@nu.host
+def UsageText(usage: object) -> str:  # noqa: N802
     u = usage if isinstance(usage, dict) else {}
     if u.get("used") is None:
         return ""
     return f"{_tokens(u.get('used'))} / {_tokens(u.get('size'))}"
 
 
-def _cost_text(usage: object) -> str:
+@nu.host
+def CostText(usage: object) -> str:  # noqa: N802
     cost = (usage if isinstance(usage, dict) else {}).get("cost") or {}
     amount = cost.get("amount") if isinstance(cost, dict) else None
     if not isinstance(amount, (int, float)):
@@ -237,7 +239,8 @@ _TONES = {
 }
 
 
-def _tone(status: object) -> str:
+@nu.host
+def Tone(status: object) -> str:  # noqa: N802
     return _TONES.get(str(status), "neutral")
 
 
@@ -287,7 +290,8 @@ _LANGUAGES = {
 }
 
 
-def _tool_head(tool: object) -> dict[str, str]:
+@nu.host
+def ToolHeadOf(tool: object) -> dict[str, str]:  # noqa: N802
     """What a tool call's header row shows: icon, title, status label and its tone."""
     t = tool if isinstance(tool, dict) else {}
     status = str(t.get("status") or "pending")
@@ -346,7 +350,8 @@ def _locations(tool: object) -> list[str]:
     return out
 
 
-def _permission_view(permission: object, tool: object) -> dict[str, object]:
+@nu.host
+def PermissionView(permission: object, tool: object) -> dict[str, object]:  # noqa: N802
     """What a permission card shows: the question, the tool's details, its state, open or not."""
     p = permission if isinstance(permission, dict) else {}
     t = tool if isinstance(tool, dict) else {}
@@ -373,7 +378,8 @@ def _permission_view(permission: object, tool: object) -> dict[str, object]:
     }
 
 
-def _option_variant(option: object) -> str:
+@nu.host
+def OptionVariant(option: object) -> str:  # noqa: N802
     """An option button's look: allow once is the primary one, the rest step back."""
     kind = str((option if isinstance(option, dict) else {}).get("kind") or "")
     return "primary" if kind == "allow_once" else "secondary"
@@ -383,7 +389,8 @@ def _option_variant(option: object) -> str:
 _STEP_TONES = {"completed": "ok", "in_progress": "info", "pending": "neutral"}
 
 
-def _steps(plan: object) -> list[dict[str, object]]:
+@nu.host
+def Steps(plan: object) -> list[dict[str, object]]:  # noqa: N802
     """The plan's entries as rows: key, text, dot tone, and whether the dot pulses."""
     out = []
     for i, e in enumerate(plan if isinstance(plan, list) else []):
@@ -401,24 +408,17 @@ def _steps(plan: object) -> list[dict[str, object]]:
     return out
 
 
-def _has_sdk() -> bool:
+#: Whether the ACP SDK is importable here: without it no agent is installed, whatever is on PATH.
+@nu.host
+def HasSdk() -> bool:  # noqa: N802
     return importlib.util.find_spec("acp") is not None
 
 
 #: ``held[key]``, or ``default`` when it is missing or None.
 Get = nu.host(_get, name="Get")
-UsageText = nu.host(_usage_text, name="UsageText")
-CostText = nu.host(_cost_text, name="CostText")
-Tone = nu.host(_tone, name="Tone")
-ToolHeadOf = nu.host(_tool_head, name="ToolHeadOf")
 Pieces = nu.host(_pieces, name="Pieces")
 Keys = nu.host(_keys, name="Keys")
 Locations = nu.host(_locations, name="Locations")
-PermissionView = nu.host(_permission_view, name="PermissionView")
-OptionVariant = nu.host(_option_variant, name="OptionVariant")
-Steps = nu.host(_steps, name="Steps")
-#: Whether the ACP SDK is importable here: without it no agent is installed, whatever is on PATH.
-HasSdk = nu.host(_has_sdk, name="HasSdk")
 
 
 # --- setup ------------------------------------------------------------------------------------
