@@ -184,7 +184,7 @@ def _tree(
             parent,
             made.prog,
             name=_named(parent, name, made.name),
-            icon=_icon(spec.icon),
+            icon=_icon(spec.icon if made.icon is None else made.icon),
             classes=made.plane_classes,
             spec=registered_name(spec),
             meta=dict(made.meta),
@@ -236,6 +236,7 @@ class PlaneInstall:
     editable: bool = True
     width: Literal["doc", "board", "full"] = "doc"
     name: str | None = None
+    icon: str | None = None
 
     @property
     def plane_classes(self) -> list[str]:
@@ -279,6 +280,7 @@ def plane(
     editable: bool = True,
     width: Literal["doc", "board", "full"] = "doc",
     name: str | None = None,
+    icon: str | None = None,
 ) -> PlaneInstall:
     """A PlaneSpec's install: a plane on ``prog`` with ``cells``, its web view and ``planes`` under it.
 
@@ -289,7 +291,7 @@ def plane(
     (seeding) it lands under root, told to telemetry as made by the system:
     with its own ``name``, only while root holds no such name (safe to run
     again); without, a new one every time. The plane carries the spec's
-    icon and records the spec. ``id_into`` and ``name_into`` are set to
+    icon, unless ``icon`` says otherwise, and records the spec. ``id_into`` and ``name_into`` are set to
     what it made, last.
 
     Steps: the plane (its id minted by the add, no fabrics) and its cells
@@ -307,6 +309,9 @@ def plane(
         width: How wide its content runs in a pane: ``doc``, ``board`` or ``full``.
         name: Its own name, for a plane held once in a place (eg
             ``"Research"``). None: a repeatable plane, named by its id.
+        icon: The plane's own icon, spelled as the spec's. None: the spec's.
+            ``""``: none, so it draws the gricon of its id, for a spec whose
+            icon is for the picker only (eg the empty plane).
     """
     return PlaneInstall(
         prog,
@@ -318,4 +323,5 @@ def plane(
         editable=editable,
         width=width,
         name=name,
+        icon=icon,
     )
