@@ -10,9 +10,9 @@ ACP reports no cost, so a reply carries none and the desk counts it as zero.
 from __future__ import annotations
 
 import importlib.util
-import tempfile
 
 import nu
+import nustd.fs
 
 
 __all__ = ["CWD", "READY", "Claude", "ask", "bind", "reply"]
@@ -21,8 +21,8 @@ __all__ = ["CWD", "READY", "Claude", "ask", "bind", "reply"]
 #: Whether the ACP SDK is here to talk to Claude Code with (the ``acp`` extra of nustd).
 READY = importlib.util.find_spec("acp") is not None
 
-#: Where the agent runs: the temp dir, so no project around it is read. It gets no tools.
-CWD = tempfile.gettempdir()
+#: Where the agent runs: a fresh temp dir of its own, so no project around it is read. It gets no tools.
+CWD = nustd.fs.FsRef("nudemos.claude.cwd")
 
 
 @nu.host
@@ -43,8 +43,14 @@ if READY:
     Claude = nustd.acp.AgentRef("nudemos.claude")
 
     def bind(agent: nustd.acp.AgentRef = Claude) -> nu.Nu:
-        """Claude Code under ``agent``'s name for the span of a tree: answers only, every tool refused."""
-        return nustd.acp.claude(agent, cwd=CWD, permissions="reject_always")
+        """Claude Code under ``agent``'s name for the span of a tree: answers only, every tool refused.
+
+        It runs in an empty temp dir mounted under :data:`CWD`, removed when the bracket closes.
+        """
+        return nu.With(
+            nustd.fs.tmp(tag=CWD, prefix="nudemos-claude-"),
+            nustd.acp.claude(agent, cwd=CWD.where(), permissions="reject_always"),
+        )
 
     def ask(
         prompt: nu.StrArg,
