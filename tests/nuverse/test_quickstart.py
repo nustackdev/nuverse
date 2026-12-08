@@ -328,7 +328,7 @@ async def test_where_shows_home_as_tilde(store):
 
 async def test_a_throwaway_space_says_so_and_offers_the_line_that_keeps_one(store):
     s, cells = await _plane(store)
-    await store.do(Space.info.path.set(quickstart.THROWAWAY + "1a2b3c4d"))
+    await store.do(Space.info.path.set("/tmp/nuspace-1a2b3c4d") >> Space.info.throwaway.set(True))
     frames = _dicts(await _run(store, s, cells["welcome"]))
     text = _texts(frames)
     assert "This space is throwaway" in text
@@ -339,11 +339,17 @@ async def test_a_throwaway_space_says_so_and_offers_the_line_that_keeps_one(stor
     assert "In my nuspace space at" not in agent
 
 
+async def test_throwaway_reads_the_fact_the_space_recorded(store):
+    assert await store.run(quickstart.throwaway()) is False
+    await store.do(Space.info.throwaway.set(False))
+    assert await store.run(quickstart.throwaway()) is False
+    await store.do(Space.info.throwaway.set(True))
+    assert await store.run(quickstart.throwaway()) is True
+
+
 async def test_the_come_back_line_names_the_path_only_off_home(store):
     home = str(Path.home())
     assert await store.run(quickstart.again("")) == "nuspace run --with quickstart"
-    throwaway = quickstart.THROWAWAY + "1a2b3c4d"
-    assert await store.run(quickstart.again(throwaway)) == "nuspace run --with quickstart"
     assert await store.run(quickstart.again(home)) == "nuspace run --with quickstart"
     assert (
         await store.run(quickstart.again(f"{home}/work")) == "nuspace run ~/work --with quickstart"
@@ -352,6 +358,9 @@ async def test_the_come_back_line_names_the_path_only_off_home(store):
         await store.run(quickstart.again("/srv/space"))
         == "nuspace run /srv/space --with quickstart"
     )
+    # A throwaway space comes back as a fresh one, wherever its path is.
+    await store.do(Space.info.throwaway.set(True))
+    assert await store.run(quickstart.again("/srv/space")) == "nuspace run --with quickstart"
 
 
 async def test_a_home_space_shows_its_data_dir_and_comes_back_with_no_path(store):
