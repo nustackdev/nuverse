@@ -26,7 +26,7 @@ from nuspace.web import Web, url
 from nuspace.web.ui.shell import Shell
 from nuspace.web.ui.utils import CellRoot
 from nustd.ui import Session
-from nuverse.planes import jobs, planes, runs, workers
+from nuverse.planes import empty, jobs, planes, runs, workers
 from nuverse.progs import parallel
 from nuverse.system_planes import home, supervisor
 from nuverse.system_planes.search import plane as search
@@ -79,6 +79,13 @@ async def _cells_of(store, plane: str) -> list[tuple[str, str]]:
 def _add(spec, **kw) -> nu.Nu:
     """A plane made from ``spec``, under root unless ``parent=`` says otherwise."""
     return spec.install(spec, parent=kw.pop("parent", ROOT), **kw)
+
+
+async def test_the_empty_plane_shows_a_document_in_the_picker_and_makes_a_plane_without_one(store):
+    """Its icon is the picker's only: the plane it makes has none, so it draws its own gricon."""
+    assert empty.PLANE.icon == "file-text"
+    p = await store.made(_add(empty.PLANE, id_into=MADE))
+    assert await store.read(Space.nodes[p].icon) == ""
 
 
 @pytest.mark.parametrize("module", LIVE, ids=lambda m: m.PLANE.name)
