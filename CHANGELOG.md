@@ -4,6 +4,7 @@ The full commit stream, every package. Newest first.
 
 ## Unreleased
 
+- Movies opens cleanly the first time: its cells make the catalog before reading it
 - The empty plane shows a document in the picker, its planes keep their own gricon
 - File kinds describe themselves without their blob id; data is read off the item
 - File kinds read as plain data for programs and as one line for display

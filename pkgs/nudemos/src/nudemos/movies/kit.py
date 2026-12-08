@@ -67,6 +67,7 @@ __all__ = [
     "poster",
     "poster_url",
     "seed",
+    "shelves",
     "stars",
     "typed_film",
     "wall",
@@ -132,11 +133,32 @@ def about(plane: nu.StrArg, kind: str) -> nu.Str:
     return nu.str(Space.nodes[plane].meta[kind].fallback(""))
 
 
+def shelves(base: nu.StrArg) -> nu.Nu:
+    """The catalog's films and its planes by film, person and browsing page, made where missing.
+
+    What every cell reads. Whichever cell of a page runs first makes them,
+    in its own commit, before it reads: the opening films come later, from
+    the first run's ``seed``.
+    """
+    cat = catalog(base)
+    return (
+        cat.films.init(nu.Dict.create())
+        >> cat.planes.film.init(nu.Dict.create())
+        >> cat.planes.person.init(nu.Dict.create())
+        >> cat.planes.folder.init(nu.Dict.create())
+    )
+
+
 def on_catalog(plane: str, build: Callable[[nu.Str], nu.Nu]) -> nu.Nu:
-    """``build(base)``, given the page's cinematheque, bracketed step by step. It reads :func:`catalog`."""
+    """``build(base)``, given the page's cinematheque, bracketed step by step. It reads :func:`catalog`.
+
+    The catalog's shelves are made first (:func:`shelves`), so a cell never
+    reads one before the first run's seed made it.
+    """
 
     def landed(base: nu.ObjectRef) -> nu.Nu:
-        return nuspace.bracketed(build(nu.Str(base)))
+        here = nu.Str(base)
+        return nuspace.atomic(shelves(here)) >> nuspace.bracketed(build(here))
 
     return nu.let(landed, base=nuspace.atomic(base_of(plane)))
 
@@ -390,15 +412,7 @@ def seed(base: nu.Str) -> nu.Nu:
             >> films()
             >> ensure_people(base)
         )
-        planes = cat.planes
-        made = (
-            cat.films.init(nu.Dict.create())
-            >> planes.film.init(nu.Dict.create())
-            >> planes.person.init(nu.Dict.create())
-            >> planes.folder.init(nu.Dict.create())
-            >> take
-        )
-        return nuspace.atomic(made) >> nu.IfDo(nu.Bool(mine), build)
+        return nuspace.atomic(shelves(base) >> take) >> nu.IfDo(nu.Bool(mine), build)
 
     return nu.let(first, mine=False)
 
