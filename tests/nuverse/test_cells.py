@@ -15,8 +15,8 @@ import nuverse
 from nuspace.kernel.here import inside
 from nuspace.shapes.node import NOOP
 from nuspace.utils.tree import parent_of
-from nuspace.web.shell import Shell
-from nuspace.web.utils import CellRoot
+from nuspace.web.ui.shell import Shell
+from nuspace.web.ui.utils import CellRoot
 from nustd.ui.core import OP_NOTIFY, Frame, WsSession
 from nustd.ui.core.session import Session
 from nuverse.cells._editing import Date, Flag, Number, Target, Text

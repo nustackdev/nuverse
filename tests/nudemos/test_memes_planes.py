@@ -27,8 +27,8 @@ from nudemos.memes.chain import decode_block
 from nudemos.memes.job import written
 from nudemos.memes.state import OVERVIEW, TOKEN, made_at, memes_at, overview_of, root_of
 from nuspace import Space
-from nuspace.web.shell import Shell
-from nuspace.web.utils import CellRoot
+from nuspace.web.ui.shell import Shell
+from nuspace.web.ui.utils import CellRoot
 from nustd.ui.core import Frame, WsSession
 from nustd.ui.core.session import Session
 from nuverse.progs import parallel

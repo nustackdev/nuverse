@@ -347,7 +347,7 @@ import nu
 import nustd.kv
 import nustd.ui as ui
 import nuspace
-from nuspace.web.utils import rooted
+from nuspace.web.ui.utils import rooted
 from nuverse.system_planes.search import plane as search
 
 # Every kind offered, read off the registry as the cell is built: name to spec.

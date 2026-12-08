@@ -256,8 +256,8 @@ async def test_a_doc_page_links_the_pages_the_base_made(store) -> None:
     import nuspace.specs
     from nudemos.knowledge import PLANE, kit
     from nuspace import Space
-    from nuspace.web.shell import Shell
-    from nuspace.web.utils import CellRoot
+    from nuspace.web.ui.shell import Shell
+    from nuspace.web.ui.utils import CellRoot
     from nustd.ui.core import WsSession
     from nustd.ui.core.session import Session
 
