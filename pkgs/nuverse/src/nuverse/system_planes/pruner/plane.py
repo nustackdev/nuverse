@@ -47,8 +47,8 @@ from nuspace.shapes import Space
 from nuspace.specs import PlaneSpec, registered_name
 from nuspace.utils.tree import alive
 from nuspace.web.shapes import Web
-from nuspace.web.ui.desks.model import DeskPlanes, pruned_entries
-from nuspace.web.ui.desks.ops import write_items
+from nuspace.web.desks.model import DeskPlanes, pruned_entries
+from nuspace.web.desks.ops import write_items
 from nuverse.progs import parallel
 from nuverse.system_planes import reactions
 
