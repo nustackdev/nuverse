@@ -188,7 +188,7 @@ async def test_plane_lens_browses_its_own_plane(store):
         shown = _keys(browser.last("lens"))
         # A node keeps no name: its entry in root does.
         assert shown["kind"] == "plane"
-        assert {"prog", "fabrics", "version"} <= set(shown)
+        assert {"prog", "fabrics", "prog_version"} <= set(shown)
         # State is in the other store: a lens on the plane does not see it.
         assert "state" not in shown
     finally:
