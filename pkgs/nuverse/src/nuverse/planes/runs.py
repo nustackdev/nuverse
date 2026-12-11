@@ -1,7 +1,8 @@
 """The ``runs`` Plane: what the kernel is running now, live.
 
-Three cells, each drawn again when what is live changes, and only when what
-it shows did: the counts, the live runs (what the kernel dispatched), and
+Three cells, each drawn again when what is live changes, at most once a
+:data:`GAP` (the whole kernel's runs and execs move in bursts), and only
+when what it shows did: the counts, the live runs (what the kernel dispatched), and
 their live execs (each cell executing inside one). Everything is read off
 ``Space.run_indexes.live``, the run records it names and each one's
 ``Space.execs[run].live``, so it costs what is running, never history. Times are drawn by the
@@ -27,6 +28,7 @@ __all__ = [
     "CELLS",
     "CELLS_TABLE",
     "COUNTS",
+    "GAP",
     "LIVE",
     "LIVE_INDEX",
     "PLANE",
@@ -52,8 +54,18 @@ __all__ = [
     "node_of",
     "parent_in",
     "pool_of",
+    "throttled",
     "tile",
 ]
+
+
+#: The least time between two draws of a cell here, in seconds: what is live moves in bursts.
+GAP = 0.5
+
+
+def throttled(change: nu.Nu, draw: nu.Nu) -> nu.Nu:
+    """``draw`` at once on a change, then at most once a :data:`GAP`, a burst merged into one more."""
+    return nu.Reconcile(nuspace.atomic(change), draw >> nu.Delay(GAP))
 
 
 def ids(held: nu.Nu) -> nu.List:
@@ -176,7 +188,7 @@ def draw_counts() -> nu.Nu:
 
 def counts(plane: nu.StrArg) -> nu.Nu:
     """The ``counts`` cell: live runs, live cells, carriers up, drawn again when one moves."""
-    return nu.Reconcile(nuspace.atomic(nu.OnAny(*lives())), draw_counts())
+    return throttled(nu.OnAny(*lives()), draw_counts())
 
 
 # --- live runs --------------------------------------------------------------------------
@@ -227,7 +239,7 @@ def draw_live() -> nu.Nu:
 
 def live(plane: nu.StrArg) -> nu.Nu:
     """The ``live`` cell: every live run, drawn again when what is live moves."""
-    return nu.Reconcile(nuspace.atomic(nu.OnAny(*lives())), draw_live())
+    return throttled(nu.OnAny(*lives()), draw_live())
 
 
 # --- live execs --------------------------------------------------------------------------
@@ -292,7 +304,7 @@ def draw_cells() -> nu.Nu:
 
 def cells(plane: nu.StrArg) -> nu.Nu:
     """The ``cells`` cell: every live exec, drawn again when what is live moves."""
-    return nu.Reconcile(nuspace.atomic(nu.OnAny(*lives())), draw_cells())
+    return throttled(nu.OnAny(*lives()), draw_cells())
 
 
 COUNTS = shim("runs", "counts")
