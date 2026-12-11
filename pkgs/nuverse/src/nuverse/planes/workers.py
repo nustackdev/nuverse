@@ -34,6 +34,7 @@ from nuverse.planes.runs import (
     ms,
     node_of,
     pool_of,
+    throttled,
     tile,
 )
 from nuverse.progs import parallel
@@ -94,7 +95,13 @@ def draw_counts() -> nu.Nu:
 
 def counts(plane: nu.StrArg) -> nu.Nu:
     """The ``counts`` cell: carriers up, and per pool, drawn again when a run comes, goes or is hosted."""
-    return nu.Reconcile(nuspace.atomic(nu.OnAny(*lives())), draw_counts())
+    # Carriers per pool: a run coming, going or hosted. No exec moves them.
+    hosted = [
+        LIVE_INDEX.on_children_change(),
+        nuspace.Space.runs.on_descendants_change("*", "started_at"),
+        nuspace.Space.runs.on_descendants_change("*", "carrier"),
+    ]
+    return throttled(nu.OnAny(*hosted), draw_counts())
 
 
 # --- the table ---------------------------------------------------------------------------
@@ -148,7 +155,7 @@ def draw_listing() -> nu.Nu:
 
 def listing(plane: nu.StrArg) -> nu.Nu:
     """The ``workers`` cell: every live run's carrier, newest first, drawn again when what is live moves."""
-    return nu.Reconcile(nuspace.atomic(nu.OnAny(*lives())), draw_listing())
+    return throttled(nu.OnAny(*lives()), draw_listing())
 
 
 COUNTS = shim("workers", "counts")

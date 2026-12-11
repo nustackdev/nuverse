@@ -4,6 +4,7 @@ The full commit stream, every package. Newest first.
 
 ## Unreleased
 
+- Jobs redraw one row per run; runs and workers redraw at most twice a second
 - Plane links and the planes table redraw only on what they show
 - Keep supervised planes up from their own chain, not every removal in the space
 - Supervise wakes one child on its own edit or restart, not the plane

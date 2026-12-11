@@ -26,6 +26,7 @@ from nuspace.web import Web, url
 from nuspace.web.ui.shell import Shell
 from nuspace.web.ui.utils import CellRoot
 from nustd.ui import Session
+from nustd.ui.core.session import WsSession
 from nuverse.planes import empty, jobs, planes, runs, workers
 from nuverse.progs import parallel
 from nuverse.system_planes import home, supervisor
@@ -46,6 +47,17 @@ class _Recording:
     """A session that keeps the frames it is sent instead of sending them."""
 
     def __init__(self) -> None:
+        self.frames: list = []
+
+    async def send(self, frame: object) -> None:
+        self.frames.append(frame)
+
+
+class _Wired(WsSession):
+    """A session with no socket that keeps its frames: one a cell's clicks can subscribe on."""
+
+    def __init__(self) -> None:
+        super().__init__(ws=None)
         self.frames: list = []
 
     async def send(self, frame: object) -> None:
@@ -281,8 +293,36 @@ async def test_runs_counts_redraw_on_a_change_and_never_while_idle(store):
         await asyncio.sleep(0.5)
         assert len(session.frames) == idle
         await _seed(store)
-        await asyncio.sleep(0.3)
-        assert _tiles(session.frames[idle:]) == {"runs": "2", "cells": "2", "carriers": "1"}
+        seeded = {"runs": "2", "cells": "2", "carriers": "1"}
+        await _polled(lambda: _tiles(session.frames[idle:]) == seeded)
+    finally:
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
+
+
+async def test_runs_cells_draw_a_burst_at_most_once_a_gap(store):
+    seeded = await _seed(store)
+    session = _Recording()
+    task = asyncio.create_task(nu.arun(runs.cells("x"), store.ctx.bind(Session, session)))
+
+    def tables() -> list:
+        return [f.payload["rows"] for f in session.frames if "rows" in f.payload]
+
+    try:
+        await _polled(lambda: tables())
+        drawn = len(tables())
+        burst = asyncio.get_running_loop().time()
+        r = seeded["run"]
+        for i in range(20):
+            await store.do(fixed.cell("p", "x", id=f"b{i}", fabrics=[]))
+            begun = nuspace.execs.begin(
+                r, f"b{i}", [ROOT, "p", f"b{i}"], version=1, ran="", into=MADE
+            )
+            await store.made(nuspace.atomic(begun))
+        took = asyncio.get_running_loop().time() - burst
+        await _polled(lambda: len(tables()[-1]) == 22)
+        draws = len(tables()) - drawn
+        assert 1 <= draws <= 2 + took / runs.GAP, (draws, took)
     finally:
         task.cancel()
         await asyncio.gather(task, return_exceptions=True)
@@ -373,15 +413,33 @@ async def test_planes_redraws_a_shown_row_alone_and_ignores_planes_not_shown(sto
         assert len(session.frames) == idle
         # A cell on a shown plane: its row alone, in place.
         await store.do(fixed.cell("a", "x", id="c2", fabrics=[]))
-        await asyncio.sleep(0.3)
+        await _polled(lambda: len(session.frames) > idle)
         later = [f.payload for f in session.frames[idle:]]
-        assert later, "no frame for the shown plane"
         assert all("rows" not in p for p in later)
         assert later[-1]["key"] == "a"
         assert later[-1]["row"] == _top("A", "", "", "1", "1", "a")
+        # A cell's prog edited on a shown plane: no frame.
+        drawn = len(session.frames)
+        await store.do(nuspace.cell.set_prog("c2", "y"))
+        await asyncio.sleep(0.3)
+        assert len(session.frames) == drawn
+        # The shown plane's icon: its row alone.
+        await store.do(nuspace.cell.set_icon("a", "emoji:🌿"))
+        await _polled(lambda: len(session.frames) > drawn)
+        later = [f.payload for f in session.frames[drawn:]]
+        assert all("rows" not in p for p in later)
+        assert later[-1]["key"] == "a"
     finally:
         task.cancel()
         await asyncio.gather(task, return_exceptions=True)
+
+
+async def _polled(check, timeout: float = 5.0) -> None:
+    """Wait until ``check()`` holds, or fail."""
+    deadline = asyncio.get_running_loop().time() + timeout
+    while not check():
+        assert asyncio.get_running_loop().time() < deadline, "timed out"
+        await asyncio.sleep(0.02)
 
 
 # --- jobs --------------------------------------------------------------------------------
@@ -485,6 +543,31 @@ async def test_a_running_job_shows_as_running(store):
     await store.do(nuspace.run.add(nuspace.Cell.from_id(job)))
     (row,) = _rows(await _frames(store, jobs.draw_jobs(), plane=await _jp(store), cell="jobs"))
     assert row["running"] == {"label": "running", "tone": "ok"}
+
+
+async def test_the_jobs_table_redraws_a_jobs_row_when_it_runs_and_nothing_for_other_runs(store):
+    job = await _job(store, system=True)
+    jp = await _jp(store)
+    await store.do(fixed.plane(ROOT, parallel.serve.async_.SOURCE, id="other", name="Other"))
+    session = _Wired()
+    term = _as("jobs", jobs.listing(nu.Str(jp)), jp)
+    task = asyncio.create_task(nu.arun(term, store.ctx.bind(Session, session)))
+    try:
+        await _polled(lambda: any("rows" in f.payload for f in session.frames))
+        await asyncio.sleep(0.3)
+        drawn = len(session.frames)
+        await store.do(nuspace.run.add(nuspace.Cell.from_id("other")))
+        await asyncio.sleep(0.3)
+        assert len(session.frames) == drawn
+        await store.do(nuspace.run.add(nuspace.Cell.from_id(job)))
+        await _polled(lambda: len(session.frames) > drawn)
+        later = [f.payload for f in session.frames[drawn:]]
+        assert all("rows" not in p for p in later)
+        assert later[-1]["key"] == job
+        assert later[-1]["row"]["running"] == {"label": "running", "tone": "ok"}
+    finally:
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
 
 
 async def _restart(store, job: str, policy: str, delay: float) -> None:
