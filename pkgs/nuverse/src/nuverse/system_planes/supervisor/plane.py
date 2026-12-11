@@ -32,10 +32,10 @@ The wait: the plane's fixed ``delay`` when it has one, read as it falls
 due; else a backoff that starts at :data:`BACKOFF_START`, doubles per
 restart up to :data:`BACKOFF_CAP`, and starts over after an ``ok`` exit.
 
-An arm is a level flow over its plane's policy, its live runs and its
-node, with the standard re-checks, so a missed notification is a late
-restart, never a lost one. An arm that raises is reported and runs again
-after a short delay (``restarting``).
+An arm is a level flow over its plane's policy, its live runs, its node
+and its chain, with no re-checks: every input a pass reads is watched. An
+arm that raises is reported and runs again after a short delay
+(``restarting``).
 """
 
 from __future__ import annotations
@@ -44,11 +44,12 @@ import nu
 from nuspace import Cell, ops
 from nuspace.kernel.init import install as installed
 from nuspace.ops.brackets import atomic
-from nuspace.shapes import EXIT_FAILED, EXIT_OK, Space
+from nuspace.shapes import EXIT_FAILED, EXIT_OK, ROOT, Space
 from nuspace.specs import PlaneSpec, registered_name
 from nuspace.utils import keys_of
 from nuspace.utils.policies import restarting
-from nuspace.utils.tree import alive
+from nuspace.utils.tree import alive, chain_of
+from nuspace.utils.watch import follow_chain
 from nuverse.progs import parallel
 
 from .shapes import ALWAYS, NAME, supervised
@@ -82,8 +83,6 @@ from nuverse.system_planes.supervisor import plane
 def out():
     return plane.driver()
 """
-
-_RECHECK = {"after": nu.RECHECK_AFTER, "every": nu.RECHECK_EVERY}
 
 
 class _Arm(nu.Shape):
@@ -170,17 +169,20 @@ def _pass(plane: nu.Str) -> nu.Nu:
 def _arm(plane: nu.Str) -> nu.Nu:
     """One supervised plane, kept up for as long as it is supervised.
 
-    One subscription for the arm's life: its policy, its plane's live runs
-    (a run leaves them in the commit that ends it) and its plane's node (a
-    plane made later). The backoff lives across passes.
+    Woken by its policy, its plane's live runs (a run leaves them in the
+    commit that ends it), its plane's node made (``kind`` is written once,
+    at creation) and its plane's own chain (each hop's entry, each node's
+    parents: a removal or restore here or above, a transfer), never by a
+    removal elsewhere. With no node yet the chain is root alone; the node
+    made, the chain is read and followed. The backoff lives across passes.
     """
-    changes = nu.OnAny(
-        atomic(supervised(here=True).on_child_change(plane)),
-        atomic(ops.run.on_live_change(cell=plane)),
-        atomic(Space.nodes.on_child_change(plane)),
-        atomic(Space.removed.on_change()),
+    also = nu.OnAny(
+        supervised(here=True).on_child_change(plane),
+        ops.run.on_live_change(cell=plane),
+        Space.nodes[plane].kind.on_change(),
     )
-    held = restarting(nu.Reconcile(changes, _pass(plane), **_RECHECK), NAME, plane)
+    chain = nu.If(Space.nodes.contains(plane), chain_of(plane), nu.List.of(ROOT))
+    held = restarting(follow_chain(chain, _pass(plane), also=also), NAME, plane)
     return nu.let(_Arm, held, delay=BACKOFF_START)
 
 
@@ -194,10 +196,7 @@ def driver() -> nu.Nu:
     planes = supervised(here=True)
     listed = keys_of(planes)
     arms = nu.ReconcileLatestEach(
-        atomic(listed),
-        atomic(planes.on_children_change()),
-        lambda p: _arm(nu.Str(p)),
-        **_RECHECK,
+        atomic(listed), atomic(planes.on_children_change()), lambda p: _arm(nu.Str(p))
     )
     return restarting(arms, NAME)
 
