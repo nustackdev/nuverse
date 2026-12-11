@@ -4,6 +4,7 @@ The full commit stream, every package. Newest first.
 
 ## Unreleased
 
+- Supervise wakes one child on its own edit or restart, not the plane
 - Movies opens cleanly the first time: its cells make the catalog before reading it
 - The empty plane shows a document in the picker, its planes keep their own gricon
 - File kinds describe themselves without their blob id; data is read off the item

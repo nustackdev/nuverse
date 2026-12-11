@@ -1,6 +1,6 @@
 """The reconcile over a plane's children: :func:`supervise`, one isolated arm per live child.
 
-:func:`arm` and :func:`items` are shared with :func:`~.dispatch.dispatch`, the one-shot fan-out.
+:func:`arm` and :func:`item` are shared with :func:`~.dispatch.dispatch`, the one-shot fan-out.
 """
 
 from __future__ import annotations
@@ -16,7 +16,7 @@ from nuspace.ops.brackets import atomic
 from nuspace.shapes import EXIT_FAILED, Space
 from nuspace.utils.policies import report
 
-from .children import RECHECK, changes, depth, key, listed, stopped_out
+from .children import child_change, depth, key, listed, membership, stopped_out
 from .placements import in_process
 
 
@@ -24,18 +24,20 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
 
-__all__ = ["arm", "handed_env", "items", "supervise"]
+__all__ = ["arm", "handed_env", "item", "items", "supervise"]
+
+
+def item(child: nu.StrArg, below: nu.Nu) -> nu.Nu:
+    """One child's reconcile key, ``(id, prog_version, restart token)``; None once it is stopped and over."""
+    token = Space.execs[Here.run].cells[key(child, below)].token.fallback("")
+    keyed = nu.Tuple.of(child, Space.nodes[child].prog_version.fallback(0), token)
+    return nu.If(stopped_out(child, below), None, keyed)
 
 
 def items(below: nu.Nu) -> nu.List:
-    """The live set's reconcile keys: ``(id, prog_version, restart token)`` per live child but the stopped."""
-
-    def item(child: nu.ObjectRef) -> nu.Tuple:
-        token = Space.execs[Here.run].cells[key(child, below)].token.fallback("")
-        return nu.Tuple.of(child, Space.nodes[child].prog_version.fallback(0), token)
-
+    """The live set's reconcile keys: :func:`item` per live child but the stopped."""
     kept = nu.Filter(listed(), lambda c: stopped_out(c, below).not_())
-    return nu.List(nu.Collect(nu.Map(kept, item)))
+    return nu.List(nu.Collect(nu.Map(kept, lambda c: item(c, below))))
 
 
 def _child_body(
@@ -96,9 +98,13 @@ def supervise(
     child is cancelled, a stopped one ends and stays down. Each arm runs
     the child's ``cell_body`` where ``place`` puts it, isolated (:func:`arm`).
 
-    Never returns: it ends only when the run is cancelled. Level, with the
-    standard re-checks: a missed notification is a late start, never a
-    lost one. Cost per pass: O(children), a few point reads each.
+    Two levels, both level flows with no re-checks: the plane's children
+    on its ``Children.modified_at`` (:func:`~.children.membership`), and
+    per child its key on its own ``prog_version`` and restart token
+    (:func:`~.children.child_change`). So a child's edit wakes that child
+    only, and an exec starting or ending wakes nothing here. Never returns:
+    it ends only when the run is cancelled. Cost: a membership pass is
+    O(children); a child's wake a few point reads.
 
     Args:
         place: Where a child runs (:mod:`.placements`). None runs each
@@ -111,6 +117,13 @@ def supervise(
 
     def held(below: nu.ObjectRef) -> nu.Nu:
         each = arm(placing, handed_env(env), below)
-        return nu.ReconcileLatestEach(atomic(items(below)), changes(), each, **RECHECK)
+
+        def child(c: nu.ObjectRef) -> nu.Nu:
+            at = nu.Str(c)
+            return nu.ReconcileLatest(
+                atomic(item(at, below)), atomic(child_change(at, below)), each
+            )
+
+        return nu.ReconcileLatestEach(atomic(listed()), atomic(membership()), child)
 
     return nu.let(held, below=atomic(depth()))
