@@ -4,6 +4,7 @@ The full commit stream, every package. Newest first.
 
 ## Unreleased
 
+- Test that a restored cell restarts through supervise membership, with no prog bump
 - Jobs redraw one row per run; runs and workers redraw at most twice a second
 - Plane links and the planes table redraw only on what they show
 - Keep supervised planes up from their own chain, not every removal in the space

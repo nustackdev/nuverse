@@ -403,6 +403,26 @@ async def test_a_removed_cell_gets_its_exec_interrupted(space):
 
 
 @module_loop
+async def test_a_removed_then_restored_cell_starts_again_by_membership_alone(space):
+    p, (a, b) = await space.plane(FOREVER, FOREVER, kind="serve")
+    r = await space.start(p)
+    await all_live(space, r, a, b)
+    await space.do(nuspace.cell.remove(nuspace.Cell.from_id(a)))
+    row = await space.run_row(r, lambda x: ended(cell_of(x, a)), SLOW)
+    gone = cell_of(row, a)["attempt"]
+    born = await space.read(nuspace.Space.nodes[a].prog_version)
+    await space.do(nuspace.cell.restore(nuspace.Cell.from_id(a)))
+    # A restore writes no node: only supervise's membership arm can start it again.
+    row = await space.run_row(
+        r, lambda x: live(cell_of(x, a)) and cell_of(x, a)["attempt"] != gone, SLOW
+    )
+    assert await space.read(nuspace.Space.nodes[a].prog_version) == born
+    assert live(cell_of(row, b))
+    await space.do(nuspace.run.kill(r))
+    await space.run_row(r, ended, SLOW)
+
+
+@module_loop
 async def test_a_transferred_cell_gets_its_exec_on_the_old_plane_interrupted(space):
     p, (a, b) = await space.plane(FOREVER, FOREVER, kind="serve")
     q, _ = await space.plane()
