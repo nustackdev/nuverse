@@ -8,8 +8,9 @@ children or of the space.
 
 Three cells, meeting in the plane's shared state (:class:`Jobs`):
 
-- ``jobs``: every job, drawn again when a job, its boot, restart or run
-  changes. A row click selects it.
+- ``jobs``: every job, drawn again when a job, its boot or restart
+  changes; a job's row alone when its own runs come or go. A row click
+  selects it.
 - ``new``: a name and a button that makes a job, starting as :data:`MAIN`,
   and selects it.
 - ``job``: the selected job's code, boot switch, restart setting and delete.
@@ -220,18 +221,26 @@ def select(click: nu.ObjectRef) -> nu.Nu:
     return nu.IfDo(c.contains("key"), nuspace.atomic(JOBS.selected.set(nu.Str(c["key"]))))
 
 
+def _running(at: nu.ObjectRef) -> nu.Nu:
+    # One job's row again when its own runs come or go. Event: the whole table drew it at bind.
+    j = nu.Str(at)
+    again = nu.let(lambda r: TABLE_REF.set_row(j, r), r=nuspace.atomic(_row(j)))
+    return nu.ReactEvery(nuspace.atomic(nuspace.run.on_live_change(cell=j)), lambda _: again)
+
+
 def listing(plane: nu.StrArg) -> nu.Nu:
-    """The ``jobs`` cell: every job, drawn again when one is made, booted, supervised or runs."""
-    # A job made or deleted here, one removed or moved elsewhere, booted, supervised, or up or down.
+    """The ``jobs`` cell: every job, drawn again when one is made, booted or supervised; a row when it runs."""
+    # A job made or deleted here, one removed, moved or renamed, booted, or supervised.
     changes = [
         JOBS.made.on_children_change(),
-        nuspace.plane.on_children_change(plane),
+        nuspace.Space.entries[plane].modified_at.on_change(),
         init.boot_list().on_change(),
         supervisor.supervised().on_change(),
-        nuspace.run.on_live_change(),
     ]
+    jobs = nuspace.atomic(nu.OnAny(changes[0], changes[1]))
     return nu.ParallelAsync(
         nu.Reconcile(nuspace.atomic(nu.OnAny(*changes)), draw_jobs()),
+        nu.ReconcileLatestEach(nuspace.atomic(made()), jobs, _running),
         nu.ReactEvery(TABLE_REF.on_row_click(), select),
     )
 

@@ -1,0 +1,123 @@
+"""What wakes ``supervise``: its membership watch and each child's own, by key.
+
+Each watch is counted where it is built, with ``Here`` bound as a run of
+plane ``p``: a ``ReactEvery`` over it adding to a counter. On sqlite, as
+the production stores: a commit notifies each key once.
+"""
+
+from __future__ import annotations
+
+import asyncio
+
+import pytest
+from _support import fixed
+from _support.made import MADE
+
+import nu
+import nuspace
+from nuspace.kernel.here import inside
+from nuspace.shapes import ROOT, Space
+from nuverse.progs.blocks.children import child_change, membership
+from nuverse.progs.parallel import serve
+
+
+STORES = ("sqlite",)
+
+SRC = "def out():\n    return nu.Noop()\n"
+
+
+async def do(store, term):
+    return await store.run(nuspace.atomic(term))
+
+
+@pytest.fixture
+async def run(store):
+    """Plane ``p`` (cells ``a``, ``b``, child plane ``k``), plane ``q``, and a run of ``p``."""
+    await do(store, fixed.plane(ROOT, serve.async_.SOURCE, id="p", name="p"))
+    await do(store, fixed.plane(ROOT, SRC, id="q", name="q"))
+    await do(store, fixed.cell("p", SRC, id="a") >> fixed.cell("p", SRC, id="b"))
+    await do(store, fixed.plane("p", SRC, id="k", name="k"))
+    r = await store.made(nuspace.atomic(nuspace.run.add(nuspace.Cell.from_id("p"), into=MADE)))
+    await do(store, nuspace.run.start(r))
+    return r
+
+
+def _begun(run: str, cell: str) -> nu.Nu:
+    return nuspace.execs.begin(run, cell, [ROOT, "p", cell], version=1, ran="", into=MADE)
+
+
+async def _heard(store, run: str, change: nu.Nu, writes: list[nu.Nu]) -> int:
+    """How many times ``change``, built inside a run of ``p``, fires while ``writes`` land."""
+    heard = [0]
+
+    @nu.host(base=nu.lang.ScalarAction, mutates=frozenset({0}))
+    def count(k):
+        heard[0] += 1
+
+    watch = nu.ReactEvery(nuspace.atomic(change), lambda k: count(k))
+    held = inside(watch, cell=nuspace.Cell.from_id("p"), run=run)
+    task = asyncio.create_task(store.run(held))
+    await asyncio.sleep(0.2)
+    for w in writes:
+        await do(store, w)
+    await asyncio.sleep(0.3)
+    task.cancel()
+    await asyncio.gather(task, return_exceptions=True)
+    return heard[0]
+
+
+def _a(name: str = "a") -> nuspace.Cell:
+    return nuspace.Cell.from_entry(["root", "p", name])
+
+
+async def test_a_childs_edit_and_restart_wake_its_arm_once_each(store, run):
+    assert await _heard(store, run, child_change("a", 2), [nuspace.cell.set_prog("a", SRC)]) == 1
+    assert await _heard(store, run, child_change("a", 2), [nuspace.execs.restart(run, "a")]) == 1
+
+
+async def test_nothing_else_wakes_a_childs_arm(store, run):
+    others = [
+        nuspace.cell.set_prog("b", SRC),
+        nuspace.cell.set_meta("a", {"x": 1}),
+        nuspace.cell.set_icon("a", "emoji:🌱"),
+        nuspace.cell.rename(_a(), "a2"),
+        _begun(run, "a"),
+        Space.execs[run].cells["a"].out.extend([[0.0, "stdout", "x"]]),
+        _begun(run, "b"),
+        nuspace.execs.stop(run, "b"),
+        Space.runs[run].out.extend([[0.0, "stdout", "x"]]),
+    ]
+    assert await _heard(store, run, child_change("a", 2), others) == 0
+
+
+@pytest.mark.parametrize(
+    "op", ["add", "remove", "restore", "rename", "move", "link", "transfer out", "transfer in"]
+)
+async def test_each_write_to_the_list_wakes_membership_once(store, run, op):
+    if op == "restore":
+        await do(store, nuspace.cell.remove(_a()))
+    if op in ("transfer in", "link"):
+        await do(store, fixed.cell("q", SRC, id="z"))
+    writes = {
+        "add": fixed.cell("p", SRC, id="n"),
+        "remove": nuspace.cell.remove(_a()),
+        "restore": nuspace.cell.restore(_a()),
+        "rename": nuspace.cell.rename(_a(), "a2"),
+        "move": nuspace.cell.move(_a(), after="b"),
+        "link": nuspace.cell.link(nuspace.Cell.from_id("z"), "p"),
+        "transfer out": nuspace.cell.transfer(_a(), "q"),
+        "transfer in": nuspace.cell.transfer(nuspace.Cell.from_entry(["root", "q", "z"]), "p"),
+    }
+    assert await _heard(store, run, membership(), [writes[op]]) == 1
+
+
+async def test_a_childs_own_writes_and_its_execs_do_not_wake_membership(store, run):
+    quiet = [
+        nuspace.cell.set_prog("a", SRC),
+        nuspace.cell.set_meta("a", {"x": 1}),
+        nuspace.cell.set_icon("a", "emoji:🌱"),
+        _begun(run, "a"),
+        nuspace.execs.stop(run, "a"),
+        fixed.cell("k", SRC, id="deep"),
+    ]
+    assert await _heard(store, run, membership(), quiet) == 0

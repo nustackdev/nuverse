@@ -9,9 +9,9 @@ or one level of the tree, a page at a time.
   that index, so a spec shows only once a plane was made from it.
 - ``planes``: the planes right under root, the first :data:`PAGE`, with
   their spec, whether they are system planes, and how many cells and planes
-  each holds. Drawn whole when root's children change; a shown plane's row
-  alone when that plane's own row changes, so its wakes follow what it
-  shows, not the whole space.
+  each holds. Drawn whole when root's list of children changes (a name
+  included); a shown plane's row alone when its own list of children or
+  its icon changes, so its wakes follow what it shows, not the whole space.
 
 A count reads every entry of its plane, live or removed: a plane's direct
 children are its own to list, never the space. The
@@ -198,15 +198,20 @@ def draw_listing() -> nu.Nu:
 
 
 def _follow(at: nu.ObjectRef) -> nu.Nu:
-    # One shown plane's row again, in place, when its own row changes: one watch per shown plane.
+    # One shown plane's row again, in place, when its counts or its icon move. Event: the
+    # whole table drew every row at bind, a level arm would ship each one a second time.
     p = nu.Str(at)
     again = nu.let(lambda r: TABLE_REF.set_row(p, r), r=nuspace.atomic(row(p)))
-    return nu.ReactEvery(nuspace.atomic(nuspace.plane.on_change(p)), lambda _: again)
+    change = nu.OnAny(
+        nuspace.Space.entries[p].modified_at.on_change(),
+        nuspace.Space.nodes[p].icon.on_change(),
+    )
+    return nu.ReactEvery(nuspace.atomic(change), lambda _: again)
 
 
 def listing(plane: nu.StrArg) -> nu.Nu:
-    """The ``planes`` cell: the top planes, whole when root's children move, a row when its plane does."""
-    listed = nuspace.atomic(nuspace.plane.on_children_change(ROOT))
+    """The ``planes`` cell: the top planes, whole when root's list moves, a row when its own list or icon does."""
+    listed = nuspace.atomic(nuspace.Space.entries[ROOT].modified_at.on_change())
     return nu.ParallelAsync(
         nu.Reconcile(listed, draw_listing()),
         nu.ReconcileLatestEach(nuspace.atomic(_top()), listed, _follow),

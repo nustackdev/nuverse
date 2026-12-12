@@ -4,6 +4,12 @@ The full commit stream, every package. Newest first.
 
 ## Unreleased
 
+- Expect a plane's lens to show prog_version, now that nodes carry no version
+- Test that a restored cell restarts through supervise membership, with no prog bump
+- Jobs redraw one row per run; runs and workers redraw at most twice a second
+- Plane links and the planes table redraw only on what they show
+- Keep supervised planes up from their own chain, not every removal in the space
+- Supervise wakes one child on its own edit or restart, not the plane
 - Movies opens cleanly the first time: its cells make the catalog before reading it
 - The empty plane shows a document in the picker, its planes keep their own gricon
 - File kinds describe themselves without their blob id; data is read off the item

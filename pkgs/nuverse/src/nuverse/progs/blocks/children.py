@@ -1,4 +1,4 @@
-"""What the blocks read of the running plane's children: exec keys, who is out, what moves the set.
+"""What the blocks read of the running plane's children: exec keys, who is out, what wakes them.
 
 Each reads :class:`~nuspace.kernel.here.Here`: the blocks run inside a plane's
 ``cell_body``, under its run, in whatever process its prog runs.
@@ -9,15 +9,10 @@ from __future__ import annotations
 import nu
 from nuspace import ops
 from nuspace.kernel.here import Here, here_id
-from nuspace.ops.brackets import atomic
 from nuspace.shapes import Space
 
 
-__all__ = ["RECHECK", "changes", "depth", "key", "listed", "stopped_out"]
-
-
-#: The standard re-checks every level fold here opts in to.
-RECHECK = {"after": nu.RECHECK_AFTER, "every": nu.RECHECK_EVERY}
+__all__ = ["child_change", "depth", "key", "listed", "membership", "stopped_out"]
 
 
 def depth() -> nu.Int:
@@ -42,11 +37,22 @@ def stopped_out(child: nu.StrArg, depth: nu.IntArg) -> nu.Bool:
     return row.stopped_at.exists().and_(ops.execs.live(Here.run, at).not_())
 
 
-def changes() -> nu.Nu:
-    """What moves the live set: the plane's version (children, their progs), the execs' lives and asks."""
-    sheet = Space.execs[Here.run]
+def membership() -> nu.Nu:
+    """What moves the running plane's list of children: its ``Children.modified_at``, one key.
+
+    Stamped by every write to its entries: an add, a removal, a restore, a
+    move, a link, a transfer in or out, a rename. Never by a child's own slots.
+    """
+    return Space.entries[here_id()].modified_at.on_change()
+
+
+def child_change(child: nu.StrArg, depth: nu.IntArg) -> nu.Nu:
+    """What moves one child's key: its ``prog_version`` and its exec's restart token. Two keys.
+
+    A stop is not here: the child's body watches its own ``stopped_at`` and
+    leaves, and its arm, finished, stays finished until the key moves.
+    """
     return nu.OnAny(
-        atomic(Space.nodes[here_id()].version.on_change()),
-        atomic(sheet.live.on_change()),
-        atomic(sheet.asked_at.on_change()),
+        Space.nodes[child].prog_version.on_change(),
+        Space.execs[Here.run].cells[key(child, depth)].token.on_change(),
     )

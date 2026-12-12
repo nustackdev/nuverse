@@ -311,3 +311,17 @@ async def test_supervisor_leaves_a_failed_cell_in_a_live_run(space):
     assert len(await runs_of(space, p)) == 1
     await space.do(supervisor.unsupervise(p))
     await space.do(nuspace.run.kill(row["id"]))
+
+
+@module_loop
+async def test_a_supervised_plane_removed_with_its_parent_stays_down(space):
+    """The arm follows its plane's chain: a removal above stops the run, and nothing restarts it."""
+    outer, _ = await space.plane()
+    p, _ = await space.plane(version("x"), parent=outer)
+    await space.do(supervisor.supervise(p, policy=supervisor.ALWAYS))
+    (mine,) = await until_runs(space, p, lambda rs: len(rs) == 1 and live(first_cell(rs[0])))
+    await space.do(nuspace.cell.remove(nuspace.Cell.from_id(outer)))
+    assert (await space.run_row(mine["id"], ended, SLOW))["exit"] == EXIT_INTERRUPTED
+    await asyncio.sleep(0.8)
+    assert [r["id"] for r in await runs_of(space, p)] == [mine["id"]]
+    await space.do(supervisor.unsupervise(p))

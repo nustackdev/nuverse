@@ -16,6 +16,8 @@ import nustd.ui
 from nu.lang import UNSET
 from nuspace.kernel.here import here_container
 from nuspace.specs import CellSpec
+from nuspace.utils.tree import parent_of
+from nuspace.utils.watch import follow_chain
 from nuverse import installs
 from nuverse.planes import empty
 
@@ -46,10 +48,16 @@ def _make(held: nu.Ref) -> nu.Nu:
 
 
 def _shown(plane: nu.Nu) -> nu.Nu:
-    """The link to ``plane``, drawn again whenever its row changes."""
+    """The link to ``plane``, drawn again when its name or its icon changes.
+
+    The name is its entry in its one parent, followed across a transfer
+    (:func:`~nuspace.utils.watch.follow_chain` over that one hop); the
+    icon is its node's. Nothing else of the plane wakes it.
+    """
     pid = nu.Str(plane)
-    draw = nuspace.web.link(LINK, pid)
-    return nuspace.bracketed(draw >> nu.ReactEvery(nuspace.plane.on_change(pid), draw))
+    hop = nu.List.of(parent_of(pid), pid)
+    draw = nuspace.atomic(nuspace.web.link(LINK, pid))
+    return follow_chain(hop, draw, also=nuspace.Space.nodes[pid].icon.on_change())
 
 
 def out() -> nu.Nu:

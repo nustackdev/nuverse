@@ -403,6 +403,26 @@ async def test_a_removed_cell_gets_its_exec_interrupted(space):
 
 
 @module_loop
+async def test_a_removed_then_restored_cell_starts_again_by_membership_alone(space):
+    p, (a, b) = await space.plane(FOREVER, FOREVER, kind="serve")
+    r = await space.start(p)
+    await all_live(space, r, a, b)
+    await space.do(nuspace.cell.remove(nuspace.Cell.from_id(a)))
+    row = await space.run_row(r, lambda x: ended(cell_of(x, a)), SLOW)
+    gone = cell_of(row, a)["attempt"]
+    born = await space.read(nuspace.Space.nodes[a].prog_version)
+    await space.do(nuspace.cell.restore(nuspace.Cell.from_id(a)))
+    # A restore writes no node: only supervise's membership arm can start it again.
+    row = await space.run_row(
+        r, lambda x: live(cell_of(x, a)) and cell_of(x, a)["attempt"] != gone, SLOW
+    )
+    assert await space.read(nuspace.Space.nodes[a].prog_version) == born
+    assert live(cell_of(row, b))
+    await space.do(nuspace.run.kill(r))
+    await space.run_row(r, ended, SLOW)
+
+
+@module_loop
 async def test_a_transferred_cell_gets_its_exec_on_the_old_plane_interrupted(space):
     p, (a, b) = await space.plane(FOREVER, FOREVER, kind="serve")
     q, _ = await space.plane()
@@ -510,5 +530,35 @@ async def test_an_edit_runs_again_a_cell_whose_attempt_ended(space):
     assert cell_of(row, single)["exit"] == EXIT_OK
     assert cell_of(row, keeps)["attempt"] == kept
     assert (await space.read(State.nodes[single].extract()))["n"] == 7
+    await space.do(nuspace.run.kill(r))
+    await space.run_row(r, ended, SLOW)
+
+
+@module_loop
+async def test_a_write_to_a_sibling_leaves_a_cells_attempt_alone(space):
+    p, (a, b) = await space.plane(FOREVER, FOREVER, kind="serve")
+    r = await space.start(p)
+    row = await all_live(space, r, a, b)
+    first, other = cell_of(row, a)["attempt"], cell_of(row, b)["attempt"]
+    await space.do(nuspace.cell.set_meta(b, {"x": 1}))
+    await space.do(nuspace.cell.set_icon(b, "emoji:🌱"))
+    await space.do(nuspace.cell.set_prog(b, FOREVER.replace("tick", "tock")))
+    row = await space.run_row(
+        r, lambda x: cell_of(x, b)["attempt"] != other and live(cell_of(x, b)), SLOW
+    )
+    assert (cell_of(row, a)["attempt"], live(cell_of(row, a))) == (first, True)
+    await space.do(nuspace.run.kill(r))
+    await space.run_row(r, ended, SLOW)
+
+
+@module_loop
+async def test_a_stopped_cell_leaves_promptly(space):
+    """No re-check stands behind a stop: the body hears it, or the cell runs on."""
+    p, (a,) = await space.plane(FOREVER, kind="serve")
+    r = await space.start(p)
+    await live_cell(space, r, a)
+    await space.do(nuspace.execs.stop(r, a))
+    row = await space.run_row(r, lambda x: ended(cell_of(x, a)), 2.0)
+    assert cell_of(row, a)["exit"] == EXIT_INTERRUPTED
     await space.do(nuspace.run.kill(r))
     await space.run_row(r, ended, SLOW)

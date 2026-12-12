@@ -188,7 +188,7 @@ async def test_plane_lens_browses_its_own_plane(store):
         shown = _keys(browser.last("lens"))
         # A node keeps no name: its entry in root does.
         assert shown["kind"] == "plane"
-        assert {"prog", "fabrics", "version"} <= set(shown)
+        assert {"prog", "fabrics", "prog_version"} <= set(shown)
         # State is in the other store: a lens on the plane does not see it.
         assert "state" not in shown
     finally:
@@ -805,6 +805,21 @@ async def test_plane_makes_one_plane_under_its_own_and_links_it(store):
         # Renamed, the link follows.
         await store.do(nuspace.cell.rename(nuspace.Cell.from_id(made), "Basil"))
         await _until(lambda: browser.last("plane").get("title") == "Basil")
+        # A new icon, the link follows.
+        await store.do(nuspace.cell.set_icon(made, "emoji:🌿"))
+        await _until(lambda: browser.last("plane").get("icon") == "emoji:🌿")
+        # A sibling renamed draws nothing.
+        drawn = len(browser.frames)
+        await store.do(fixed.cell("p", "x", id="sib", name="sib", fabrics=[]))
+        await store.do(nuspace.cell.rename(nuspace.Cell.from_id("sib"), "sib2"))
+        await asyncio.sleep(0.3)
+        assert not [f for f in browser.frames[drawn:] if f.ref[-1] == "plane"]
+        # Moved to another plane and renamed there, the link follows.
+        await _plane(store, "elsewhere")
+        await store.do(nuspace.cell.transfer(nuspace.Cell.from_id(made), "elsewhere"))
+        await store.do(nuspace.cell.rename(nuspace.Cell.from_id(made), "Thyme"))
+        await _until(lambda: browser.last("plane").get("title") == "Thyme")
+        await store.do(nuspace.cell.transfer(nuspace.Cell.from_id(made), "p"))
     finally:
         task.cancel()
 
