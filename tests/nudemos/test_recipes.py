@@ -166,7 +166,7 @@ def test_every_node_is_a_kit_type(name):
 def test_links_are_text_or_muted_and_buttons_carry_the_rest(name):
     for f in _drawn(name):
         for _, typ, props in f["chain"]:
-            if typ == "LinkRef":
+            if typ == "Link":
                 assert props.get("variant", "text") in {"text", "muted"}
                 assert "size" not in props
 
@@ -217,9 +217,9 @@ def test_a_card_puts_its_picture_state_and_buttons_in_its_own_parts():
             at = len(kinds) - 1 - kinds[::-1].index("Card")
             if at + 1 < len(kinds):
                 parts.setdefault(f["chain"][at + 1][0], set()).add(kinds[-1])
-    assert {"ImageRef"} <= parts["media"]
-    assert parts["actions"] == {"StatusPillRef"}
-    assert parts["footer"] == {"ButtonRef"}
+    assert {"Image"} <= parts["media"]
+    assert parts["actions"] == {"StatusPill"}
+    assert parts["footer"] == {"Button"}
 
 
 def test_an_unknown_recipe_says_which_there_are():

@@ -78,7 +78,7 @@ def page(links: Mapping[str, str] | None = None) -> nu.Nu:
         shown += [
             nav[i]
             .to(
-                ui.NavItemRef.slot(
+                ui.NavLinkRef.slot(
                     label=text,
                     href=to["settings"],
                     icon=icon,

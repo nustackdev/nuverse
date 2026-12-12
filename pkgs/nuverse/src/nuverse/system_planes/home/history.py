@@ -67,7 +67,7 @@ class Section(nustd.ui.PageSection):
 class View(nu.Shape):
     """The ``history`` cell's root: a hairline over its section, as after any section on home."""
 
-    rule = nustd.ui.DividerRef.slot()
+    rule = nustd.ui.SeparatorRef.slot()
     history = Section.slot(title="History", description="Recently opened", gap=3)
 
 

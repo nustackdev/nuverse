@@ -96,7 +96,7 @@ class View(nu.Shape):
     card = nustd.ui.CardRef.slot(title="What the sync says", subtitle="its own state, as it writes it")
 
 
-state = View.card["state"].to(nustd.ui.JsonViewerRef.slot(expand_depth=2, max_height=420))
+state = View.card["state"].to(nustd.ui.JsonViewRef.slot(expand_depth=2, max_height=420))
 
 
 @nu.host

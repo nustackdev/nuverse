@@ -280,7 +280,7 @@ class Section(nustd.ui.PageSection):
 class View(nu.Shape):
     """The ``now`` cell's root: a hairline over its section, as after any section on home."""
 
-    rule = nustd.ui.DividerRef.slot()
+    rule = nustd.ui.SeparatorRef.slot()
     execution = Section.slot(
         title="Execution", description="Plane runs live now, and the last planes that ran", gap=8
     )

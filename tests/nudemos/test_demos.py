@@ -364,4 +364,4 @@ async def test_a_cell_moves_the_page_with_a_history_ref_under_itself(store):
     assert frame.payload == {"action": "push", "uri": "/c/@p_run?id=7"}
     # Rooted under the cell like any other Ref it draws, typed for the kit's History.
     assert frame.ref[-2:] == ("c", "history")
-    assert frame.chain[-1][1] == "HistoryRef"
+    assert frame.chain[-1][1] == "History"

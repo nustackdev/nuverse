@@ -16,7 +16,7 @@ provided around the cell, and is read again only when the run stores a new
 one: a run still training on ``latest`` reads the same drawing anew with
 every checkpoint it lands.
 
-The pad is ``nustd.ui.SketchRef``.
+The pad is ``nustd.ui.SketchBoardRef``.
 """
 
 from __future__ import annotations
@@ -69,7 +69,7 @@ checkpoint = pick[0, 1].to(nustd.ui.Field.slot(label="Checkpoint")).control.to(
 )
 
 pad = work[0, 0].to(nustd.ui.CardRef.slot(title="Draw", subtitle="read on every stroke"))
-sketch = pad["sketch"].to(nustd.ui.SketchRef.slot(
+sketch = pad["sketch"].to(nustd.ui.SketchBoardRef.slot(
     width=280, tools=["pen"], controls=["clear"], defaults={"size": 0.07}, label="Draw a digit, 0 to 9",
 ))
 sample = pad.actions["sample"].to(nustd.ui.ButtonRef.slot(label="Draw a sample", variant="secondary", size="sm", icon="pencil"))

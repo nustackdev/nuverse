@@ -192,7 +192,7 @@ def page(links: Mapping[str, str] | None = None) -> nu.Nu:
     ]
 
     # --- the rest of the network, past a rule --------------------------------------------------
-    shown.append(root["rule"].to(ui.DividerRef).init())
+    shown.append(root["rule"].to(ui.SeparatorRef).init())
     more = root["more"].to(ui.PageSectionRef.slot(title="More on the network"))
     shown.append(
         more.actions[0]

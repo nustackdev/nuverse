@@ -124,8 +124,8 @@ table = entries[0].to(
     )
 )
 
-entry = main[2].to(ui.SheetRef.slot(title="Entry", side="right", width=560))
-whole = entry[0].to(ui.JsonViewerRef.slot(expand_depth=3, copyable=True))
+entry = main[2].to(ui.DrawerRef.slot(title="Entry", side="right", width=560))
+whole = entry[0].to(ui.JsonViewRef.slot(expand_depth=3, copyable=True))
 
 
 class Pick(nu.Shape):

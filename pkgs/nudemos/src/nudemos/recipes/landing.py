@@ -88,9 +88,9 @@ def page(links: Mapping[str, str] | None = None) -> nu.Nu:
         root.init(),
         bar["mark"].to(ui.IconRef.slot(name="compass", size="lg", tone="accent")).init(),
         bar["name"].to(ui.TextRef.slot(value="Meridian", weight="semibold", size="lg")).init(),
-        nav[0].to(ui.NavItemRef.slot(label="Instruments", href=to["catalog"], active=False)).init(),
-        nav[1].to(ui.NavItemRef.slot(label="Network", href=to["dashboard"], active=False)).init(),
-        nav[2].to(ui.NavItemRef.slot(label="Pricing", href=to["landing"], active=False)).init(),
+        nav[0].to(ui.NavLinkRef.slot(label="Instruments", href=to["catalog"], active=False)).init(),
+        nav[1].to(ui.NavLinkRef.slot(label="Network", href=to["dashboard"], active=False)).init(),
+        nav[2].to(ui.NavLinkRef.slot(label="Pricing", href=to["landing"], active=False)).init(),
         bar["signin"]
         .to(ui.ButtonRef.slot(label="Sign in", href=to["settings"], variant="ghost", size="sm"))
         .init(),
@@ -191,7 +191,7 @@ def page(links: Mapping[str, str] | None = None) -> nu.Nu:
     foot = root["foot"].to(ui.ColumnRef.slot(gap=4))
     line = foot["line"].to(ui.RowRef.slot(gap=4, wrap=True, grow={"made": 1}))
     shown += [
-        foot["rule"].to(ui.DividerRef).init(),
+        foot["rule"].to(ui.SeparatorRef).init(),
         line["made"]
         .to(ui.TextRef.slot(value="Meridian, 2026. Run by observers.", tone="muted", size="sm"))
         .init(),
