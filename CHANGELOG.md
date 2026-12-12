@@ -4,6 +4,7 @@ The full commit stream, every package. Newest first.
 
 ## Unreleased
 
+- Follow nuspace's web reorganization to its new protocol, driver and device homes
 - Expect a plane's lens to show prog_version, now that nodes carry no version
 - Test that a restored cell restarts through supervise membership, with no prog bump
 - Jobs redraw one row per run; runs and workers redraw at most twice a second

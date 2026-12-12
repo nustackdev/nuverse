@@ -23,8 +23,8 @@ from nuspace.kernel.here import here_id, inside
 from nuspace.kernel.init import ensure, plane_named
 from nuspace.shapes import ROOT, Space, State
 from nuspace.web import Web, url
-from nuspace.web.ui.shell import Shell
-from nuspace.web.ui.utils import CellRoot
+from nuspace.web.refs.shell import Shell
+from nuspace.web.tab.rooting import CellRoot
 from nustd.ui import Session
 from nustd.ui.core.session import WsSession
 from nuverse.planes import empty, jobs, planes, runs, workers

@@ -23,8 +23,8 @@ from nulog.planes import state
 from nuspace import Space
 from nuspace.kernel.here import inside
 from nuspace.web.ops.specs import registry
-from nuspace.web.ui.shell import Shell
-from nuspace.web.ui.utils import CellRoot
+from nuspace.web.refs.shell import Shell
+from nuspace.web.tab.rooting import CellRoot
 from nustd.ui.core import Frame, WsSession
 from nustd.ui.core.protocol import OP_NOTIFY
 from nustd.ui.core.session import Session
