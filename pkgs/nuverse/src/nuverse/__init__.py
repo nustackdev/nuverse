@@ -5,6 +5,8 @@
 - :mod:`.progs`: what a plane runs over its children, named progs
   (``parallel.once.*``, ``parallel.serve.*``) and the blocks they are
   built from.
+- :mod:`.plane`: plane progs that draw themselves through their PlaneRef,
+  built from a class line (``DocPlane``, ``ChatPlane``, ...).
 - :mod:`.system_planes`: dot-named autoseed specs (``.reactions``,
   ``.home``, ``.search``, ``.settings``, ``.home-indexer``,
   ``.desk-pruner``, ``.supervisor``).

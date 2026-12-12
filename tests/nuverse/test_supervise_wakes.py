@@ -1,4 +1,4 @@
-"""What wakes ``supervise``: its membership watch and each child's own, by key.
+"""What wakes ``supervise``: its membership watch (or the wake it is given) and each child's own, by key.
 
 Each watch is counted where it is built, with ``Here`` bound as a run of
 plane ``p``: a ``ReactEvery`` over it adding to a counter. On sqlite, as
@@ -15,8 +15,10 @@ from _support.made import MADE
 
 import nu
 import nuspace
+import nustd.kv
 from nuspace.kernel.here import inside
 from nuspace.shapes import ROOT, Space
+from nuverse.progs import blocks
 from nuverse.progs.blocks.children import child_change, membership
 from nuverse.progs.parallel import serve
 
@@ -121,3 +123,55 @@ async def test_a_childs_own_writes_and_its_execs_do_not_wake_membership(store, r
         fixed.cell("k", SRC, id="deep"),
     ]
     assert await _heard(store, run, membership(), quiet) == 0
+
+
+# --- items and wake: a plane that keeps arms for its own source ------------------------------
+
+
+class Picked(nu.Shape):
+    """Which of ``p``'s cells a test's items source names, on ``p``'s State."""
+
+    ids = nustd.kv.PrimitiveListRef.slot()
+
+
+PICKED = nuspace.Cell.from_id("p").state(Picked).ids
+
+
+async def _kept(store, run: str, writes: list[nu.Nu]) -> tuple[int, list[str]]:
+    """``supervise`` over :data:`PICKED`, woken on it: how many passes ``writes`` cost, and which cells ran."""
+    passes = [0]
+
+    @nu.host(base=nu.lang.ScalarQuery)
+    def counted(ids):
+        passes[0] += 1
+        return ids
+
+    term = blocks.supervise(
+        items=lambda: nu.List(counted(PICKED.fallback([]))), wake=PICKED.on_change
+    )
+    held = inside(term, cell=nuspace.Cell.from_id("p"), run=run)
+    task = asyncio.create_task(store.run(held))
+    # Its first pass, however long a loaded machine takes to reach it, then a moment to settle.
+    deadline = asyncio.get_running_loop().time() + 10
+    while not passes[0]:
+        assert asyncio.get_running_loop().time() < deadline, "supervise never made its first pass"
+        await asyncio.sleep(0.02)
+    await asyncio.sleep(0.3)
+    first = passes[0]
+    for w in writes:
+        await do(store, w)
+        await asyncio.sleep(0.2)
+    task.cancel()
+    await asyncio.gather(task, return_exceptions=True)
+    ran = await store.read(Space.execs[run].cells.keys().to_list())
+    return passes[0] - first, sorted(ran)
+
+
+async def test_supervise_keeps_arms_for_its_items_and_wakes_on_its_wake_only(store, run):
+    await do(store, PICKED.set(["a"]))
+    picked = [PICKED.set(["a", "b"]), PICKED.set(["b"])]
+    # Membership is not its wake: a cell added, or removed, costs no pass.
+    quiet = [fixed.cell("p", SRC, id="n"), nuspace.cell.remove(_a("b"))]
+    woke, ran = await _kept(store, run, [*picked, *quiet])
+    assert woke == 2
+    assert ran == ["a", "b"]
