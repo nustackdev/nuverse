@@ -34,7 +34,7 @@ from __future__ import annotations
 
 from nuspace.specs import PlaneSpec
 from nuverse import installs
-from nuverse.progs import parallel
+from nuverse.plane import BoardPlane
 
 from . import cells
 
@@ -48,5 +48,5 @@ PLANE = PlaneSpec(
     group="Demos",
     icon="sprout",
     description="Larkspur's wiki, handbook and notes: every page live, every fact cited once.",
-    install=installs.plane(parallel.serve.async_.SOURCE, cells=cells.ROOT, width="board"),
+    install=installs.plane(BoardPlane, cells=cells.ROOT),
 )

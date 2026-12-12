@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 from _support import fixed
+from _support.kept import NOTHING, kept_props
 from _support.system import install, install_pruner, install_roles, named
 
 import nu
@@ -266,7 +267,7 @@ async def test_install_makes_the_pruner_with_no_view_and_one_reaction_once(store
     row = await store.read(Space.nodes[pid].extract())
     assert row["system"] is True and row["prog"] == ASYNC
     assert await store.read(parent_of(pid)) == ROOT
-    assert await store.read(web.Web.views.contains(pid)) is False
+    assert await store.read(kept_props(pid)) == NOTHING
     with pytest.raises(Refused):
         await do(store, nuspace.cell.remove(nuspace.Cell.from_id(pid)))
     kept = await store.read(pruner.pruner().reaction)

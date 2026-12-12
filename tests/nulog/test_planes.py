@@ -28,7 +28,7 @@ from nuspace.web.tab.rooting import CellRoot
 from nustd.ui.core import Frame, WsSession
 from nustd.ui.core.protocol import OP_NOTIFY
 from nustd.ui.core.session import Session
-from nuverse.progs import parallel
+from nuverse.plane import BoardPlane
 
 
 if TYPE_CHECKING:
@@ -162,7 +162,7 @@ def _run(store, plane: str, cell: str, browser: _Browser) -> asyncio.Task:
     """The cell, run as the kernel runs it, in its own task."""
 
     async def go() -> None:
-        rewrite = CellRoot(Shell.viewer, "pane", cell)
+        rewrite = CellRoot(Shell.shell, "slot", cell)
         load = (
             Space.nodes[cell]
             .prog.construct(scope={"plane": plane, "cell": cell})
@@ -205,8 +205,8 @@ def test_the_extension_registers_the_log_plane():
         "nulog_metrics",
         "nulog_config",
     ]
-    assert spec.install.prog == parallel.serve.async_.SOURCE
-    assert all(c.install.prog == parallel.serve.async_.SOURCE for c in spec.install.planes)
+    assert spec.install.prog == BoardPlane.SOURCE
+    assert all(c.install.prog == BoardPlane.SOURCE for c in spec.install.planes)
 
 
 def test_the_entry_point_finds_it():

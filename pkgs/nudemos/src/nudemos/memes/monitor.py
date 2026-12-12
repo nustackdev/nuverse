@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from nuspace.specs import PlaneSpec
 from nuverse import installs
-from nuverse.progs import parallel
+from nuverse.plane import BoardPlane
 
 from .cells import BAR, cell
 
@@ -169,9 +169,8 @@ PLANE = PlaneSpec(
     icon="activity",
     description="The memes sync, watched: throughput, lag, latency, errors.",
     install=installs.plane(
-        parallel.serve.async_.SOURCE,
+        BoardPlane,
         cells=(("sync", BAR), ("health", HEALTH), ("charts", CHARTS), ("errors", ERRORS)),
-        width="board",
         name="Monitor",
     ),
 )

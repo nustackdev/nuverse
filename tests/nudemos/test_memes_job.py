@@ -13,6 +13,7 @@ import json
 from pathlib import Path
 
 import pytest
+from _support.kept import NOTHING, kept_props
 
 import nu
 import nuspace
@@ -140,7 +141,7 @@ async def test_starting_makes_the_job_once_under_the_root(store):
         JOB,
     )
     assert await store.read(root_of(job)) == m
-    assert await store.read(nuspace.web.Web.views.contains(job)) is False
+    assert await store.read(kept_props(job)) == NOTHING
     (cell,) = await store.read(_cells(job))
     assert await store.read(nuspace.cell.title(nuspace.Cell.from_id(cell))) == "sync"
     assert await store.read(Space.nodes[cell].fabrics) == []

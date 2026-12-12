@@ -7,6 +7,7 @@ kernel's and the supervisor's side where a run has to exist.
 from __future__ import annotations
 
 import pytest
+from _support.kept import NOTHING, kept_props
 from _support.made import MADE
 
 import nu
@@ -55,9 +56,7 @@ async def test_a_job_is_a_plane_with_its_cells_and_no_web_row(store):
     from nu.lang import is_null
 
     assert is_null(await store.read(headless.cell_of(j, "nope")))
-    from nuspace.web import Web
-
-    assert not await store.read(Web.views.contains(j))
+    assert await store.read(kept_props(j)) == NOTHING
 
 
 def test_a_job_refuses_two_cells_under_one_name():

@@ -137,8 +137,8 @@ def _state(cell: str, shape: type) -> object:
 
 
 async def _load(store, plane: str, cell: str) -> nu.Nu:
-    """The cell's program, loaded as a cell run on a tab loads it: its ui under the cell's node in a pane."""
-    rewrite = CellRoot(Shell.viewer, "pane", cell)
+    """The cell's program, loaded as a cell run on a tab loads it: its ui under the cell's node in a slot."""
+    rewrite = CellRoot(Shell.shell, "slot", cell)
     prog = Space.nodes[cell].prog
     load = prog.construct(scope={"plane": plane, "cell": cell}).transform(rewrite)
     return await store.run(nuspace.atomic(load))
@@ -314,9 +314,7 @@ async def test_add_cell_hands_the_new_cell_to_what_follows(store):
     made = nu.let(
         lambda cell: (
             spec.install(spec, parent="p", id_into=cell)
-            >> nuspace.atomic(
-                nuspace.Cell.from_id(nu.Str(cell)).state(Text).text.set("Basil")
-            )
+            >> nuspace.atomic(nuspace.Cell.from_id(nu.Str(cell)).state(Text).text.set("Basil"))
         ),
         cell="",
     )

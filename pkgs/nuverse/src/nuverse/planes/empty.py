@@ -1,4 +1,4 @@
-"""The empty plane: no cells, no child planes, on ``parallel.serve.async``.
+"""The empty plane: no cells, no child planes, on :class:`~nuverse.plane.DocPlane`.
 
 What a bare new plane is made from: the ``plane`` cell and quickstart's
 "Make a page" make one. With nothing under it, it works as a folder too:
@@ -15,7 +15,7 @@ from __future__ import annotations
 
 from nuspace.specs import PlaneSpec
 from nuverse import installs
-from nuverse.progs import parallel
+from nuverse.plane import DocPlane
 
 
 __all__ = ["PLANE"]
@@ -26,5 +26,5 @@ PLANE = PlaneSpec(
     "Empty",
     icon="file-text",
     description="An empty plane. Add cells with /, or nest planes under it.",
-    install=installs.plane(parallel.serve.async_.SOURCE, icon=""),
+    install=installs.plane(DocPlane, icon=""),
 )

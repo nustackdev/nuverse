@@ -7,13 +7,13 @@ import subprocess
 import sys
 
 import pytest
+from _support.kept import NOTHING, kept_props
 from _support.made import MADE
 
 import nu
 import nuspace
 from nuspace.errors import Missing, Refused
 from nuspace.shapes import ROOT, Space
-from nuspace.web import Web
 from nuverse import agents
 from nuverse.agents import terms
 from nuverse.agents.owner import owner_live
@@ -36,7 +36,7 @@ async def test_add_makes_a_headless_asleep_plane_with_its_spec(store):
     assert (row["spec"], row["prog"]) == ("nuverse.agent", parallel.once.async_.SOURCE)
     # Named by its install: the agent plane has no own name, so its id.
     assert await store.read(nuspace.cell.title(nuspace.Cell.from_id(p))) == p
-    assert not await store.read(Web.views.contains(p))
+    assert await store.read(kept_props(p)) == NOTHING
     cells = await store.read(Space.indexes.by_name[p].ids.extract())
     assert list(cells) == ["engine"]
     assert await store.read(Space.nodes[cells["engine"]].prog) == agent_plane.ENGINE

@@ -14,7 +14,7 @@ from __future__ import annotations
 
 from nuspace.specs import PlaneSpec
 from nuverse import installs
-from nuverse.progs import parallel
+from nuverse.plane import BoardPlane
 
 
 __all__ = ["FORM", "PLANE", "RUNS"]
@@ -174,9 +174,8 @@ PLANE = PlaneSpec(
     icon="rocket",
     description="Start MNIST training runs from a form.",
     install=installs.plane(
-        parallel.serve.async_.SOURCE,
+        BoardPlane,
         cells=(("form", FORM), ("runs", RUNS)),
-        width="board",
         name="Launch",
     ),
 )

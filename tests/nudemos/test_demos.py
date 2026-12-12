@@ -15,6 +15,7 @@ import nu
 import nu.meta
 import nuspace
 import nustd.kv
+from nu.lang import UNSET
 from nudemos import (
     bases,
     counter,
@@ -32,11 +33,11 @@ from nuspace import Space
 from nuspace.kernel.here import inside
 from nuspace.shapes import CELL
 from nuspace.shapes import PLANE as PLANE_KIND
-from nuspace.web import view
 from nuspace.web.refs.shell import Shell
 from nuspace.web.tab.rooting import CellRoot
 from nustd.ui.core import Frame, WsSession
 from nustd.ui.core.session import Session
+from nuverse.plane import BoardPlane, DocPlane, Kept, state_of
 from nuverse.progs import parallel
 
 
@@ -127,8 +128,8 @@ def _cell_ids(p: str) -> nu.Nu:
 
 
 async def _load(store, plane: str, cell: str) -> nu.Nu:
-    """The cell's program, loaded as the kernel loads it, its ui under the cell's node in a pane."""
-    rewrite = CellRoot(Shell.viewer, "pane", cell)
+    """The cell's program, loaded as the kernel loads it, its ui under the cell's node in a slot."""
+    rewrite = CellRoot(Shell.shell, "slot", cell)
     load = Space.nodes[cell].prog.construct(scope={"plane": plane, "cell": cell}).transform(rewrite)
     return await store.read(load)
 
@@ -194,9 +195,10 @@ def test_each_spec_is_a_demo(spec: PlaneSpec):
     assert spec.group == "Demos"
     assert spec.icon
     assert spec.description
-    assert spec.install.prog == parallel.serve.async_.SOURCE
+    assert spec.install.prog in (DocPlane.SOURCE, BoardPlane.SOURCE)
     assert spec.install.web
-    assert spec.install.editable is True
+    # The preset keeps the props: the install leaves State unset.
+    assert (spec.install.editable, spec.install.width) == (UNSET, UNSET)
     names = [c.name for c in spec.install.cells]
     assert names
     assert len(set(names)) == len(names)
@@ -225,10 +227,11 @@ async def test_each_demo_is_created_with_its_cells(store, module):
     # A repeatable plane names nothing itself: a generated name.
     assert len((await store.read(nuspace.cell.title(nuspace.Cell.from_id(p1)))).split("-")) == 3
     assert row["spec"] == f"nudemos.{spec.name}"
-    assert row["prog"] == parallel.serve.async_.SOURCE
+    assert row["prog"] == spec.install.prog
     assert row["icon"] == f"lucide:{spec.icon}"
-    shown = await store.read(view(p1))
-    assert shown == {"editable": True, "width": spec.install.width}
+    # Unset: the plane draws its preset's width and lock.
+    assert not await store.read(state_of(Kept, p1).width.exists())
+    assert not await store.read(state_of(Kept, p1).editable.exists())
     ids = await _cells(store, p1)
     # In the spec's order on the plane, each found by its name in the plane.
     placed = await store.read(nu.List(_cell_ids(p1))[:20])

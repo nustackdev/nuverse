@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from nuspace.specs import PlaneSpec
 from nuverse import installs
-from nuverse.progs import parallel
+from nuverse.plane import DocPlane
 
 from . import counter, sampled
 
@@ -42,7 +42,7 @@ PLANE = PlaneSpec(
     icon="compass",
     description="A counter and a sampled series, nested under one plane.",
     install=installs.plane(
-        parallel.serve.async_.SOURCE,
+        DocPlane,
         cells=(("intro", INTRO),),
         planes=(counter.PLANE, sampled.PLANE),
     ),

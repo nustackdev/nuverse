@@ -33,6 +33,7 @@ from nuspace.ops.node import free_name
 from nuspace.specs import PlaneSpec
 from nuspace.utils.fabrics import GetFabricsList
 from nuverse import installs
+from nuverse.plane import DocPlane
 from nuverse.planes import shim
 from nuverse.progs import parallel
 from nuverse.system_planes import supervisor
@@ -475,7 +476,5 @@ PLANE = PlaneSpec(
     group="System",
     icon="briefcase",
     description="Headless planes that run code: make them, boot them, restart them.",
-    install=installs.plane(
-        parallel.serve.async_.SOURCE, cells=(("jobs", TABLE), ("new", NEW), ("job", DETAIL))
-    ),
+    install=installs.plane(DocPlane, cells=(("jobs", TABLE), ("new", NEW), ("job", DETAIL))),
 )

@@ -23,7 +23,7 @@ from __future__ import annotations
 
 from nuspace.specs import PlaneSpec
 from nuverse import installs
-from nuverse.progs import parallel
+from nuverse.plane import BoardPlane
 
 from . import cells, monitor, overview, sync
 
@@ -38,9 +38,8 @@ PLANE = PlaneSpec(
     icon="flame",
     description="A live terminal over meme launches, synced from Solana.",
     install=installs.plane(
-        parallel.serve.async_.SOURCE,
+        BoardPlane,
         cells=cells.ROOT,
         planes=(overview.PLANE, monitor.PLANE, sync.PLANE),
-        width="board",
     ),
 )

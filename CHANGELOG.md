@@ -4,6 +4,7 @@ The full commit stream, every package. Newest first.
 
 ## Unreleased
 
+- Every shipped web plane builds from a preset and keeps its width in state
 - Planes are built from reusable presets; supervise can now watch just the shown items
 - Follow nuspace's web reorganization to its new protocol, driver and device homes
 - Expect a plane's lens to show prog_version, now that nodes carry no version

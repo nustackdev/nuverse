@@ -31,7 +31,7 @@ from __future__ import annotations
 
 from nuspace.specs import PlaneSpec
 from nuverse import installs
-from nuverse.progs import parallel
+from nuverse.plane import BoardPlane
 
 from . import cells
 
@@ -47,10 +47,9 @@ def _page(
         label,
         icon=icon,
         install=installs.plane(
-            parallel.serve.async_.SOURCE,
+            BoardPlane,
             cells=page_cells,
             planes=children,
-            width="board",
             name=label,
         ),
     )
@@ -63,7 +62,7 @@ PLANE = PlaneSpec(
     icon="palette",
     description="The nustack design system: one live spec, and every swatch, control, mock and asset drawn from it.",
     install=installs.plane(
-        parallel.serve.async_.SOURCE,
+        BoardPlane,
         cells=cells.ROOT,
         planes=(
             _page(
@@ -84,6 +83,5 @@ PLANE = PlaneSpec(
             _page("export", "Export", "package", cells.EXPORT),
             _page("principles", "Principles", "book-open", cells.PRINCIPLES),
         ),
-        width="board",
     ),
 )

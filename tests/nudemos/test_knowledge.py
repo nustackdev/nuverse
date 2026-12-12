@@ -275,7 +275,7 @@ async def test_a_doc_page_links_the_pages_the_base_made(store) -> None:
     pages = await store.read(kit.base_at(k).planes.extract())
     pricing = pages["doc"]["pricing"]
     cell = await store.read(Space.indexes.by_name[pricing].ids["page"])
-    rewrite = CellRoot(Shell.viewer, "pane", cell)
+    rewrite = CellRoot(Shell.shell, "slot", cell)
     load = (
         Space.nodes[cell].prog.construct(scope={"plane": pricing, "cell": cell}).transform(rewrite)
     )

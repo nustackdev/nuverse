@@ -32,9 +32,9 @@ from nuspace.shapes import ROOT
 from nuspace.specs import PlaneSpec
 from nuspace.utils.tree import stamped
 from nuverse import installs
+from nuverse.plane import DocPlane
 from nuverse.planes import shim
 from nuverse.planes.runs import count_column, id_column, ids
-from nuverse.progs import parallel
 
 
 if TYPE_CHECKING:
@@ -228,7 +228,5 @@ PLANE = PlaneSpec(
     group="System",
     icon="layers",
     description="The planes by spec, and the planes at the top, kept live.",
-    install=installs.plane(
-        parallel.serve.async_.SOURCE, cells=(("by_spec", BY_SPEC), ("planes", TABLE))
-    ),
+    install=installs.plane(DocPlane, cells=(("by_spec", BY_SPEC), ("planes", TABLE))),
 )

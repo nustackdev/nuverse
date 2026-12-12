@@ -16,6 +16,7 @@ from nuspace.shapes import CELL
 from nuspace.shapes import PLANE as PLANE_KIND
 from nuspace.web.refs.shell import Shell
 from nuspace.web.tab.rooting import CellRoot
+from nuverse.plane import BoardPlane
 from nuverse.progs import parallel
 
 
@@ -55,8 +56,7 @@ def test_the_mnist_plane_nests_launch_compare_and_read():
     assert PLANE.group == "Demos"
     assert PLANE.install.planes == (launch.PLANE, compare.PLANE, read.PLANE)
     assert all(
-        spec.install.prog == parallel.serve.async_.SOURCE and spec.icon and spec.description
-        for spec in SPECS
+        spec.install.prog == BoardPlane.SOURCE and spec.icon and spec.description for spec in SPECS
     )
 
 
@@ -85,7 +85,7 @@ async def test_each_cell_loads_through_the_kernel_rewrites(store, name):
     source = SOURCES[name]
     await store.do(fixed.plane("root", parallel.serve.async_.SOURCE, id="p"))
     await store.do(fixed.cell("p", source, id="c"))
-    rewrite = CellRoot(Shell.viewer, "pane", "c")
+    rewrite = CellRoot(Shell.shell, "slot", "c")
     load = Space.nodes["c"].prog.construct(scope={"plane": "p", "cell": "c"}).transform(rewrite)
     term = await store.run(nuspace.atomic(load))
     assert isinstance(term, nu.Nu)

@@ -23,6 +23,7 @@ from nuspace.web.tab.rooting import CellRoot
 from nustd.ui.core import Frame, WsSession
 from nustd.ui.core.protocol import OP_NOTIFY
 from nustd.ui.core.session import Session
+from nuverse.plane import DocPlane
 from nuverse.progs import parallel
 
 
@@ -114,7 +115,7 @@ async def _names(store, plane: str) -> list[str]:
 
 async def _run(store, plane: str, cell: str, browser: _Browser) -> asyncio.Task:
     """The cell's program run as the kernel runs it, inside its ``Here`` frame."""
-    rewrite = CellRoot(Shell.viewer, "pane", cell)
+    rewrite = CellRoot(Shell.shell, "slot", cell)
     load = Space.nodes[cell].prog.construct(scope={"plane": plane, "cell": cell}).transform(rewrite)
     term = nuspace.kernel.here.inside(
         await store.run(nuspace.atomic(load)), cell=nuspace.Cell.from_entry(["root", plane, cell])
@@ -240,7 +241,7 @@ async def test_the_first_run_builds_the_tree(seeded):
     assert await store.read(kit.base_of(m)) == m
     assert await store.read(Space.nodes[caine].meta["person"]) == "Michael Caine"
     assert await store.read(Space.nodes[dune].icon) == "emoji:🚀"
-    assert await store.read(nuspace.web.Web.views[dune].width) == "doc"
+    assert await store.read(Space.nodes[dune].prog) == DocPlane.SOURCE
     for page, spec in ((dune, cells.FILM), (caine, cells.PERSON)):
         assert await _names(store, page) == [n for n, _ in spec]
         for c in (await _cells(store, page)).values():

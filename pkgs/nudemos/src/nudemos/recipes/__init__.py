@@ -40,7 +40,7 @@ import nustd.kv
 from nu.lang import UNSET
 from nuspace.specs import PlaneSpec
 from nuverse import installs
-from nuverse.progs import parallel
+from nuverse.plane import BoardPlane
 
 from .. import headless
 
@@ -148,9 +148,8 @@ def page_spec(recipe: str, base: str = "") -> PlaneSpec:
         description=_summary(recipe),
         # A page held once under its index: it names itself.
         install=installs.plane(
-            parallel.serve.async_.SOURCE,
+            BoardPlane,
             cells=((recipe, _source(recipe, base)),),
-            width="board",
             name=label,
         ),
     )
@@ -216,5 +215,5 @@ PLANE = PlaneSpec(
     group="Recipes",
     icon="compass",
     description="Whole pages from the kit in plain Python: a dashboard, a detail page, a catalog, settings, a landing.",
-    install=installs.plane(parallel.serve.async_.SOURCE, cells=(("index", INDEX),), width="board"),
+    install=installs.plane(BoardPlane, cells=(("index", INDEX),)),
 )

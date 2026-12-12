@@ -37,6 +37,7 @@ from nuspace.ops import node
 from nuspace.shapes import PLANE
 from nuspace.specs import PlaneSpec
 from nuverse import installs
+from nuverse.plane import BoardPlane
 from nuverse.progs import parallel
 
 from .. import bases, headless
@@ -484,7 +485,7 @@ def open_customer(
         CUSTOMER,
         "Customer",
         icon="user",
-        install=installs.plane(parallel.serve.async_.SOURCE, cells=CUSTOMER_CELLS, width="board"),
+        install=installs.plane(BoardPlane, cells=CUSTOMER_CELLS),
     )
     held = SHOP.customers[cid]
 

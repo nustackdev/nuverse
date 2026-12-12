@@ -14,7 +14,7 @@ from __future__ import annotations
 
 from nuspace.specs import PlaneSpec
 from nuverse import installs
-from nuverse.progs import parallel
+from nuverse.plane import BoardPlane
 
 from .cells import BAR, LAUNCHES, TILES, cell
 
@@ -140,7 +140,7 @@ PLANE = PlaneSpec(
     icon="square-terminal",
     description="The memes terminal: tokens, trades and launches, live.",
     install=installs.plane(
-        parallel.serve.async_.SOURCE,
+        BoardPlane,
         cells=(
             ("sync", BAR),
             ("tiles", TILES),
@@ -148,7 +148,6 @@ PLANE = PlaneSpec(
             ("tape", TAPE),
             ("launches", LAUNCHES),
         ),
-        width="board",
         name="Overview",
     ),
 )

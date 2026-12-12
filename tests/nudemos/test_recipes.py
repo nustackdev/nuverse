@@ -17,6 +17,7 @@ import nu
 import nuspace
 import nustd.ui as ui
 from nu import Context
+from nu.lang import UNSET
 from nudemos import recipes
 from nudemos.recipes import meridian
 from nuspace import Space
@@ -27,6 +28,7 @@ from nuspace.web.tab.rooting import CellRoot
 from nustd.ui.core import Frame, WsSession
 from nustd.ui.core.protocol import OP_INIT
 from nustd.ui.core.session import Session
+from nuverse.plane import BoardPlane
 from nuverse.progs import parallel
 
 
@@ -69,7 +71,7 @@ def _cell_ids(p: str) -> nu.Nu:
 
 
 async def _load(store, plane: str, cell: str) -> nu.Nu:
-    rewrite = CellRoot(Shell.viewer, "pane", cell)
+    rewrite = CellRoot(Shell.shell, "slot", cell)
     load = Space.nodes[cell].prog.construct(scope={"plane": plane, "cell": cell}).transform(rewrite)
     return await store.read(load)
 
@@ -235,10 +237,10 @@ def test_the_group_is_registered_with_an_index_cell():
     assert (spec.name, spec.group, spec.install.prog) == (
         "recipes",
         "Recipes",
-        parallel.serve.async_.SOURCE,
+        BoardPlane.SOURCE,
     )
     assert spec.install.web
-    assert spec.install.editable is True
+    assert (spec.install.editable, spec.install.width) == (UNSET, UNSET)
     assert [c.name for c in spec.install.cells] == ["index"]
     # The pages are made by the index, so each one's id is known: not declared child planes.
     assert spec.install.planes == ()

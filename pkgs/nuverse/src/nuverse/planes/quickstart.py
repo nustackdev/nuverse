@@ -27,7 +27,7 @@ from nuspace._telemetry.usage import track
 from nuspace.shapes import Space
 from nuspace.specs import PlaneSpec
 from nuverse import installs
-from nuverse.progs import parallel
+from nuverse.plane import DocPlane
 
 
 __all__ = [
@@ -346,7 +346,7 @@ PLANE = PlaneSpec(
     icon="emoji:👋",
     description="Your first page: what a space is, one live cell to change, where to go next.",
     install=installs.plane(
-        parallel.serve.async_.SOURCE,
+        DocPlane,
         cells=(
             ("welcome", WELCOME),
             ("dial", DIAL),

@@ -30,7 +30,7 @@ from __future__ import annotations
 
 from nuspace.specs import PlaneSpec
 from nuverse import installs
-from nuverse.progs import parallel
+from nuverse.plane import BoardPlane
 
 from .. import bases
 from . import cells
@@ -47,8 +47,6 @@ PLANE = PlaneSpec(
     description="A research desk on LLMs: papers, claims and our own evals, all live.",
     install=bases.once(
         "nudemos.research",
-        installs.plane(
-            parallel.serve.async_.SOURCE, cells=cells.ROOT, width="board", name="Research"
-        ),
+        installs.plane(BoardPlane, cells=cells.ROOT, name="Research"),
     ),
 )

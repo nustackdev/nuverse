@@ -238,7 +238,7 @@ async def test_the_first_open_seeds_once(store):
 
     d = await _design(store)
     cell = await store.read(Space.indexes.by_name[d].ids["welcome"])
-    rewrite = CellRoot(Shell.viewer, "pane", cell)
+    rewrite = CellRoot(Shell.shell, "slot", cell)
     load = Space.nodes[cell].prog.construct(scope={"plane": d, "cell": cell}).transform(rewrite)
     s = kit.system(d)
 

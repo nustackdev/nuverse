@@ -20,8 +20,8 @@ import nuspace.web as web
 import nustd.ui
 from nuspace.specs import PlaneSpec
 from nuverse import installs
+from nuverse.plane import DocPlane
 from nuverse.planes import shim
-from nuverse.progs import parallel
 
 
 __all__ = [
@@ -318,7 +318,5 @@ PLANE = PlaneSpec(
     group="System",
     icon="activity",
     description="Live runs and the cells executing in them, kept live.",
-    install=installs.plane(
-        parallel.serve.async_.SOURCE, cells=(("counts", COUNTS), ("live", LIVE), ("cells", CELLS))
-    ),
+    install=installs.plane(DocPlane, cells=(("counts", COUNTS), ("live", LIVE), ("cells", CELLS))),
 )
