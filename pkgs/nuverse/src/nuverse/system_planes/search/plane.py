@@ -8,8 +8,8 @@ all planes and cells:
   the ``match`` keywords given, kept in its plane state (:class:`Search`),
   and its one cell, named :data:`CELL`, looks: per kind it scans every
   item of it with the kind's ``match`` (``nuspace.entity.search``, removed
-  nodes skipped) and appends the hits, a commit per kind, so a reader sees
-  them land. A hit is the item's address, ``{kind, node, key}``
+  nodes skipped), a page of nodes at a time, and appends each page's hits
+  in a commit, so a reader sees them land. A hit is the item's address, ``{kind, node, key}``
   (:class:`Hit`). It stamps ``finished_at`` once it is through, then ends,
   and its run with it. The plane stays: it is the record.
 - **what is searched**: every item of the kinds asked, wherever it lives.
@@ -134,7 +134,7 @@ class Search(nu.Shape):
     """A search plane's state: what it asked, what it found, when it was done.
 
     Written by :func:`search` when it is made (``request``, ``started_at``)
-    and by its cell as it runs (``hits``, one commit per place, then
+    and by its cell as it runs (``hits``, one commit per page, then
     ``finished_at``). Read from anywhere through
     ``nuspace.Cell.from_id(p).state(Search)``.
     """
@@ -178,19 +178,38 @@ def _found() -> Search:
 
 
 def _hits(hits: nu.ObjectRef) -> nu.Nu:
-    """One kind's hits appended, in one commit, when there are any."""
+    """One page's hits appended, in one commit, when there are any."""
     held = nu.List(hits)
     appended = atomic(nu.ForEachDo(held, lambda hit: _found().hits.append(hit)))
     return nu.IfDo(held.len() > 0, appended)
 
 
-def run(request: Mapping[str, Mapping[str, Any]]) -> nu.Nu:
-    """A search's cell: each kind asked, its hits appended as each kind is through, then ``finished_at``.
+def _scan(kind: type, keywords: Mapping[str, Any]) -> nu.Nu:
+    """One kind scanned a page at a time, each page's hits appended as it is read.
 
-    Each kind is one full scan (``nuspace.entity.search``) in a snapshot of
-    its own, then its hits one commit, so a reader sees them land a kind at
-    a time. ``finished_at`` is stamped however the scan ends, a failure or
-    an interrupt included.
+    Each page (``nuspace.entity.search``) is read in a snapshot of its own
+    and its hits land in one commit, until the cursor runs out.
+    """
+
+    def walk(after: nu.ObjectRef, going: nu.ObjectRef) -> nu.Nu:
+        def landed(page: nu.ObjectRef) -> nu.Nu:
+            got = nu.Dict(page)
+            on = nu.Str(got["after"])
+            return _hits(got["hits"]) >> after.set(on) >> going.set(on != "")
+
+        read = atomic(entities(kind, after=nu.Str(after), **keywords))
+        return nu.WhileDo(nu.Bool(going), nu.let(landed, page=read))
+
+    return nu.let(walk, after="", going=True)
+
+
+def run(request: Mapping[str, Mapping[str, Any]]) -> nu.Nu:
+    """A search's cell: each kind asked, its hits appended a page at a time, then ``finished_at``.
+
+    Each kind is scanned a page of nodes at a time (``nuspace.entity.search``),
+    each page in a snapshot of its own and its hits one commit, so a reader
+    sees them land as the scan goes. ``finished_at`` is stamped however the
+    scan ends, a failure or an interrupt included.
 
     Args:
         request: Per kind name, the ``match`` keywords given, passed as
@@ -206,8 +225,7 @@ def run(request: Mapping[str, Mapping[str, Any]]) -> nu.Nu:
             continue
         if not isinstance(kind, SupportsMatch):
             continue
-        found = atomic(entities(kind, **keywords))
-        kinds.append(nu.let(_hits, hits=found))
+        kinds.append(_scan(kind, keywords))
     walked = nu.Sequential(*kinds) if kinds else nu.Noop()
     return nu.TryCatch(walked, finally_=atomic(_found().finished_at.set(nustd.time.time())))
 
