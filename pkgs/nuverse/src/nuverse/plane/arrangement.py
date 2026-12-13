@@ -1,18 +1,22 @@
-"""``Layout``, the driver half: rows of cells and strips in the plane's State, kept by the prog.
+"""Arrangement: where the plane's cells sit. ``List`` (core order) or ``Layout`` (rows in State), at most one.
 
-The browser computes every rearrangement (drag, strip resize, keyboard
-move) and sends the whole rows once, ``layout {layout}``. The handler
-checks the shape (:data:`~nuspace.web.refs.plane.RowsProblem`, the
-protocol's), keeps the rows to the plane's cells (:func:`reconcile`) and
-writes :class:`LayoutState`; the painter paints State, reconciled, on
-every State or membership change. So the rows on screen are always the
-plane's cells, wherever a change came from: an agent's ``cell.add`` lands
-last, a removed cell leaves its row. The owner heals its own State, in
-one commit with what it read; nobody else writes it.
+``List`` keeps nothing: the prog paints ``arrangement.cells``, the plane's
+live cells in core order (or the executor's slice of them), again on every
+membership change. A reorder is a SpaceRef ``move`` the browser sends to
+the core; the prog sees it through its watch, as it sees an agent's.
 
-The rows' rules are plain python here (:func:`reconcile`, :func:`swapped`)
-with a host each, pure: new values only, their inputs untouched, the same
-input the same output. The browser's twin is ``plane/layout/model.ts``.
+``Layout`` keeps its rows in the plane's State (:class:`LayoutState`). The
+browser computes every rearrangement (drag, strip resize, keyboard move)
+and sends the whole rows once, ``arrangement.reorder {rows}``. The handler
+checks the shape (the protocol's :data:`~nuspace.web.refs.plane.RowsProblem`),
+keeps the rows to the plane's cells (:func:`reconcile`) and writes State;
+the painter paints State, reconciled, on every State or membership change.
+So the rows on screen are always the plane's cells, wherever a change came
+from: an agent's ``cell.add`` lands last, a removed cell leaves its row.
+The owner heals its own State, in one commit with what it read.
+
+The rows' rules are plain python (:func:`reconcile`, :func:`swapped`), with
+a host each, pure. The browser's twin is ``plane/layout/model.ts``.
 """
 
 from __future__ import annotations
@@ -21,17 +25,18 @@ from collections.abc import Mapping
 from typing import TYPE_CHECKING, ClassVar
 
 import nu
+import nuspace
 import nustd.kv
+from nuspace.kernel.here import here_id
 from nuspace.ops.brackets import atomic
 from nuspace.utils import policies
 from nuspace.utils.strips import listed as items
 from nuspace.utils.strips import rescaled
-from nuspace.web.refs.plane import CAP_LAYOUT, KIND_CELL, KIND_STRIP, RowsProblem, rows_problem
+from nuspace.web.refs.plane import KIND_CELL, KIND_STRIP, RowsProblem, rows_problem
+from nuspace.web.refs.plane import arrangement as wire
 from nuverse.progs.blocks.children import listed, membership
 
-from ._legacy import taken
-from ._state import state_of
-from .base import unlocked
+from ._mixin import Category
 
 
 if TYPE_CHECKING:
@@ -39,10 +44,12 @@ if TYPE_CHECKING:
 
 
 __all__ = [
+    "Arrangement",
     "Layout",
     "LayoutReconcile",
     "LayoutState",
     "LayoutSwapped",
+    "List",
     "healed",
     "reconcile",
     "swapped",
@@ -50,7 +57,7 @@ __all__ = [
 
 
 class LayoutState(nu.Shape):
-    """The Layout half's rows on the plane's State, the protocol's ``layout`` shape. Unset reads as none."""
+    """Layout's rows on the plane's State, the protocol's rows shape. Unset reads as none."""
 
     layout = nustd.kv.PrimitiveListRef.slot()
 
@@ -148,9 +155,6 @@ def swapped(rows: object, old: object, new: object) -> object:
 LayoutSwapped = nu.host(swapped, name="LayoutSwapped")
 
 
-# --- The half ----------------------------------------------------------------------------
-
-
 def healed(into: nu.Ref) -> nu.Nu:
     """State's rows kept to the plane's cells, written back when they moved. Bare.
 
@@ -158,7 +162,7 @@ def healed(into: nu.Ref) -> nu.Nu:
     commit that conflicts with another writer reads again. ``into`` is set
     to ``True`` when it wrote.
     """
-    slot = state_of(LayoutState).layout
+    slot = nuspace.Cell.from_id(here_id()).state(LayoutState).layout
 
     def kept(held: nu.ObjectRef) -> nu.Nu:
         def heal(rows: nu.ObjectRef) -> nu.Nu:
@@ -170,38 +174,73 @@ def healed(into: nu.Ref) -> nu.Nu:
     return nu.let(kept, held=slot.fallback([]))
 
 
-class Layout:
-    """A layout in the plane's State (:class:`LayoutState`): rows, strips, columns. Every cell loads."""
+# --- The mixins --------------------------------------------------------------------------
 
-    cap: ClassVar[str] = CAP_LAYOUT
+
+class Arrangement(Category):
+    """Where the cells sit, one kind per plane.
+
+    Attributes:
+        kind: ``list`` or ``layout``, as ``arrangement.kind`` says it.
+        arrangement_enabled: Whether drag, keyboard move and resize start on.
+    """
+
+    category: ClassVar[str] = "arrangement"
+    kind: ClassVar[str] = ""
+    arrangement_enabled: ClassVar[bool] = True
 
     @classmethod
-    def _adopt(cls, row: nu.Dict) -> nu.Nu:
-        """Temporary (:mod:`._legacy`): the rows from the plane's old view row, where unset."""
-        return taken(row, {"layout": state_of(LayoutState).layout})
+    def enable(cls, ref: PlaneRef) -> nu.Nu:
+        """``arrangement.kind`` and ``arrangement.enabled``."""
+        return ref.arrangement.enable(cls.kind, cls.arrangement_enabled)
+
+
+class List(Arrangement):
+    """Core order is what you see. Keeps no State."""
+
+    kind: ClassVar[str] = wire.LIST
 
     @classmethod
-    def _arms(cls, ref: PlaneRef) -> list[nu.Nu]:
-        slot = state_of(LayoutState).layout
-        lock = unlocked(cls.editable)  # type: ignore[attr-defined]
+    def reactions(cls, ref: PlaneRef) -> list[nu.Nu]:
+        """``arrangement.cells`` from live cells on membership, unless the executor paints its own slice."""
+        executor = cls.executor  # type: ignore[attr-defined]
+        if executor.paints_cells:
+            return []
+        painter = nu.Reconcile(
+            atomic(membership()),
+            nu.let(lambda cells: ref.arrangement.show_cells(cells), cells=atomic(listed())),
+        )
+        return [painter]
+
+
+class Layout(Arrangement):
+    """Rows of cells and strips in the plane's State (:class:`LayoutState`). Every cell loads."""
+
+    kind: ClassVar[str] = wire.LAYOUT
+
+    @classmethod
+    def reactions(cls, ref: PlaneRef) -> list[nu.Nu]:
+        """The reorder handler and the healing painter."""
+        slot = nuspace.Cell.from_id(here_id()).state(LayoutState).layout
 
         def heard(event: nu.ObjectRef) -> nu.Nu:
-            rows = nu.Dict(event).get_item("layout", None)
+            rows = nu.Dict(event).get_item("rows", None)
 
             def write(said: nu.ObjectRef) -> nu.Nu:
                 fits = nu.Str(said) == ""
                 kept = slot.set(nu.List(LayoutReconcile(rows, listed())))
                 return nu.IfDo(fits, atomic(kept))
 
-            step = nu.IfDo(atomic(lock), nu.let(write, said=RowsProblem(rows)))
-            return policies.isolated(step, "plane layout")
+            return policies.isolated(nu.let(write, said=RowsProblem(rows)), "plane reorder")
 
         def painted(wrote: nu.ObjectRef) -> nu.Nu:
             # A heal wakes this again on State's watch, and that pass paints: one paint a change.
-            shown = nu.let(lambda rows: ref.set_layout(rows), rows=atomic(slot.fallback([])))
+            shown = nu.let(
+                lambda rows: ref.arrangement.show_rows(rows), rows=atomic(slot.fallback([]))
+            )
             return atomic(healed(wrote)) >> nu.IfDo(nu.Bool(wrote).not_(), shown)
 
-        handler = nu.ReactEvery(ref.on_layout(), heard)
+        handler = nu.ReactEvery(ref.arrangement.on_reorder(), heard)
         painter = nu.Reconcile(
             atomic(nu.OnAny(slot.on_change(), membership())), nu.let(painted, wrote=False)
         )

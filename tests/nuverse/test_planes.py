@@ -13,7 +13,6 @@ import zlib
 
 import pytest
 from _support import fixed
-from _support.kept import NOTHING, kept_props
 from _support.made import MADE
 
 import nu
@@ -117,7 +116,6 @@ async def test_each_plane_is_made_on_the_web_with_its_cells(store, module):
     assert await store.read(Space.entries[ROOT].children[p].name) == "Live"
     assert await _cells_of(store, p) == CELLS[spec.name]
     # Drawn with DocPlane's own width and lock: the install writes no kept prop.
-    assert await store.read(kept_props(p)) == NOTHING
     # Each cell found by its name in the plane.
     ids = await store.read(Space.indexes.by_name[p].ids.extract())
     assert sorted(ids) == sorted(name for name, _ in CELLS[spec.name])
@@ -494,7 +492,6 @@ async def test_creating_a_job_makes_a_headless_plane_with_a_main_cell(store):
         parallel.once.multiproc.SOURCE,
     )
     assert await store.read(Space.entries[await _jp(store)].children[job].name) == "Nightly"
-    assert await store.read(kept_props(job)) == NOTHING
     main = await store.read(_main(job))
     assert await _cells_of(store, job) == [("main", jobs.MAIN)]
     assert await store.read(nuspace.plane.children(job)) == [main]

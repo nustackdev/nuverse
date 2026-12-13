@@ -12,7 +12,6 @@ import asyncio
 import pytest
 from _support import fixed
 from _support.entities import Note, Plain, registered, write
-from _support.kept import NOTHING, kept_props
 from _support.made import MADE
 from _support.system import install_favorites, install_roles, install_searches
 
@@ -180,10 +179,9 @@ async def test_settings_leaves_out_a_role_not_set(store):
     assert any(p is None for _, p in frames)  # the search row erased
 
 
-async def test_install_then_home_is_a_system_editable_plane(store):
+async def test_install_then_home_is_a_system_plane(store):
     await store.run(ensure())
     home_plane = await store.read(web.Web.roles["home"])
-    assert await store.read(kept_props(home_plane)) == {"editable": True, "width": None}
     with pytest.raises(nuspace.errors.Refused):
         await do(store, nuspace.cell.remove(nuspace.Cell.from_id(home_plane)))
     # The searches folder holds its name under root.
@@ -247,7 +245,6 @@ async def test_search_makes_a_plane_under_searches_its_state_and_its_run(store):
     assert await store.read(parent_of(pid)) == folder
     assert await store.read(entry(folder, pid).name) == "Note-tomato"
     assert await store.read(Space.nodes[pid].prog) == parallel.once.multiproc.SOURCE
-    assert await store.read(kept_props(pid)) == NOTHING
     (cell,) = await store.read(nuspace.plane.children(pid))
     assert await store.read(Space.nodes[cell].prog) == search.source(request)
     state = nuspace.Cell.from_id(pid).state(search.Search)
@@ -569,7 +566,6 @@ async def test_install_roles_without_roles_mints_a_system_plane_per_role(store):
     for pid in held.values():
         assert await store.read(Space.nodes[pid].kind) == "plane"
         assert await store.read(Space.nodes[pid].system) is True
-        assert await store.read(kept_props(pid)) == {"editable": True, "width": None}
     await store.run(install_roles())
     assert await roles(store) == held
 
@@ -622,8 +618,6 @@ async def test_install_makes_the_web_planes_once(store):
     for pid in (*roles.values(), folder):
         assert await store.read(Space.nodes[pid].system) is True
     assert await store.read(entry(ROOT, home).name) == "my-home"
-    assert await store.read(kept_props(home)) == {"editable": True, "width": None}
-    assert await store.read(kept_props(folder)) == NOTHING
     cells = await store.read(nuspace.plane.children(home))
     names = [await store.read(entry(home, c).name) for c in cells]
     assert names == ["space", "history", "now"]

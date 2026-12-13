@@ -1,4 +1,4 @@
-"""``nuverse.plane``: plane progs built from a class line, run through the tree over a tab with no socket.
+"""``nuverse.plane``: plane progs built from a base, mixins and an executor, run over a tab with no socket.
 
 Each test runs a preset's ``build()`` as plane ``p``'s prog, inside a run
 of ``p`` (``Here`` bound as the kernel binds it), on a store, with a fake
@@ -20,30 +20,30 @@ from _support.made import MADE
 
 import nu
 import nuspace
-import nustd.kv
 from nu.lang import wire
 from nuspace.kernel.here import inside
 from nuspace.shapes import ROOT, Space
+from nuspace.shapes.state import State
 from nuspace.web.refs.plane import here
-from nuspace.web.shapes import Web
 from nustd.ui.core import OP_NOTIFY, Frame, WsSession
 from nustd.ui.core.session import Session
 from nuverse.plane import (
     PRESETS,
+    Add,
     BoardPlane,
     ChatPlane,
     DocPlane,
-    Edit,
-    Kept,
     Layout,
     LayoutState,
     List,
     ListPlane,
     Plane,
-    Tail,
-    state_of,
-    window,
+    Remove,
+    Screen,
+    Scroll,
+    executors,
 )
+from nuverse.plane.executors.web import window
 from nuverse.progs.blocks import own_process
 from nuverse.progs.parallel import serve
 
@@ -160,14 +160,9 @@ async def running(
         await asyncio.gather(task, return_exceptions=True)
 
 
-def state() -> Kept:
-    """The base's kept props on ``p``."""
-    return state_of(Kept, "p")
-
-
 def rows() -> nu.Nu:
-    """The Layout half's rows on ``p``."""
-    return state_of(LayoutState, "p").layout
+    """Layout's rows on ``p``."""
+    return nuspace.Cell.from_id("p").state(LayoutState).layout
 
 
 async def ran(store, run: str, want: list[str]) -> list[str]:
@@ -184,17 +179,13 @@ async def ran(store, run: str, want: list[str]) -> list[str]:
 # --- The class line -------------------------------------------------------------------------
 
 
-def test_each_preset_names_its_caps_and_defaults_and_stores_a_shim():
-    assert DocPlane.caps() == ["layout", "edit", "scrollbar"]
-    assert ListPlane.caps() == ["list", "edit", "scrollbar"]
-    assert ChatPlane.caps() == ["list", "edit", "scrollbar", "screen"]
+def test_each_preset_stores_a_shim_and_names_its_view():
     assert (DocPlane.width, BoardPlane.width, ChatPlane.frame, DocPlane.frame) == (
         "doc",
         "board",
         "bare",
         "full",
     )
-    assert BoardPlane.caps() == DocPlane.caps()
     assert set(PRESETS) == {"plane.doc", "plane.board", "plane.list", "plane.chat"}
     for name, preset in PRESETS.items():
         assert preset.SOURCE == (
@@ -206,13 +197,63 @@ def test_each_preset_names_its_caps_and_defaults_and_stores_a_shim():
         assert isinstance(scope["out"], nu.Nu)
 
 
+def test_presets_are_their_contract_lines():
+    assert all(issubclass(DocPlane, m) for m in (Layout, Add, Remove, Scroll))
+    assert all(issubclass(ListPlane, m) for m in (List, Add, Remove, Scroll))
+    assert issubclass(ChatPlane, List) and issubclass(ChatPlane, Add)
+    assert not issubclass(ChatPlane, Remove)
+    assert isinstance(ChatPlane.executor, executors.web.LazyList)
+    assert isinstance(DocPlane.executor, executors.Supervise)
+
+
+def test_a_source_carries_view_settings_given_at_install():
+    src = DocPlane.source(width="board")
+    assert src.endswith('out = DocPlane.build(width="board")\n')
+    scope: dict = {}
+    exec(src, scope)  # noqa: S102
+    assert isinstance(scope["out"], nu.Nu)
+
+
 def test_a_plane_of_ones_own_gets_a_shim_by_its_path():
     class Mine(Plane, Layout):
         width = "full"
 
     assert Mine.NAME == f"{__name__}.{Mine.__qualname__}"
-    assert Mine.caps() == ["layout"]
     assert "Plane" not in Plane.SOURCE
+
+
+def test_two_arrangements_fail_at_build():
+    class Both(Plane, List, Layout): ...
+
+    with pytest.raises(TypeError, match="one arrangement"):
+        Both.build()
+
+
+@pytest.mark.parametrize("mixin", [Add, Remove])
+def test_membership_without_an_arrangement_fails_at_build(mixin):
+    class Loose(Plane, mixin): ...
+
+    with pytest.raises(TypeError, match="need an arrangement"):
+        Loose.build()
+
+
+def test_an_executor_missing_its_mixins_fails_at_build():
+    class NoScroll(Plane, List):
+        executor = executors.web.lazy_list()
+
+    class NoList(Plane, Layout, Scroll):
+        executor = executors.web.lazy_list()
+
+    with pytest.raises(TypeError, match="needs Scroll"):
+        NoScroll.build()
+    with pytest.raises(TypeError, match="needs List"):
+        NoList.build()
+    with pytest.raises(TypeError, match="needs List"):
+        DocPlane.build(executor=executors.web.lazy_list())
+
+
+def test_a_plane_with_no_mixins_builds():
+    assert isinstance(Plane.build(), nu.Nu)
 
 
 # --- Headless -------------------------------------------------------------------------------
@@ -226,172 +267,125 @@ async def test_headless_a_doc_plane_supervises_its_cells_and_draws_nothing(store
         assert not task.done()
     assert tab.frames == []
     assert tab._watching == {}
-    assert await store.read(state().exists()) is False
+    assert await store.read(rows().exists()) is False
+
+
+async def test_headless_a_lazy_list_supervises_every_cell(store, p):
+    every = await _cells(store, 3)
+    tab = Tab()
+    async with running(store, p, Short.build(), tab, slot=None):
+        assert await ran(store, p, every) == sorted(every)
+    assert tab.frames == []
 
 
 def test_serve_is_a_doc_plane():
     """Its stored source is the same; what it builds is DocPlane's, by its placement."""
     assert serve.async_.SOURCE.splitlines()[0] == "# parallel.serve.async"
     assert wire.dumps(serve.async_.prog()) == wire.dumps(DocPlane.build())
-    assert wire.dumps(serve.multiproc.prog()) == wire.dumps(DocPlane.build(place=own_process))
+    assert wire.dumps(serve.multiproc.prog()) == wire.dumps(
+        DocPlane.build(executor=executors.supervise(own_process))
+    )
 
 
-# --- Base: the first paint and the kept props -----------------------------------------------
+# --- First paint ----------------------------------------------------------------------------
 
 
-async def test_a_doc_plane_paints_its_caps_first_then_its_defaults_and_layout(store, p):
+async def test_a_doc_plane_paints_protocol_view_and_switches_then_its_rows(store, p):
     tab = Tab()
     async with running(store, p, DocPlane.build(), tab):
-        await until(lambda: "layout" in tab.props())
-        await until(lambda: {"width", "frame", "editable"} <= tab.props().keys())
-    first = tab.writes()[0]
-    assert first == {"protocol": 1, "caps": ["layout", "edit", "scrollbar"]}
+        await until(lambda: "arrangement.rows" in tab.props())
+    assert tab.writes()[0] == {"protocol": 2}
     props = tab.props()
-    assert (props["width"], props["frame"], props["editable"]) == ("doc", "full", True)
-    assert props["layout"] == [cell("a"), cell("b")]
+    assert (props["view.width"], props["view.frame"], props["view.gutter"]) == ("doc", "full", True)
+    assert (props["arrangement.kind"], props["arrangement.enabled"]) == ("layout", True)
+    assert (props["membership.add.enabled"], props["membership.remove.enabled"]) == (True, True)
+    assert (props["viewport.scroll.enabled"], props["viewport.screen.enabled"]) == (True, False)
+    assert props["arrangement.rows"] == [cell("a"), cell("b")]
+    assert not {"caps", "editable", "width", "layout"} & props.keys()
 
 
-async def test_a_kept_prop_edit_lands_in_state_and_paints_back(store, p):
+async def test_switches_are_class_attrs_and_off_for_mixins_not_in_the_line(store, p):
+    class Still(Plane, List, Add, Screen):
+        arrangement_enabled = False
+        width = "full"
+
     tab = Tab()
-    async with running(store, p, BoardPlane.build(), tab):
-        await until(lambda: tab.props().get("width") == "board")
-        await tab.heard("prop")
-        tab.event("left", "prop", name="width", value="full")
-        await until(lambda: tab.props().get("width") == "full")
-        tab.event("left", "prop", name="editable", value=False)
-        await until(lambda: tab.props().get("editable") is False)
-    held = state()
-    assert await store.read(nu.List.of(held.width, held.editable)) == ["full", False]
+    async with running(store, p, Still.build(), tab):
+        await until(lambda: "arrangement.cells" in tab.props())
+    props = tab.props()
+    assert props["view.width"] == "full"
+    assert (props["arrangement.kind"], props["arrangement.enabled"]) == ("list", False)
+    assert (props["membership.add.enabled"], props["membership.remove.enabled"]) == (True, False)
+    assert (props["viewport.scroll.enabled"], props["viewport.screen.enabled"]) == (False, True)
 
 
-async def test_a_bad_kept_value_is_never_kept_or_painted(store, p):
+async def test_a_width_given_at_build_is_painted_and_nothing_is_kept(store, p):
     tab = Tab()
-    await do(store, state().frame.set("thin"))
-    async with running(store, p, DocPlane.build(), tab):
-        await until(lambda: "frame" in tab.props())
-        assert tab.props()["frame"] == "full"
-        await tab.heard("prop")
-        tab.event("left", "prop", name="width", value="wide")
-        tab.event("left", "prop", name="editable", value="yes")
-        tab.event("left", "prop", name="frame", value="bare")
-        await until(lambda: tab.props().get("frame") == "bare")
-    assert await store.read(state().width.exists()) is False
-    assert await store.read(state().editable.exists()) is False
+    async with running(store, p, DocPlane.build(width="board"), tab):
+        await until(lambda: tab.props().get("view.width") == "board")
+    keys = await store.read(State.nodes["p"].extract())
+    assert set(keys) <= {"layout"}
 
 
 # --- Layout ---------------------------------------------------------------------------------
 
 
-async def test_a_layout_event_is_checked_reconciled_and_kept(store, p):
+async def test_a_reorder_is_checked_reconciled_and_kept(store, p):
     tab = Tab()
     async with running(store, p, DocPlane.build(), tab):
-        await tab.heard("layout")
+        await tab.heard("arrangement.reorder")
         # Off the shape: refused, nothing written.
-        tab.event("left", "layout", layout=[{"kind": "row"}])
+        tab.event("left", "arrangement.reorder", rows=[{"kind": "row"}])
         # A cell not on the plane is dropped, one left out goes last.
-        tab.event("left", "layout", layout=[strip(["b", "gone"], ["a"])])
-        await until(lambda: tab.props().get("layout") == [strip(["b"], ["a"])])
+        tab.event("left", "arrangement.reorder", rows=[strip(["b", "gone"], ["a"])])
+        await until(lambda: tab.props().get("arrangement.rows") == [strip(["b"], ["a"])])
     assert await store.read(rows()) == [strip(["b"], ["a"])]
 
 
-async def test_the_lock_refuses_a_layout(store, p):
-    tab = Tab()
-    await do(store, state().editable.set(False))
-    async with running(store, p, DocPlane.build(), tab):
-        await until(lambda: tab.props().get("layout") == [cell("a"), cell("b")])
-        await tab.heard("layout")
-        tab.event("left", "layout", layout=[cell("b"), cell("a")])
-        await asyncio.sleep(0.3)
-    assert await store.read(rows()) == [cell("a"), cell("b")]
-    assert tab.props()["layout"] == [cell("a"), cell("b")]
-
-
-async def test_an_agents_add_and_remove_land_in_the_layout_by_the_owners_heal(store, p):
+async def test_an_agents_add_and_remove_land_in_the_rows_by_the_owners_heal(store, p):
     tab = Tab()
     async with running(store, p, DocPlane.build(), tab):
-        await until(lambda: tab.props().get("layout") == [cell("a"), cell("b")])
+        await until(lambda: tab.props().get("arrangement.rows") == [cell("a"), cell("b")])
         await do(store, fixed.cell("p", SRC, id="c"))
-        await until(lambda: tab.props().get("layout") == [cell("a"), cell("b"), cell("c")])
+        await until(
+            lambda: tab.props().get("arrangement.rows") == [cell("a"), cell("b"), cell("c")]
+        )
         await do(store, nuspace.cell.remove(nuspace.Cell.from_id("a")))
-        await until(lambda: tab.props().get("layout") == [cell("b"), cell("c")])
+        await until(lambda: tab.props().get("arrangement.rows") == [cell("b"), cell("c")])
     assert await store.read(rows()) == [cell("b"), cell("c")]
     # Healed once each, painted once each: a heal's own write paints, nothing else does.
-    layouts = [w["layout"] for w in tab.writes() if "layout" in w]
-    assert layouts == [[cell("a"), cell("b")], [cell("a"), cell("b"), cell("c")], layouts[-1]]
+    painted = [w["arrangement.rows"] for w in tab.writes() if "arrangement.rows" in w]
+    assert painted == [[cell("a"), cell("b")], [cell("a"), cell("b"), cell("c")], painted[-1]]
 
 
-async def test_two_runs_of_one_plane_share_its_layout_through_state(store, p):
+async def test_two_runs_of_one_plane_share_its_rows_through_state(store, p):
     left, right = Tab(), Tab()
     async with (
         running(store, p, DocPlane.build(), left, "left"),
         running(store, await another(store), DocPlane.build(), right, "right"),
     ):
-        await left.heard("layout", "left")
-        await until(lambda: "layout" in right.props("right"))
-        left.event("left", "layout", layout=[strip(["a"], ["b"])])
-        await until(lambda: right.props("right").get("layout") == [strip(["a"], ["b"])])
-        await right.heard("prop", "right")
-        right.event("right", "prop", name="width", value="board")
-        await until(lambda: left.props("left").get("width") == "board")
+        await left.heard("arrangement.reorder", "left")
+        await until(lambda: "arrangement.rows" in right.props("right"))
+        left.event("left", "arrangement.reorder", rows=[strip(["a"], ["b"])])
+        await until(lambda: right.props("right").get("arrangement.rows") == [strip(["a"], ["b"])])
 
 
-# --- State: each half's own Shape ----------------------------------------------------------
+# --- Membership -----------------------------------------------------------------------------
 
 
-def test_each_half_keeps_its_own_slots_and_none_meet():
-    """State under a plane is flat: two Shapes naming one slot would share its key."""
-    assert set(Kept._slots) == {"width", "frame", "editable"}
-    assert set(LayoutState._slots) == {"layout"}
-    assert not set(Kept._slots) & set(LayoutState._slots)
-
-
-# --- The old view rows (temporary, with ``_legacy``) ----------------------------------------
-
-#: The retired slot, as an old space holds it.
-OLD = nustd.kv.DictRef("views", owner_shape=Web)
-
-
-async def test_a_plane_on_a_tab_takes_its_old_view_row_where_its_slots_are_unset(store, p):
-    old = [strip(["b"], ["a"])]
-    await do(store, state().width.set("full"))
-    await store.run(
-        nuspace.atomic(OLD.set({"p": {"width": "board", "editable": False, "layout": old}}))
-    )
+async def test_an_add_under_layout_appends_the_cell_places_it_and_answers(store, p):
     tab = Tab()
     async with running(store, p, DocPlane.build(), tab):
-        await until(lambda: tab.props().get("layout") == old)
-        await until(lambda: tab.props().get("editable") is False)
-    # The prog's word wins: width was set, so the row's is not taken.
-    held = state()
-    assert await store.read(nu.List.of(held.width, held.editable, rows())) == ["full", False, old]
-    # The row stays: not the prog's to drop.
-    assert await store.read(OLD.exists()) is True
-
-
-async def test_a_plane_with_no_old_view_row_takes_nothing(store, p):
-    await store.run(nuspace.atomic(OLD.set({"other": {"width": "board"}})))
-    tab = Tab()
-    async with running(store, p, BoardPlane.build(), tab):
-        await until(lambda: tab.props().get("layout") == [cell("a"), cell("b")])
-        await until(lambda: tab.props().get("width") == "board")
-    assert await store.read(state().width.exists()) is False
-    assert await store.read(state().editable.exists()) is False
-
-
-# --- Edit -----------------------------------------------------------------------------------
-
-
-async def test_an_add_under_layout_makes_the_cell_where_the_token_sits_and_answers(store, p):
-    tab = Tab()
-    async with running(store, p, DocPlane.build(), tab):
-        await tab.heard("add")
-        tab.event("left", "add", token=TOKEN, at=[cell("a"), strip(["t1"], ["b"])])
-        await until(lambda: tab.sent("created"))
-        ((answer,),) = [tab.sent("created")]
+        await tab.heard("membership.add")
+        tab.event("left", "membership.add", token=TOKEN, at=[cell("a"), strip(["t1"], ["b"])])
+        await until(lambda: tab.sent("membership.added"))
+        ((answer,),) = [tab.sent("membership.added")]
         made = answer["id"]
         assert answer["token"] == TOKEN
         assert made not in ("", "t1")
-        await until(lambda: tab.props().get("layout") == [cell("a"), strip([made], ["b"])])
+        await until(
+            lambda: tab.props().get("arrangement.rows") == [cell("a"), strip([made], ["b"])]
+        )
     assert await store.read(rows()) == [cell("a"), strip([made], ["b"])]
     assert await store.read(Space.nodes[made].kind) == "cell"
     assert await store.read(nuspace.ops.node.children("p", exclude_planes=True)) == [
@@ -401,66 +395,35 @@ async def test_an_add_under_layout_makes_the_cell_where_the_token_sits_and_answe
     ]
 
 
-async def test_the_lock_refuses_an_add(store, p):
-    tab = Tab()
-    await do(store, state().editable.set(False))
-    async with running(store, p, DocPlane.build(), tab):
-        await tab.heard("add")
-        tab.event("left", "add", token=TOKEN, at=[cell("t1")])
-        await asyncio.sleep(0.3)
-    assert tab.sent("created") == []
-    assert await store.read(nuspace.ops.node.children("p", exclude_planes=True)) == ["a", "b"]
-
-
 def test_under_list_an_add_is_not_the_progs():
-    """The browser adds through SpaceRef: Edit brings no arm to a List plane."""
+    """The browser adds through SpaceRef: Add brings no reaction to a List plane."""
     ref = here()
-    assert vars(Edit)["_arms"].__get__(None, ListPlane)(ref) == []
-    assert len(vars(Edit)["_arms"].__get__(None, DocPlane)(ref)) == 1
+    assert vars(Add)["reactions"].__get__(None, ListPlane)(ref) == []
+    assert len(vars(Add)["reactions"].__get__(None, DocPlane)(ref)) == 1
 
 
-# --- List and Tail --------------------------------------------------------------------------
+# --- List and lazy_list ---------------------------------------------------------------------
 
 
 async def test_a_list_plane_paints_core_order_and_follows_a_move(store, p):
     tab = Tab()
     async with running(store, p, ListPlane.build(), tab):
-        await until(lambda: tab.props().get("cells") == ["a", "b"])
+        await until(lambda: tab.props().get("arrangement.cells") == ["a", "b"])
         await do(store, nuspace.cell.move(nuspace.Cell.from_id("a"), after="b"))
-        await until(lambda: tab.props().get("cells") == ["b", "a"])
-    assert "layout" not in tab.props()
+        await until(lambda: tab.props().get("arrangement.cells") == ["b", "a"])
+    assert "arrangement.rows" not in tab.props()
 
 
 class Short(ChatPlane):
     """A chat plane with a window of two."""
 
-    page = 2
+    executor = executors.web.lazy_list(page=2)
 
 
 async def _cells(store, n: int) -> list[str]:
     ids = [f"c{i}" for i in range(n)]
     await do(store, nu.Sequential(*(fixed.cell("p", SRC, id=c) for c in ids)))
     return ["a", "b", *ids]
-
-
-def test_a_tail_without_list_fails_at_build():
-    """Tail is a paging policy over List's window: a line without List is misuse of the structure."""
-
-    class NoList(Plane, Layout, Tail): ...
-
-    with pytest.raises(TypeError, match="put List in the line"):
-        NoList.build()
-
-
-async def test_a_tail_without_scrollbar_follows_nothing(store, p):
-    class Bare(Plane, List, Tail):
-        page = 2
-
-    tab = Tab()
-    async with running(store, p, Bare.build(), tab):
-        await until(lambda: "more_before" in tab.props())
-    assert tab.sent("follow") == []
-    assert tab.props()["caps"] == ["list"]
 
 
 async def test_the_window_is_the_newest_live_cells_oldest_first(store, p):
@@ -477,39 +440,74 @@ async def test_the_window_is_the_newest_live_cells_oldest_first(store, p):
     assert await store.read(read(50)) == live
 
 
-async def test_a_tail_runs_and_shows_its_window_and_grows_it_near_the_start(store, p):
+def scrolled(tab: Tab, top: float, height: float = 100, tall: float = 400) -> None:
+    tab.event("left", "viewport.scrolled", top=top, height=height, max=tall)
+
+
+async def test_a_lazy_list_shows_its_window_and_grows_it_near_the_top(store, p):
     every = await _cells(store, 3)
     tab = Tab()
     async with running(store, p, Short.build(), tab):
-        await until(lambda: tab.props().get("cells") == every[-2:])
-        await until(lambda: tab.props().get("more_before") is True)
-        assert tab.props()["more_after"] is False
-        assert tab.props()["frame"] == "bare"
-        # With Scrollbar in the line, the body follows its end.
-        assert tab.sent("follow") == [{"mode": "bottom"}]
+        await until(lambda: tab.props().get("arrangement.cells") == every[-2:])
+        assert tab.props()["view.frame"] == "bare"
+        assert tab.sent("viewport.follow") == [{"mode": "bottom"}]
         # supervise keeps arms for the window only.
         assert await ran(store, p, every[-2:]) == sorted(every[-2:])
-        await tab.heard("near_start")
-        tab.event("left", "near_start")
-        await until(lambda: tab.props().get("cells") == every[-4:])
-        tab.event("left", "near_start")
-        await until(lambda: tab.props().get("cells") == every)
-        await until(lambda: tab.props().get("more_before") is False)
+        await tab.heard("viewport.scrolled")
+        # Far from the top: nothing grows.
+        scrolled(tab, top=300)
+        await asyncio.sleep(0.3)
+        assert tab.props()["arrangement.cells"] == every[-2:]
+        scrolled(tab, top=10)
+        await until(lambda: tab.props().get("arrangement.cells") == every[-4:])
+        # Sent before the grown window landed (same height): no double growth.
+        scrolled(tab, top=5)
+        await asyncio.sleep(0.3)
+        assert tab.props()["arrangement.cells"] == every[-4:]
+        # Landed (a new height), still near the top: one more page.
+        scrolled(tab, top=5, tall=600)
+        await until(lambda: tab.props().get("arrangement.cells") == every)
         assert await ran(store, p, every) == sorted(every)
         # A new cell lands in the window, at its end.
         await do(store, fixed.cell("p", SRC, id="n"))
-        await until(lambda: tab.props().get("cells", [])[-1:] == ["n"])
+        await until(lambda: tab.props().get("arrangement.cells", [])[-1:] == ["n"])
 
 
-async def test_a_tails_window_is_its_runs_own(store, p):
+async def test_a_lazy_lists_window_is_its_runs_own(store, p):
     every = await _cells(store, 3)
     left, right = Tab(), Tab()
     async with (
         running(store, p, Short.build(), left, "left"),
         running(store, await another(store), Short.build(), right, "right"),
     ):
-        await left.heard("near_start", "left")
-        left.event("left", "near_start")
-        await until(lambda: left.props("left").get("cells") == every[-4:])
+        await left.heard("viewport.scrolled", "left")
+        scrolled(left, top=0)
+        await until(lambda: left.props("left").get("arrangement.cells") == every[-4:])
         await asyncio.sleep(0.3)
-        assert right.props("right")["cells"] == every[-2:]
+        assert right.props("right")["arrangement.cells"] == every[-2:]
+
+
+# --- Install --------------------------------------------------------------------------------
+
+
+def test_an_install_width_is_baked_into_the_shim_never_state():
+    from nuverse import installs
+
+    assert installs.plane(DocPlane).prog == DocPlane.SOURCE
+    assert installs.plane(DocPlane, width="board").prog == DocPlane.source(width="board")
+    with pytest.raises(TypeError, match="width= takes a plane class"):
+        installs.plane(serve.async_.SOURCE, width="board")
+
+
+async def test_an_install_lands_at_its_anchor_in_one_commit(store, p):
+    from nuspace.specs import CellSpec, PlaneSpec
+    from nuverse import installs
+
+    cell_spec = CellSpec("anchored", "Anchored", install=installs.cell(SRC))
+    plane_spec = PlaneSpec("anchored-plane", "Anchored plane", install=installs.plane(DocPlane))
+    await store.run(cell_spec.install(cell_spec, parent="p", after="a", id_into=MADE))
+    made = await store.read(MADE)
+    await store.run(plane_spec.install(plane_spec, parent="p", before="a"))
+    children = await store.read(nuspace.ops.node.children("p", exclude_planes=False))
+    assert children[1:] == ["a", made, "b"]
+    assert await store.read(Space.nodes[children[0]].kind) == "plane"

@@ -2,7 +2,7 @@
 
 A role plane has a minted id, its name when free under root (else its
 id: the role finds it, never the name), is system (remove refuses it),
-runs :class:`~nuverse.plane.DocPlane`, editable, and is made with fixed
+runs :class:`~nuverse.plane.DocPlane` and is made with fixed
 cells that draw. The sidebar draws it in its nav section, out of the
 tree. The tree makes it where missing and leaves one that is there
 exactly as it is: after the space's init its cells are the owner's to
@@ -22,7 +22,7 @@ from nuspace.shapes.node import ROOT
 from nuspace.shapes.space import Space
 from nuspace.web import ops as web
 from nuspace.web.shapes import Web
-from nuverse.plane import DocPlane, Kept, state_of
+from nuverse.plane import DocPlane
 
 
 if TYPE_CHECKING:
@@ -65,9 +65,7 @@ def install(
     """One role's install tree: its plane and cells where missing, then the role.
 
     The plane lands with its cells in one Space commit, its node recording
-    ``spec``; its lock opens in one State commit (``editable``: a system
-    plane's cells are still the owner's to edit); the role follows in one
-    Web commit.
+    ``spec``; the role follows in one Web commit.
 
     Args:
         role: The role that finds it (``Web.roles``).
@@ -92,8 +90,5 @@ def install(
         skip_validation=True,
         id_into=_Made.id,
     )
-    opened = state_of(Kept, plane).editable.set(True)
-    made = (
-        atomic(adds >> _cells(plane, cells)) >> atomic(opened) >> atomic(web.set_role(role, plane))
-    )
+    made = atomic(adds >> _cells(plane, cells)) >> atomic(web.set_role(role, plane))
     return nu.IfDo(nu.Bool(atomic(there)).not_(), nu.let(_Made, made, id=""))

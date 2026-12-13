@@ -8,7 +8,6 @@ from collections.abc import Iterator, Mapping
 
 import pytest
 from _support import fixed
-from _support.kept import NOTHING, kept_props
 
 import nu
 import nuspace
@@ -354,7 +353,6 @@ async def test_the_first_open_makes_the_pages_and_the_jobs_once(store, tmp_path)
         jid = made["workers"][name]
         assert jid in kids
         assert await store.read(Space.nodes[jid].spec) == state.WORKER
-        assert await store.read(kept_props(jid)) == NOTHING
         for cell, _ in jobs.SOURCES[name]:
             assert await store.read(headless.cell_of(jid, cell)) in await store.read(_cell_ids(jid))
         policy = await store.read(supervisor.supervised()[jid].policy)

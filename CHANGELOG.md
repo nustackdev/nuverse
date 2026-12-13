@@ -4,6 +4,7 @@ The full commit stream, every package. Newest first.
 
 ## Unreleased
 
+- Planes pick abilities per category, and web lists page lazily through a shared executor
 - Chat planes page older cells through the list window instead of their own protocol
 - Every shipped web plane builds from a preset and keeps its width in state
 - Planes are built from reusable presets; supervise can now watch just the shown items

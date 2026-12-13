@@ -73,10 +73,16 @@ class Once:
         name: nu.StrArg | Unset = UNSET,
         id_into: nu.Ref | Unset = UNSET,
         name_into: nu.Ref | Unset = UNSET,
+        **anchor: nu.StrArg,
     ) -> nu.Nu:
-        """``inner``, while the space holds none: skipped when seeding, refused when placed."""
+        """``inner``, while the space holds none: skipped when seeding, refused when placed.
+
+        An anchor (``before`` or ``after`` a sibling) is handed on to ``inner`` as given.
+        """
         held = nuspace.atomic(_held(self.spec))
-        made = self.inner(found, parent=parent, name=name, id_into=id_into, name_into=name_into)
+        made = self.inner(
+            found, parent=parent, name=name, id_into=id_into, name_into=name_into, **anchor
+        )
         if parent is UNSET:
             return nu.IfDo(nu.Bool(held).not_(), made)
         taken = nu.Reject(

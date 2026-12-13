@@ -17,7 +17,6 @@ import nu
 import nuspace
 import nustd.ui as ui
 from nu import Context
-from nu.lang import UNSET
 from nudemos import recipes
 from nudemos.recipes import meridian
 from nuspace import Space
@@ -240,7 +239,6 @@ def test_the_group_is_registered_with_an_index_cell():
         BoardPlane.SOURCE,
     )
     assert spec.install.web
-    assert (spec.install.editable, spec.install.width) == (UNSET, UNSET)
     assert [c.name for c in spec.install.cells] == ["index"]
     # The pages are made by the index, so each one's id is known: not declared child planes.
     assert spec.install.planes == ()

@@ -18,7 +18,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from nuverse.progs.blocks import own_process
+from nuverse.progs.blocks import in_process, own_process
 
 from .named import Named
 
@@ -32,14 +32,14 @@ if TYPE_CHECKING:
 __all__ = ["async_", "multiproc"]
 
 
-def _doc(place: Callable[..., nu.Nu] | None) -> nu.Nu:
+def _doc(place: Callable[..., nu.Nu]) -> nu.Nu:
     """:class:`~nuverse.plane.DocPlane`'s prog, its cells placed by ``place``."""
     # Imported here: nuverse.plane is built from this package's blocks.
-    from nuverse.plane import DocPlane
+    from nuverse.plane import DocPlane, executors
 
-    return DocPlane.build(place=place)
+    return DocPlane.build(executor=executors.supervise(place))
 
 
-async_ = Named("parallel.serve.async", "serve", "async_", lambda: _doc(None))
+async_ = Named("parallel.serve.async", "serve", "async_", lambda: _doc(in_process))
 
 multiproc = Named("parallel.serve.multiproc", "serve", "multiproc", lambda: _doc(own_process))

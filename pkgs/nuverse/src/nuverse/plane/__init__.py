@@ -1,69 +1,71 @@
 """``nuverse.plane``: plane progs that draw themselves, built from a class line.
 
-A plane's prog supervises its cells and, on a tab, drives its PlaneRef
-(:mod:`nuspace.web.refs.plane`, the protocol). One name on both sides:
-``Layout`` here is the driver half of the PlaneRef's ``Layout``::
+A plane is a base, mixins by category and an executor
+(:mod:`nuspace.web.refs.plane` is the protocol it speaks)::
 
-    class DocPlane(Plane, Layout, Edit, Scrollbar): ...
+    class DocPlane(Plane, Layout, Add, Remove, Scroll): ...
     out = DocPlane.build()
 
-- :class:`Plane` (:mod:`.base`): ``supervise``, the first paint, the kept
-  props; :meth:`Plane.build` folds the line. :func:`kept` (:mod:`.kept`):
-  the handler and painter pair of one kept prop.
-- The halves: :class:`List`, :class:`Layout`, :class:`Edit`,
-  :class:`Scrollbar`, :class:`Screen`. List or Layout, exactly one.
-- :class:`Tail` (:mod:`.tail`): a paging policy over List, newest last,
-  older on scroll up. No cap of its own; it needs List in the line.
+- :class:`Plane` (:mod:`.base`): the View settings (``width``, ``frame``,
+  ``gutter``), the ``executor``, and :meth:`Plane.build`, which checks the
+  line and folds it.
+- Arrangement (:mod:`.arrangement`): :class:`List` or :class:`Layout`, at
+  most one. Layout keeps its rows in :class:`LayoutState`.
+- Membership (:mod:`.membership`): :class:`Add`, :class:`Remove`.
+- Viewport (:mod:`.viewport`): :class:`Scroll`, :class:`Screen`.
+- Executors (:mod:`.executors`): :func:`~.executors.supervise`,
+  :func:`~.executors.web.lazy_list`.
 - :mod:`.presets`: :class:`DocPlane`, :class:`BoardPlane`,
   :class:`ListPlane`, :class:`ChatPlane`, each with the ``SOURCE`` a plane
   stores.
 
-What a plane keeps is its prog's, and each half declares its own State
-Shape next to the reactions that use it: :class:`Kept` (the base's
-``width``, ``frame``, ``editable``), :class:`LayoutState` (``layout``).
-There is no central state class, and nuspace's protocol holds none. State
-under a plane is flat (:func:`state_of`): every Shape's slots sit side by
-side under ``State.nodes[plane]``, so each half names its slots after
-itself and what it keeps, never a name another half could take. A mixin of
-one's own declares its Shape the same way.
+State under a plane is flat (``nuspace.Cell.from_id(id).state(Shape)``): a mixin that keeps
+anything declares its own Shape, its slots named after itself.
 """
 
 from __future__ import annotations
 
-from ._state import state_of
-from .base import Kept, Plane, on_tab, unlocked
-from .edit import Edit
-from .kept import kept
-from .layout import Layout, LayoutReconcile, LayoutState, LayoutSwapped, reconcile, swapped
-from .list_ import List
+from . import executors
+from ._mixin import Category, Mixin, on_tab
+from .arrangement import (
+    Arrangement,
+    Layout,
+    LayoutReconcile,
+    LayoutState,
+    LayoutSwapped,
+    List,
+    reconcile,
+    swapped,
+)
+from .base import Plane
+from .membership import Add, Membership, Remove
 from .presets import PRESETS, BoardPlane, ChatPlane, DocPlane, ListPlane
-from .scroll import Screen, Scrollbar
-from .tail import Tail, Window, window
+from .viewport import Screen, Scroll, Viewport
 
 
 __all__ = [
     "PRESETS",
+    "Add",
+    "Arrangement",
     "BoardPlane",
+    "Category",
     "ChatPlane",
     "DocPlane",
-    "Edit",
-    "Kept",
     "Layout",
     "LayoutReconcile",
     "LayoutState",
     "LayoutSwapped",
     "List",
     "ListPlane",
+    "Membership",
+    "Mixin",
     "Plane",
+    "Remove",
     "Screen",
-    "Scrollbar",
-    "Tail",
-    "Window",
-    "kept",
+    "Scroll",
+    "Viewport",
+    "executors",
     "on_tab",
     "reconcile",
-    "state_of",
     "swapped",
-    "unlocked",
-    "window",
 ]

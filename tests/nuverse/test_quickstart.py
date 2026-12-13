@@ -17,7 +17,6 @@ import nuspace
 import nustd.kv
 import nustd.ui
 import nuverse
-from nu.lang import UNSET
 from nuspace.kernel.here import here_id, inside
 from nuspace.shapes import Space
 from nuspace.specs import registered_name
@@ -145,7 +144,6 @@ def test_quickstart_registers_after_the_empty_plane_with_its_five_cells():
     )
     assert spec.install.meta == {}
     assert spec.install.name == "Quickstart"
-    assert (spec.install.editable, spec.install.width) == (UNSET, UNSET)
     assert list(SOURCES) == ["welcome", "dial", "meter", "agent", "next"]
 
 
