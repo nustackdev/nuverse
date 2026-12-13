@@ -4,6 +4,7 @@ The full commit stream, every package. Newest first.
 
 ## Unreleased
 
+- Chat planes page older cells through the list window instead of their own protocol
 - Every shipped web plane builds from a preset and keeps its width in state
 - Planes are built from reusable presets; supervise can now watch just the shown items
 - Follow nuspace's web reorganization to its new protocol, driver and device homes

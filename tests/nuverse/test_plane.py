@@ -37,8 +37,10 @@ from nuverse.plane import (
     Kept,
     Layout,
     LayoutState,
+    List,
     ListPlane,
     Plane,
+    Tail,
     state_of,
     window,
 )
@@ -185,7 +187,7 @@ async def ran(store, run: str, want: list[str]) -> list[str]:
 def test_each_preset_names_its_caps_and_defaults_and_stores_a_shim():
     assert DocPlane.caps() == ["layout", "edit", "scrollbar"]
     assert ListPlane.caps() == ["list", "edit", "scrollbar"]
-    assert ChatPlane.caps() == ["list", "tail", "edit", "scrollbar", "screen"]
+    assert ChatPlane.caps() == ["list", "edit", "scrollbar", "screen"]
     assert (DocPlane.width, BoardPlane.width, ChatPlane.frame, DocPlane.frame) == (
         "doc",
         "board",
@@ -441,6 +443,26 @@ async def _cells(store, n: int) -> list[str]:
     return ["a", "b", *ids]
 
 
+def test_a_tail_without_list_fails_at_build():
+    """Tail is a paging policy over List's window: a line without List is misuse of the structure."""
+
+    class NoList(Plane, Layout, Tail): ...
+
+    with pytest.raises(TypeError, match="put List in the line"):
+        NoList.build()
+
+
+async def test_a_tail_without_scrollbar_follows_nothing(store, p):
+    class Bare(Plane, List, Tail):
+        page = 2
+
+    tab = Tab()
+    async with running(store, p, Bare.build(), tab):
+        await until(lambda: "more_before" in tab.props())
+    assert tab.sent("follow") == []
+    assert tab.props()["caps"] == ["list"]
+
+
 async def test_the_window_is_the_newest_live_cells_oldest_first(store, p):
     every = await _cells(store, 4)
     await do(store, nuspace.cell.remove(nuspace.Cell.from_id("c2")))
@@ -460,8 +482,11 @@ async def test_a_tail_runs_and_shows_its_window_and_grows_it_near_the_start(stor
     tab = Tab()
     async with running(store, p, Short.build(), tab):
         await until(lambda: tab.props().get("cells") == every[-2:])
-        await until(lambda: tab.props().get("more") is True)
+        await until(lambda: tab.props().get("more_before") is True)
+        assert tab.props()["more_after"] is False
         assert tab.props()["frame"] == "bare"
+        # With Scrollbar in the line, the body follows its end.
+        assert tab.sent("follow") == [{"mode": "bottom"}]
         # supervise keeps arms for the window only.
         assert await ran(store, p, every[-2:]) == sorted(every[-2:])
         await tab.heard("near_start")
@@ -469,7 +494,7 @@ async def test_a_tail_runs_and_shows_its_window_and_grows_it_near_the_start(stor
         await until(lambda: tab.props().get("cells") == every[-4:])
         tab.event("left", "near_start")
         await until(lambda: tab.props().get("cells") == every)
-        await until(lambda: tab.props().get("more") is False)
+        await until(lambda: tab.props().get("more_before") is False)
         assert await ran(store, p, every) == sorted(every)
         # A new cell lands in the window, at its end.
         await do(store, fixed.cell("p", SRC, id="n"))

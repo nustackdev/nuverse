@@ -4,8 +4,8 @@
   cell at a spot. What ``parallel.serve.async`` runs.
 - :class:`BoardPlane`, ``plane.board``: a DocPlane at a dashboard's width.
 - :class:`ListPlane`, ``plane.list``: core order is what you see.
-- :class:`ChatPlane`, ``plane.chat``: newest last, older on scroll up, no
-  frame around the cells.
+- :class:`ChatPlane`, ``plane.chat``: newest last, older on scroll up (a
+  Tail window over List, following its end), no frame around the cells.
 
 A plane stores ``SOURCE``; the kernel builds the class where the run is
 hosted, so a new nuverse changes every plane on it.

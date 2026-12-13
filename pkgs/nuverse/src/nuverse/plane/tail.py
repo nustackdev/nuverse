@@ -1,16 +1,20 @@
-"""``Tail``, the driver half: newest last, older on scroll up. Needs List.
+"""``Tail``: newest last, older on scroll up. A paging policy over List, not a UI capability.
 
-A Tail plane runs and shows a window, its newest live cells, never all
-of them: :func:`window` reads the tail of the entries, O(page). The window
-is the slot's run's own (one person scrolled up in one slot), so it lives
-in the run: :class:`Window`, in a store bound around the prog for that run
+The browser half is List's window (``more_before``, ``more_after``,
+``near_start``, ``near_end``, the view kept as ids land above); Tail only
+decides what the window holds, so it names no cap and needs List in the
+line. A Tail plane runs and shows its newest live cells, never all of
+them: :func:`window` reads the tail of the entries, O(page). The window is
+the slot's run's own (one person scrolled up in one slot), so it lives in
+the run: :class:`Window`, in a store bound around the prog for that run
 alone and gone with it. A let would hold it as well, but nothing can
 watch a let, and ``supervise`` and the painters wake on the window moving.
 
-``near_start`` (the first cell shown came near the top while ``more``)
-grows the window by a page. ``supervise`` keeps arms for the window, so
-older cells start as they come into it; List paints it as ``cells``, Tail
-paints ``more``. Headless there is no window: every live cell runs.
+``near_start`` grows the window by a page. ``supervise`` keeps arms for the
+window, so older cells start as they come into it; List paints it as
+``cells``, Tail paints ``more_before`` (``more_after`` is always false: the
+window ends at the newest). With Scrollbar in the line the body follows its
+end. Headless there is no window: every live cell runs.
 """
 
 from __future__ import annotations
@@ -24,8 +28,11 @@ from nuspace.ops.brackets import atomic
 from nuspace.shapes import Space
 from nuspace.shapes.node import PLANE
 from nuspace.utils import policies
-from nuspace.web.refs.plane import CAP_TAIL
+from nuspace.web.refs.plane import FOLLOW_BOTTOM
 from nuverse.progs.blocks.children import membership
+
+from .list_ import List
+from .scroll import Scrollbar
 
 
 if TYPE_CHECKING:
@@ -82,13 +89,12 @@ def more(size: nu.IntArg) -> nu.Bool:
 
 
 class Tail:
-    """Newest last, older on scroll up: ``cells`` a window, ``more`` when older ones sit before it.
+    """Newest last, older on scroll up: List's window over the newest cells, a page more on ``near_start``.
 
     Attributes:
         page: Cells in the window at first, and what each ``near_start`` adds.
     """
 
-    cap: ClassVar[str] = CAP_TAIL
     page: ClassVar[int] = PAGE
 
     @classmethod
@@ -110,6 +116,14 @@ class Tail:
 
     @classmethod
     def _arms(cls, ref: PlaneRef) -> list[nu.Nu]:
+        """Grow on ``near_start``, paint ``more_before``, and follow the end when Scrollbar is in the line.
+
+        Raises:
+            TypeError: The line has no List: a window is List's.
+        """
+        if not issubclass(cls, List):
+            msg = f"{cls.__name__}: Tail pages a List window, put List in the line"
+            raise TypeError(msg)
         size = cls._size()
         grown = atomic(nu.IfDo(more(size), Window.size.set(size + cls.page)))
         handler = nu.ReactEvery(
@@ -117,6 +131,7 @@ class Tail:
         )
         painter = nu.Reconcile(
             atomic(cls._wake()),
-            nu.let(lambda m: ref.set_props(nu.Dict.of(more=m)), m=atomic(more(size))),
+            nu.let(lambda m: ref.set_more(m, False), m=atomic(more(size))),
         )
-        return [handler, painter]
+        followed = [ref.follow(FOLLOW_BOTTOM)] if issubclass(cls, Scrollbar) else []
+        return [*followed, handler, painter]

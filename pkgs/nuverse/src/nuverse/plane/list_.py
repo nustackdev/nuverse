@@ -1,7 +1,8 @@
 """``List``, the driver half: core order is what you see.
 
-The prog paints ``cells``, the plane's live cells in core order (a Tail's
-window when the line has one), again on every membership change. Reorder
+The prog paints ``cells``, the plane's live cells in core order (a
+window of them when a paging policy such as :class:`~.tail.Tail` is in the
+line), again on every membership change. Reorder
 is a SpaceRef ``move`` the browser sends to the core; the prog sees it
 through its watch, as it sees an agent's.
 """

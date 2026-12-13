@@ -10,9 +10,10 @@ A plane's prog supervises its cells and, on a tab, drives its PlaneRef
 - :class:`Plane` (:mod:`.base`): ``supervise``, the first paint, the kept
   props; :meth:`Plane.build` folds the line. :func:`kept` (:mod:`.kept`):
   the handler and painter pair of one kept prop.
-- The halves: :class:`List`, :class:`Layout`, :class:`Tail`,
-  :class:`Edit`, :class:`Scrollbar`, :class:`Screen`. List or Layout,
-  exactly one.
+- The halves: :class:`List`, :class:`Layout`, :class:`Edit`,
+  :class:`Scrollbar`, :class:`Screen`. List or Layout, exactly one.
+- :class:`Tail` (:mod:`.tail`): a paging policy over List, newest last,
+  older on scroll up. No cap of its own; it needs List in the line.
 - :mod:`.presets`: :class:`DocPlane`, :class:`BoardPlane`,
   :class:`ListPlane`, :class:`ChatPlane`, each with the ``SOURCE`` a plane
   stores.
