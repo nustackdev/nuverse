@@ -18,7 +18,7 @@ from __future__ import annotations
 
 from nuspace.specs import PlaneSpec
 from nuverse import installs
-from nuverse.progs import parallel
+from nuverse.plane import BoardPlane
 
 
 __all__ = ["ABOUT", "CHART", "FEED", "PLANE"]
@@ -140,8 +140,7 @@ PLANE = PlaneSpec(
     icon="chart-line",
     description="A series that grows forever, charted from a reservoir sample.",
     install=installs.plane(
-        parallel.serve.async_.SOURCE,
+        BoardPlane,
         cells=(("feed", FEED), ("chart", CHART), ("about", ABOUT)),
-        width="board",
     ),
 )

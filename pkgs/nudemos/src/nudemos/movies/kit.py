@@ -37,7 +37,7 @@ from nu.lang import UNSET
 from nuspace import Space
 from nuspace.ops import node
 from nuverse import installs
-from nuverse.progs import parallel
+from nuverse.plane import BoardPlane, DocPlane
 
 from .. import bases
 from ..names import Slug
@@ -313,9 +313,7 @@ def _page(
     spec = nuspace.specs.PlaneSpec(
         f"{ROOT}_{kind}",
         kind.title(),
-        install=installs.plane(
-            parallel.serve.async_.SOURCE, cells=cells, width="board" if wide else "doc"
-        ),
+        install=installs.plane(BoardPlane if wide else DocPlane, cells=cells),
     )
     meta = nu.Dict.of(**{kind: subject})
 

@@ -224,8 +224,8 @@ async def test_the_first_open_seeds_once(store):
     import nuspace.kernel.here
     from nuspace import Space
     from nuspace.utils.tree import parent_of
-    from nuspace.web.ui.shell import Shell
-    from nuspace.web.ui.utils import CellRoot
+    from nuspace.web.refs.shell import Shell
+    from nuspace.web.tab.rooting import CellRoot
     from nustd.ui.core import WsSession
     from nustd.ui.core.session import Session
 
@@ -238,7 +238,7 @@ async def test_the_first_open_seeds_once(store):
 
     d = await _design(store)
     cell = await store.read(Space.indexes.by_name[d].ids["welcome"])
-    rewrite = CellRoot(Shell.viewer, "pane", cell)
+    rewrite = CellRoot(Shell.shell, "slot", cell)
     load = Space.nodes[cell].prog.construct(scope={"plane": d, "cell": cell}).transform(rewrite)
     s = kit.system(d)
 

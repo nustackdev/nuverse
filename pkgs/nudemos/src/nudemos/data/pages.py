@@ -13,7 +13,7 @@ from __future__ import annotations
 
 from nuspace.specs import PlaneSpec
 from nuverse import installs
-from nuverse.progs import parallel
+from nuverse.plane import BoardPlane
 
 from .cells import BAR, FILTERS, cell
 
@@ -27,9 +27,7 @@ def _page(name: str, label: str, icon: str, description: str, cells: tuple) -> P
         label,
         icon=icon,
         description=description,
-        install=installs.plane(
-            parallel.serve.async_.SOURCE, cells=cells, width="board", name=label
-        ),
+        install=installs.plane(BoardPlane, cells=cells, name=label),
     )
 
 

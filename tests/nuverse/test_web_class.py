@@ -48,7 +48,7 @@ WEB = "web"
 SELECTORS = Selectors(ordered([web_selectors.selectors(lambda: "127.0.0.1:9")]))
 
 #: A run asked from a tab, and one with no tab.
-TAB = {"web": {"sid": "s1", "pane": "a"}}
+TAB = {"web": {"sid": "s1", "slot": "a", "plane": "a"}}
 BARE: dict = {}
 
 REGISTRY = _installed().registry
@@ -131,8 +131,13 @@ async def _cells(store) -> dict[str, dict]:
 
 
 def _wrapped(cid: str, classes: list[str], env: dict) -> bool:
-    """Whether the web's selector gives the cell's program a transform for a run with ``env``."""
-    return SELECTORS.matching(classes, Cell.from_entry(ROOT, cid), env) != ()
+    """Whether the web's selector draws the cell's program on the tab for a run with ``env``.
+
+    Every node of a run on a tab gets the ``*`` entry, which hides the tab's
+    session; drawing is a transform beyond what a classless node gets.
+    """
+    cell = Cell.from_entry(ROOT, cid)
+    return len(SELECTORS.matching(classes, cell, env)) > len(SELECTORS.matching([], cell, env))
 
 
 def _check(cells: dict[str, dict]) -> tuple[int, int]:

@@ -21,8 +21,8 @@ import nuspace
 import nustd.blob
 import nustd.ui
 from nuspace.kernel.here import inside
-from nuspace.web.ui.shell import Shell
-from nuspace.web.ui.utils import CellRoot
+from nuspace.web.refs.shell import Shell
+from nuspace.web.tab.rooting import CellRoot
 from nustd.ui.core import OP_NOTIFY, Frame, WsSession
 from nustd.ui.core.session import Session
 from nustd.ui.uploads import UploadView
@@ -215,7 +215,7 @@ async def _spec_cell(store, spec: object, cell: str = "c", plane: str = "p") -> 
 
 async def _running(store, tab: _Tab, blobs: nu.Nu, cell: str = "c", plane: str = "p"):
     """The cell's program, loaded as the kernel loads it, run with the tab, its uploads and the store."""
-    rewrite = CellRoot(Shell.viewer, "pane", cell)
+    rewrite = CellRoot(Shell.shell, "slot", cell)
     prog = Space.nodes[cell].prog
     load = prog.construct(scope={"plane": plane, "cell": cell}).transform(rewrite)
     term = inside(

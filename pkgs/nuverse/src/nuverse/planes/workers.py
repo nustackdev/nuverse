@@ -20,6 +20,7 @@ import nuspace.web as web
 import nustd.ui
 from nuspace.specs import PlaneSpec
 from nuverse import installs
+from nuverse.plane import DocPlane
 from nuverse.planes import shim
 from nuverse.planes.runs import (
     LIVE_INDEX,
@@ -37,7 +38,6 @@ from nuverse.planes.runs import (
     throttled,
     tile,
 )
-from nuverse.progs import parallel
 
 
 __all__ = [
@@ -168,7 +168,5 @@ PLANE = PlaneSpec(
     group="System",
     icon="cpu",
     description="The carriers the kernel's runs sit on, kept live.",
-    install=installs.plane(
-        parallel.serve.async_.SOURCE, cells=(("counts", COUNTS), ("workers", TABLE))
-    ),
+    install=installs.plane(DocPlane, cells=(("counts", COUNTS), ("workers", TABLE))),
 )

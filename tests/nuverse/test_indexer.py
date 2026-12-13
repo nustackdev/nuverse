@@ -270,7 +270,6 @@ async def test_install_makes_the_indexer_with_no_view_and_one_reaction_once(stor
     row = await store.read(Space.nodes[pid].extract())
     assert row["system"] is True and row["prog"] == ASYNC
     assert await store.read(parent_of(pid)) == ROOT
-    assert await store.read(nuspace.web.Web.views.contains(pid)) is False
     with pytest.raises(nuspace.errors.Refused):
         await do(store, nuspace.cell.remove(nuspace.Cell.from_id(pid)))
     kept = await store.read(STATE.reactions.extract())

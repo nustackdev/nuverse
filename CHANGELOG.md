@@ -4,6 +4,7 @@ The full commit stream, every package. Newest first.
 
 ## Unreleased
 
+- Planes build from presets that pick abilities per category, with a lazy web list
 - Expect a plane's lens to show prog_version, now that nodes carry no version
 - Test that a restored cell restarts through supervise membership, with no prog bump
 - Jobs redraw one row per run; runs and workers redraw at most twice a second

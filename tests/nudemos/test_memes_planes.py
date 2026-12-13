@@ -27,11 +27,11 @@ from nudemos.memes.chain import decode_block
 from nudemos.memes.job import written
 from nudemos.memes.state import OVERVIEW, TOKEN, made_at, memes_at, overview_of, root_of
 from nuspace import Space
-from nuspace.web.ui.shell import Shell
-from nuspace.web.ui.utils import CellRoot
+from nuspace.web.refs.shell import Shell
+from nuspace.web.tab.rooting import CellRoot
 from nustd.ui.core import Frame, WsSession
 from nustd.ui.core.session import Session
-from nuverse.progs import parallel
+from nuverse.plane import BoardPlane
 
 
 if TYPE_CHECKING:
@@ -121,7 +121,7 @@ async def _kids(store, plane: str) -> list[str]:
 async def _drive(store, plane: str, cell: str, quiet: float = 0.25, most: float = 8.0) -> _Browser:
     """Run the cell as the kernel would till it draws and goes quiet, then cancel it. Raises what it raised."""
     browser = _Browser()
-    rewrite = CellRoot(Shell.viewer, "pane", cell)
+    rewrite = CellRoot(Shell.shell, "slot", cell)
     load = Space.nodes[cell].prog.construct(scope={"plane": plane, "cell": cell}).transform(rewrite)
     term = nuspace.kernel.here.inside(
         await store.run(nuspace.atomic(load)), cell=nuspace.Cell.from_entry(["root", plane, cell])
@@ -192,7 +192,7 @@ async def test_opening_a_token_makes_its_page_once_under_the_overview(store):
     assert await store.read(Space.nodes[page].meta.extract()) == {"mint": CAP}
     assert await store.read(nuspace.cell.title(nuspace.Cell.from_id(page))) == "cap"
     assert await store.read(Space.nodes[page].icon) == "lucide:coins"
-    assert await store.read(nuspace.web.Web.views[page].width) == "board"
+    assert await store.read(Space.nodes[page].prog) == BoardPlane.SOURCE
     assert await store.read(root_of(page)) == m
     await nu.arun(control.open_token(m, CAP, history), session)
     assert await _kids(store, overview) == [page]
@@ -239,5 +239,5 @@ def test_the_planes_hang_as_the_docs_say():
         {c.name: c.source for c in p.install.cells}["sync"] == cells.BAR
         for p in PLANE.install.planes
     )
-    assert PLANE.group == "Demos" and PLANE.install.prog == parallel.serve.async_.SOURCE
+    assert PLANE.group == "Demos" and PLANE.install.prog == BoardPlane.SOURCE
     assert "\nN = 2\n" in {c.name: c.source for c in SMALL.install.cells}["launches"]

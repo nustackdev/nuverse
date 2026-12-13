@@ -23,7 +23,7 @@ from __future__ import annotations
 
 from nuspace.specs import PlaneSpec
 from nuverse import installs
-from nuverse.progs import parallel
+from nuverse.plane import BoardPlane
 
 
 __all__ = ["PLANE", "READ"]
@@ -206,7 +206,5 @@ PLANE = PlaneSpec(
     "Read",
     icon="pencil",
     description="Pick a trained MNIST model, draw a digit, and watch it read.",
-    install=installs.plane(
-        parallel.serve.async_.SOURCE, cells=(("read", READ),), width="board", name="Read"
-    ),
+    install=installs.plane(BoardPlane, cells=(("read", READ),), name="Read"),
 )

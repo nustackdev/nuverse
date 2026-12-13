@@ -28,7 +28,7 @@ from __future__ import annotations
 
 from nuspace.specs import PlaneSpec
 from nuverse import installs
-from nuverse.progs import parallel
+from nuverse.plane import BoardPlane
 
 from . import cells
 
@@ -42,5 +42,5 @@ PLANE = PlaneSpec(
     group="Demos",
     icon="film",
     description="The cinematheque: films, people and timelines as a web of live pages.",
-    install=installs.plane(parallel.serve.async_.SOURCE, cells=cells.ROOT, width="board"),
+    install=installs.plane(BoardPlane, cells=cells.ROOT),
 )

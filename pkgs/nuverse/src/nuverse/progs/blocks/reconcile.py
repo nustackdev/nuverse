@@ -90,6 +90,8 @@ def supervise(
     place: Callable[..., nu.Nu] | None = None,
     *,
     env: nu.DictArg[str, object] | Unset = UNSET,
+    items: Callable[[], nu.List] = listed,
+    wake: Callable[[], nu.Nu] = membership,
 ) -> nu.Nu:
     """Keep one isolated arm per live child of the running plane, keyed by ``(id, prog_version, token)``.
 
@@ -98,10 +100,10 @@ def supervise(
     child is cancelled, a stopped one ends and stays down. Each arm runs
     the child's ``cell_body`` where ``place`` puts it, isolated (:func:`arm`).
 
-    Two levels, both level flows with no re-checks: the plane's children
-    on its ``Children.modified_at`` (:func:`~.children.membership`), and
-    per child its key on its own ``prog_version`` and restart token
-    (:func:`~.children.child_change`). So a child's edit wakes that child
+    Two levels, both level flows with no re-checks: ``items`` on ``wake``,
+    by default the plane's children on its ``Children.modified_at``
+    (:func:`~.children.membership`), and per child its key on its own
+    ``prog_version`` and restart token (:func:`~.children.child_change`). So a child's edit wakes that child
     only, and an exec starting or ending wakes nothing here. Never returns:
     it ends only when the run is cancelled. Cost: a membership pass is
     O(children); a child's wake a few point reads.
@@ -112,6 +114,14 @@ def supervise(
         env: Namespaces to override for the children, on top of the
             plane's own env (``Here.env``), which they inherit. Unset: the
             plane's own, as it is.
+        items: The ids to keep an arm for, read on every wake: a read, built
+            where the prog is built and run under ``Here``. Default: every
+            live cell (:func:`~.children.listed`). A plane that runs only
+            some of its cells (a window) passes its own.
+        wake: The subscription that says ``items`` may have moved. Default:
+            the plane's membership (:func:`~.children.membership`). An
+            ``items`` reading more than the plane's entries needs a wake
+            that fires on that too, or it goes stale.
     """
     placing = place or in_process
 
@@ -124,6 +134,6 @@ def supervise(
                 atomic(item(at, below)), atomic(child_change(at, below)), each
             )
 
-        return nu.ReconcileLatestEach(atomic(listed()), atomic(membership()), child)
+        return nu.ReconcileLatestEach(atomic(items()), atomic(wake()), child)
 
     return nu.let(held, below=atomic(depth()))

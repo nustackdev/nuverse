@@ -24,6 +24,7 @@ import nuverse.system_planes.supervisor
 from nu.lang import UNSET, Unset
 from nuspace.ops import node
 from nuverse import installs
+from nuverse.plane import BoardPlane
 from nuverse.progs import parallel
 
 from .. import bases
@@ -115,7 +116,7 @@ def make_token(root: nu.StrArg, mint: nu.StrArg, name: nu.StrArg | Unset = UNSET
         TOKEN,
         "Token",
         icon="coins",
-        install=installs.plane(parallel.serve.async_.SOURCE, cells=CELLS, width="board"),
+        install=installs.plane(BoardPlane, cells=CELLS),
     )
     held = made_at(root).token_planes[mint]
 

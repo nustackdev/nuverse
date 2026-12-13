@@ -4,8 +4,8 @@ A spec only names its install (:mod:`nuspace.specs`); these build the
 common ones, so a spec stays a few lines:
 
 - :func:`cell`: one cell from a source, for a CellSpec.
-- :func:`plane`: a plane on a prog with its cells in order, its web view
-  and its child planes, for a PlaneSpec.
+- :func:`plane`: a plane on a prog (a :mod:`nuverse.plane` preset or a
+  source) with its cells in order and its child planes, for a PlaneSpec.
 
 A plane's cells are plain data (:class:`Cell`), never CellSpecs. Its child
 planes are PlaneSpecs, each installed under it, named as its own install
@@ -15,7 +15,7 @@ names it. Drawing cells keep the ``web`` class
 Nothing here builds a prog. Spec code is trusted, so every add skips
 validation, and fabrics follow the classes: a leaf cell with ``web`` gets
 ``["ui"]``, any other none; a plane never has one (its ``web`` class marks
-it as one a pane shows).
+it as one a slot shows).
 
 Example::
 
@@ -23,7 +23,7 @@ Example::
         "counter",
         "Counter",
         icon="hash",
-        install=plane(parallel.serve.async_.SOURCE, cells=(("count", COUNT), ("about", ABOUT))),
+        install=plane(DocPlane, cells=(("count", COUNT), ("about", ABOUT))),
     )
     CELL = CellSpec("slider", "Slider", group="Inputs", install=cell(source(__name__)))
 """
@@ -48,6 +48,7 @@ if TYPE_CHECKING:
     from collections.abc import Iterable
 
     from nuspace.specs import CellSpec, PlaneSpec
+    from nuverse.plane import Plane
 
 
 __all__ = ["WEB", "Cell", "CellInstall", "PlaneInstall", "cell", "plane"]
@@ -119,8 +120,10 @@ class CellInstall:
         name: nu.StrArg | Unset = UNSET,
         id_into: nu.Ref | Unset = UNSET,
         name_into: nu.Ref | Unset = UNSET,
+        before: nu.StrArg | Unset = UNSET,
+        after: nu.StrArg | Unset = UNSET,
     ) -> nu.Nu:
-        """The cell, in one commit."""
+        """The cell, in one commit, at the end or ``before``/``after`` a sibling."""
         if parent is UNSET:
             msg = f"cell install {spec.name!r} takes a plane: parent="
             raise TypeError(msg)
@@ -136,6 +139,8 @@ class CellInstall:
                     spec=registered_name(spec),
                     fabrics=_fabrics(self.classes),
                     skip_validation=True,
+                    before=before,
+                    after=after,
                     id_into=_Made.id,
                     name_into=_Made.name,
                 )
@@ -170,8 +175,10 @@ def _tree(
     origin: Literal["", "system"],
     id_into: nu.Ref | Unset,
     name_into: nu.Ref | Unset,
+    before: nu.StrArg | Unset = UNSET,
+    after: nu.StrArg | Unset = UNSET,
 ) -> nu.Nu:
-    """The plane in ``parent`` with its cells (one Space commit), its view (one Web commit), then its child planes.
+    """The plane in ``parent`` with its cells (one Space commit), then its child planes.
 
     Named ``name`` when one is wanted, else the install's own name when
     free, else its id, read in the commit. The caller's refs are set last.
@@ -184,6 +191,8 @@ def _tree(
             parent,
             made.prog,
             name=_named(parent, name, made.name),
+            before=before,
+            after=after,
             icon=_icon(spec.icon if made.icon is None else made.icon),
             classes=made.plane_classes,
             spec=registered_name(spec),
@@ -208,10 +217,6 @@ def _tree(
         for c in cells
     ]
     steps = [nustd.kv.atomic(nu.Sequential(*adds))]
-    if made.web:
-        from nuspace.web import ops as web  # core loads without the web device
-
-        steps.append(atomic(web.set_view(pid, editable=made.editable, width=made.width)))
     steps += [
         child.install(child, parent=pid, name=UNSET, id_into=UNSET, name_into=UNSET)
         for child in made.planes
@@ -233,8 +238,6 @@ class PlaneInstall:
     classes: tuple[str, ...] = ()
     meta: dict[str, Any] = field(default_factory=dict, compare=False)
     web: bool = True
-    editable: bool = True
-    width: Literal["doc", "board", "full"] = "doc"
     name: str | None = None
     icon: str | None = None
 
@@ -252,8 +255,10 @@ class PlaneInstall:
         name: nu.StrArg | Unset = UNSET,
         id_into: nu.Ref | Unset = UNSET,
         name_into: nu.Ref | Unset = UNSET,
+        before: nu.StrArg | Unset = UNSET,
+        after: nu.StrArg | Unset = UNSET,
     ) -> nu.Nu:
-        """The plane, placed as asked, or seeded under root when no parent is given."""
+        """The plane, placed as asked (``before``/``after`` a sibling, else last), or seeded under root."""
         if parent is UNSET:
             made = _tree(spec, self, nu.Str(ROOT), UNSET, "system", id_into, name_into)
             if self.name is None:
@@ -264,25 +269,24 @@ class PlaneInstall:
         # The parent rides the frame: a child's install reads its own, not this
         # one's. The name stays a term, read in the commit.
         def placed(up: nu.ObjectRef) -> nu.Nu:
-            return _tree(spec, self, nu.Str(up), name, "", id_into, name_into)
+            return _tree(spec, self, nu.Str(up), name, "", id_into, name_into, before, after)
 
         return nu.let(placed, up=parent)
 
 
 def plane(
-    prog: str,
+    prog: str | type[Plane],
     *,
     cells: Iterable[Cell | tuple[str, str] | tuple[str, str, tuple[str, ...]]] = (),
     planes: Iterable[PlaneSpec] = (),
     classes: Iterable[str] = (),
     meta: dict[str, Any] | None = None,
     web: bool = True,
-    editable: bool = True,
-    width: Literal["doc", "board", "full"] = "doc",
+    width: Literal["doc", "board", "full"] | Unset = UNSET,
     name: str | None = None,
     icon: str | None = None,
 ) -> PlaneInstall:
-    """A PlaneSpec's install: a plane on ``prog`` with ``cells``, its web view and ``planes`` under it.
+    """A PlaneSpec's install: a plane on ``prog`` with ``cells`` and ``planes`` under it.
 
     Called as ``spec.install(spec, parent=, name=, id_into=, name_into=)``.
     With a ``parent`` (``+``, ``--with``, code) the plane lands there,
@@ -295,33 +299,43 @@ def plane(
     what it made, last.
 
     Steps: the plane (its id minted by the add, no fabrics) and its cells
-    (``ui`` fabric when ``web`` is in a cell's classes) in one Space commit; its view
-    in one Web commit; then each child plane's own install, in order.
+    (``ui`` fabric when ``web`` is in a cell's classes) in one Space commit;
+    then each child plane's own install, in order.
 
     Args:
-        prog: The plane's program over its children (eg ``parallel.serve.async_.SOURCE``).
+        prog: The plane's program over its children: a :mod:`nuverse.plane`
+            preset (eg :class:`~nuverse.plane.DocPlane`, stored as its
+            ``SOURCE``) or a source (eg ``parallel.once.async_.SOURCE``
+            for a headless plane).
         cells: Its cells, in order: :class:`Cell` or ``(name, source)``.
         planes: Child planes, each installed under it, named by its own install.
         classes: The plane's classes. ``web`` is added when ``web`` is True.
         meta: What its meta starts as.
-        web: It shows on the web: a view, and the ``web`` class. False: headless.
-        editable: Its cells can be edited in the browser.
-        width: How wide its content runs in a pane: ``doc``, ``board`` or ``full``.
+        web: It shows on the web: the ``web`` class. False: headless.
+        width: How wide its content runs in a slot, ``doc``, ``board`` or
+            ``full``: baked into the shim the plane stores, never State. Not
+            given: the preset's (eg :class:`~nuverse.plane.BoardPlane`'s
+            ``board``).
         name: Its own name, for a plane held once in a place (eg
             ``"Research"``). None: a repeatable plane, named by its id.
         icon: The plane's own icon, spelled as the spec's. None: the spec's.
             ``""``: none, so it draws the gricon of its id, for a spec whose
             icon is for the picker only (eg the empty plane).
     """
+    if isinstance(prog, str) and width is not UNSET:
+        msg = "plane install: width= takes a plane class, a source says its own"
+        raise TypeError(msg)
+    if isinstance(prog, str):
+        source = prog
+    else:
+        source = prog.SOURCE if width is UNSET else prog.source(width=width)
     return PlaneInstall(
-        prog,
+        source,
         cells=tuple(Cell(*c) for c in cells),
         planes=tuple(planes),
         classes=tuple(classes),
         meta=dict(meta or {}),
         web=web,
-        editable=editable,
-        width=width,
         name=name,
         icon=icon,
     )

@@ -25,6 +25,7 @@ from nuspace.shapes import ROOT, Space
 from nuspace.shapes.node import NOOP
 from nuspace.utils.tree import entry, parent_of
 from nustd.ui import Session
+from nuverse.plane import DocPlane
 from nuverse.progs import parallel
 from nuverse.system_planes import home
 from nuverse.system_planes.search import plane as search
@@ -178,10 +179,9 @@ async def test_settings_leaves_out_a_role_not_set(store):
     assert any(p is None for _, p in frames)  # the search row erased
 
 
-async def test_install_then_home_is_a_system_editable_plane(store):
+async def test_install_then_home_is_a_system_plane(store):
     await store.run(ensure())
     home_plane = await store.read(web.Web.roles["home"])
-    assert await store.read(web.view(home_plane)) == {"editable": True, "width": "doc"}
     with pytest.raises(nuspace.errors.Refused):
         await do(store, nuspace.cell.remove(nuspace.Cell.from_id(home_plane)))
     # The searches folder holds its name under root.
@@ -245,7 +245,6 @@ async def test_search_makes_a_plane_under_searches_its_state_and_its_run(store):
     assert await store.read(parent_of(pid)) == folder
     assert await store.read(entry(folder, pid).name) == "Note-tomato"
     assert await store.read(Space.nodes[pid].prog) == parallel.once.multiproc.SOURCE
-    assert await store.read(web.Web.views.contains(pid)) is False
     (cell,) = await store.read(nuspace.plane.children(pid))
     assert await store.read(Space.nodes[cell].prog) == search.source(request)
     state = nuspace.Cell.from_id(pid).state(search.Search)
@@ -526,12 +525,12 @@ def test_each_role_plane_is_a_dot_named_autoseed_spec_on_the_async_core_prog(nam
     assert spec in nuverse.extension().planes
 
 
-async def test_the_role_planes_record_their_spec_and_run_the_async_core_prog(store):
+async def test_the_role_planes_record_their_spec_and_run_the_doc_plane(store):
     await store.run(install_roles() >> install_searches())
     roles = await store.read(web.Web.roles.extract())
     for role, name in (("home", ".home"), ("search", ".search"), ("settings", ".settings")):
         node = await store.read(Space.nodes[roles[role]].extract())
-        assert (node["spec"], node["prog"]) == (f"nuverse.{name}", parallel.serve.async_.SOURCE)
+        assert (node["spec"], node["prog"]) == (f"nuverse.{name}", DocPlane.SOURCE)
     folder = await store.read(Space.nodes[await store.read(search.folder())].extract())
     assert (folder["spec"], folder["prog"]) == ("", NOOP)
 
@@ -567,7 +566,6 @@ async def test_install_roles_without_roles_mints_a_system_plane_per_role(store):
     for pid in held.values():
         assert await store.read(Space.nodes[pid].kind) == "plane"
         assert await store.read(Space.nodes[pid].system) is True
-        assert await store.read(web.view(pid)) == {"editable": True, "width": "doc"}
     await store.run(install_roles())
     assert await roles(store) == held
 
@@ -620,8 +618,6 @@ async def test_install_makes_the_web_planes_once(store):
     for pid in (*roles.values(), folder):
         assert await store.read(Space.nodes[pid].system) is True
     assert await store.read(entry(ROOT, home).name) == "my-home"
-    assert await store.read(web.Web.views.contains(home)) is True
-    assert await store.read(web.Web.views.contains(folder)) is False
     cells = await store.read(nuspace.plane.children(home))
     names = [await store.read(entry(home, c).name) for c in cells]
     assert names == ["space", "history", "now"]

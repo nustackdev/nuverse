@@ -15,6 +15,7 @@ from nudemos.ops import cells, model, shape
 from nudemos.ops.gateway import RELEASES, Gateway
 from nudemos.ops.jobs import SOURCES
 from nudemos.ops.work import Shoppers, Worker
+from nuverse.plane import BoardPlane
 from nuverse.progs import parallel
 
 
@@ -330,7 +331,6 @@ async def test_the_first_open_makes_the_pages_and_the_jobs_once(store, tmp_path)
     from nudemos import headless, ops
     from nudemos.ops import jobs, kit, state
     from nuspace import Space
-    from nuspace.web import Web
     from nuverse.system_planes import supervisor
 
     o = await store.installed(ops.PLANE)
@@ -344,7 +344,7 @@ async def test_the_first_open_makes_the_pages_and_the_jobs_once(store, tmp_path)
     folders = made["folders"]
     assert {folders[k] for k in ("jobs", "deploys", "incidents", "status")} <= set(kids)
     assert await store.read(Space.nodes[folders["jobs"]].meta.extract()) == {"view": "jobs"}
-    assert await store.read(Web.views[folders["jobs"]].width) == "board"
+    assert await store.read(Space.nodes[folders["jobs"]].prog) == BoardPlane.SOURCE
     gateway = made["views"]["gateway"]
     assert await store.read(nuspace.utils.tree.parent_of(gateway)) == folders["jobs"]
     assert await store.read(Space.nodes[gateway].meta["job"]) == "gateway"
@@ -353,7 +353,6 @@ async def test_the_first_open_makes_the_pages_and_the_jobs_once(store, tmp_path)
         jid = made["workers"][name]
         assert jid in kids
         assert await store.read(Space.nodes[jid].spec) == state.WORKER
-        assert not await store.read(Web.views.contains(jid))
         for cell, _ in jobs.SOURCES[name]:
             assert await store.read(headless.cell_of(jid, cell)) in await store.read(_cell_ids(jid))
         policy = await store.read(supervisor.supervised()[jid].policy)

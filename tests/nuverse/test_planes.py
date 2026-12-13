@@ -22,11 +22,12 @@ from nuspace.kernel import init
 from nuspace.kernel.here import here_id, inside
 from nuspace.kernel.init import ensure, plane_named
 from nuspace.shapes import ROOT, Space, State
-from nuspace.web import Web, url
-from nuspace.web.ui.shell import Shell
-from nuspace.web.ui.utils import CellRoot
+from nuspace.web import url
+from nuspace.web.refs.shell import Shell
+from nuspace.web.tab.rooting import CellRoot
 from nustd.ui import Session
 from nustd.ui.core.session import WsSession
+from nuverse.plane import DocPlane
 from nuverse.planes import empty, jobs, planes, runs, workers
 from nuverse.progs import parallel
 from nuverse.system_planes import home, supervisor
@@ -108,16 +109,13 @@ async def test_each_plane_is_made_on_the_web_with_its_cells(store, module):
     assert (row["kind"], row["spec"], row["prog"], row["system"]) == (
         "plane",
         f"nuverse.{spec.name}",
-        parallel.serve.async_.SOURCE,
+        DocPlane.SOURCE,
         False,
     )
     assert (row["icon"], row["meta"]) == (f"lucide:{spec.icon}", {})
     assert await store.read(Space.entries[ROOT].children[p].name) == "Live"
     assert await _cells_of(store, p) == CELLS[spec.name]
-    assert await store.read(Web.views[p].extract()) == {
-        "editable": True,
-        "width": "doc",
-    }
+    # Drawn with DocPlane's own width and lock: the install writes no kept prop.
     # Each cell found by its name in the plane.
     ids = await store.read(Space.indexes.by_name[p].ids.extract())
     assert sorted(ids) == sorted(name for name, _ in CELLS[spec.name])
@@ -137,7 +135,7 @@ async def test_a_plane_made_with_no_name_takes_a_generated_one(store):
 async def test_each_cell_loads_through_the_kernel_rewrites(store, source):
     await store.do(fixed.plane(ROOT, parallel.serve.async_.SOURCE, id="p"))
     await store.do(fixed.cell("p", source, id="c", fabrics=["ui"]))
-    rewrite = CellRoot(Shell.viewer, "pane", here_id())
+    rewrite = CellRoot(Shell.shell, "slot", here_id())
     load = Space.nodes["c"].prog.construct(scope={"plane": "p", "cell": "c"}).transform(rewrite)
     term = await store.read(load)
     assert isinstance(term, nu.Nu)
@@ -494,7 +492,6 @@ async def test_creating_a_job_makes_a_headless_plane_with_a_main_cell(store):
         parallel.once.multiproc.SOURCE,
     )
     assert await store.read(Space.entries[await _jp(store)].children[job].name) == "Nightly"
-    assert await store.read(Web.views.contains(job)) is False
     main = await store.read(_main(job))
     assert await _cells_of(store, job) == [("main", jobs.MAIN)]
     assert await store.read(nuspace.plane.children(job)) == [main]
@@ -630,10 +627,10 @@ def test_every_plane_names_a_core_prog():
     specs = [s for s in nuverse.extension().planes if not s.name.startswith(".")]
 
     assert all(
-        spec.install.prog in (parallel.serve.async_.SOURCE, parallel.once.multiproc.SOURCE)
+        spec.install.prog in (DocPlane.SOURCE, parallel.once.multiproc.SOURCE)
         for spec in (*specs, jobs.JOB)
     )
     assert {spec.name: spec.install.prog for spec in specs} == dict.fromkeys(
-        ("empty", "quickstart", "jobs", "runs", "workers", "planes"), parallel.serve.async_.SOURCE
+        ("empty", "quickstart", "jobs", "runs", "workers", "planes"), DocPlane.SOURCE
     )
     assert jobs.JOB.install.prog == parallel.once.multiproc.SOURCE

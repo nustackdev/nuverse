@@ -26,6 +26,7 @@ from nu.lang import UNSET
 from nuspace import Space
 from nuspace.ops import node
 from nuverse import installs
+from nuverse.plane import BoardPlane
 from nuverse.progs import parallel
 
 from .. import bases
@@ -136,7 +137,7 @@ def cut(base: nu.StrArg, export: nu.StrArg, version: nu.StrArg, spec: nu.Nu) -> 
         PAGE,
         "Release",
         icon="tag",
-        install=installs.plane(parallel.serve.async_.SOURCE, cells=RELEASE, width="board"),
+        install=installs.plane(BoardPlane, cells=RELEASE),
     )
     held = system(base).release_planes[_slug(version)]
     source = build_source(version, spec)

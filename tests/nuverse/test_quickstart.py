@@ -20,12 +20,12 @@ import nuverse
 from nuspace.kernel.here import here_id, inside
 from nuspace.shapes import Space
 from nuspace.specs import registered_name
-from nuspace.web import Web
-from nuspace.web.ui.shell import Shell
-from nuspace.web.ui.utils import CellRoot
+from nuspace.web.refs.shell import Shell
+from nuspace.web.tab.rooting import CellRoot
 from nustd.ui.core import Frame, WsSession
 from nustd.ui.core.protocol import OP_INIT, OP_NOTIFY
 from nustd.ui.core.session import Session
+from nuverse.plane import DocPlane
 from nuverse.planes import quickstart
 from nuverse.progs import parallel
 
@@ -54,7 +54,7 @@ def _level(plane: str) -> nu.Nu:
 
 async def _load(store, plane: str, cell: str) -> nu.Nu:
     """The cell's prog loaded as the kernel loads it for a tab: its ui under the cell's node."""
-    rewrite = CellRoot(Shell.viewer, "pane", here_id())
+    rewrite = CellRoot(Shell.shell, "slot", here_id())
     load = Space.nodes[cell].prog.construct(scope={"plane": plane, "cell": cell}).transform(rewrite)
     return await store.read(load)
 
@@ -95,7 +95,7 @@ def _dicts(browser: _Browser) -> list[dict]:
 
 
 def _path(frame: dict) -> tuple[str, ...]:
-    """The node a frame lands on, below the cell: its ref after ``viewer/cells/<pane>/<cell>``."""
+    """The node a frame lands on, below the cell: its ref after ``shell/ui/<slot>/<cell>``."""
     return tuple(frame["ref"][4:])
 
 
@@ -140,11 +140,10 @@ def test_quickstart_registers_after_the_empty_plane_with_its_five_cells():
         "Quickstart",
         "emoji:👋",
         "Quickstart",
-        parallel.serve.async_.SOURCE,
+        DocPlane.SOURCE,
     )
     assert spec.install.meta == {}
     assert spec.install.name == "Quickstart"
-    assert (spec.install.editable, spec.install.width) == (True, "doc")
     assert list(SOURCES) == ["welcome", "dial", "meter", "agent", "next"]
 
 
@@ -183,7 +182,8 @@ async def test_every_cell_draws(store):
 
 async def test_the_plane_shows_on_the_web(store):
     s, _ = await _plane(store)
-    assert await store.read(Web.views[s].editable) is True
+    assert await store.read(Space.nodes[s].classes) == ["web"]
+    assert await store.read(Space.nodes[s].prog) == DocPlane.SOURCE
     assert await store.read(Space.nodes[s].spec) == "nuverse.quickstart"
 
 
@@ -438,7 +438,7 @@ async def test_make_a_page_makes_an_empty_page_under_quickstart_and_goes_there(s
     (kid,) = [k for k in children if await store.read(Space.nodes[k].kind) == "plane"]
     assert await store.read(nuspace.cell.title(nuspace.Cell.from_id(kid))) == "my-first-page"
     assert await store.read(nuspace.plane.children(kid)) == []
-    assert await store.read(Web.views.contains(kid)) is True
+    assert await store.read(Space.nodes[kid].classes) == ["web"]
     assert _pushed(browser) == [f"/c/@{kid}"]
 
 
