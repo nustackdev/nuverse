@@ -35,6 +35,11 @@ class Mixin:
         """Its handlers and painters, each run on its own beside the executor."""
         return []
 
+    @classmethod
+    def around(cls, prog: nu.Nu, *, tab: bool) -> nu.Nu:
+        """Wraps the prog (on a tab the executor and the UI part, headless the executor). List binds its Window store here."""
+        return prog
+
 
 class Category(Mixin):
     """One category (arrangement, membership, viewport): its name and its first paint.

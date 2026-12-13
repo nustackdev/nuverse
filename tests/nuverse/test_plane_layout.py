@@ -1,4 +1,4 @@
-"""``nuverse.plane.layout``: the Layout rows' rules, the reconcile and the swap, in plain python and as hosts."""
+"""``nuverse.plane.arrangement``: the Layout rows' rules (reconcile, swap, one cell placed, the cells held), in plain python and as hosts."""
 
 from __future__ import annotations
 
@@ -7,7 +7,20 @@ import copy
 import pytest
 
 import nu
-from nuverse.plane import LayoutReconcile, LayoutSwapped, reconcile, swapped
+from nuverse.plane import (
+    LayoutHeld,
+    LayoutMarked,
+    LayoutPlaced,
+    LayoutReconcile,
+    LayoutShown,
+    LayoutSwapped,
+    held,
+    marked,
+    placed,
+    reconcile,
+    swapped,
+)
+from nuverse.plane import shown as painted
 
 
 def cell(c: str) -> dict:
@@ -32,6 +45,8 @@ def test_the_hosts_run_the_same_rules_in_a_term():
     rows = [strip(["c1"], ["gone"])]
     assert nu.run(LayoutReconcile(rows, ["c1", "c2"]))[0] == [cell("c1"), cell("c2")]
     assert nu.run(LayoutSwapped([cell("t1")], "t1", "c9"))[0] == [cell("c9")]
+    assert nu.run(LayoutHeld([cell("c1"), strip(["c2"], ["c3"])]))[0] == ["c1", "c2", "c3"]
+    assert nu.run(LayoutPlaced([cell("c1")], "c2", True))[0] == [cell("c1"), cell("c2")]
 
 
 def test_an_empty_layout_is_every_cell_its_own_row():
@@ -107,3 +122,47 @@ def test_an_adds_token_is_swapped_for_the_id_it_made_wherever_it_sits():
     assert swapped(rows, "t1", "c9") == [cell("c1"), strip(["c2", "c9"], ["c3"])]
     assert rows == [cell("c1"), strip(["c2", "t1"], ["c3"])]
     assert swapped("nope", "t1", "c9") == "nope"
+
+
+def test_one_live_cell_placed_goes_last_once():
+    rows = [cell("c1"), strip(["c2"], ["c3"])]
+    assert placed(rows, "c4", True) == [*rows, cell("c4")]
+    # Held already: the rows as they are.
+    assert placed(rows, "c3", True) == rows
+    assert rows == [cell("c1"), strip(["c2"], ["c3"])]
+
+
+def test_one_cell_that_left_goes_by_the_strip_rules_and_the_rest_stay():
+    rows = [cell("c1"), strip(["c2", "c4"], ["c3"]), cell("c5")]
+    assert placed(rows, "c1", False) == [strip(["c2", "c4"], ["c3"]), cell("c5")]
+    assert placed(rows, "c3", False) == [cell("c1"), strip(["c2", "c4"], shares=[1.0]), cell("c5")]
+    # Never held: nothing moves.
+    assert placed(rows, "gone", False) == rows
+
+
+def test_held_reads_the_cells_in_reading_order_once_each():
+    rows = [strip(["c2", "c1"], ["c3"]), cell("c1"), {"kind": "x"}, cell("c4")]
+    assert held(rows) == ["c2", "c1", "c3", "c4"]
+    assert held(None) == []
+
+
+def test_the_removed_cells_are_painted_out_and_keep_their_spot():
+    rows = [cell("c1"), strip(["c2", "c4"], ["c3"]), cell("c5")]
+    assert painted(rows, ["c1", "c3"]) == [strip(["c2", "c4"], shares=[1.0]), cell("c5")]
+    assert painted(rows, []) == rows
+    assert painted(rows, None) == rows
+    # Pure: the rows keep every cell, so a restore paints it back where it was.
+    assert rows == [cell("c1"), strip(["c2", "c4"], ["c3"]), cell("c5")]
+
+
+def test_a_removed_mark_goes_on_once_and_comes_off():
+    assert marked(["c1"], "c2", True) == ["c1", "c2"]
+    assert marked(["c1", "c2"], "c2", True) == ["c1", "c2"]
+    assert marked(["c1", "c2"], "c1", False) == ["c2"]
+    assert marked(None, "c1", False) == []
+
+
+def test_the_removed_hosts_run_in_a_term():
+    rows = [cell("c1"), cell("c2")]
+    assert nu.run(LayoutShown(rows, ["c1"]))[0] == [cell("c2")]
+    assert nu.run(LayoutMarked([], "c1", True))[0] == ["c1"]

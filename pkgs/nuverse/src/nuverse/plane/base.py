@@ -130,6 +130,14 @@ class Plane:
         ]
 
     @classmethod
+    def _around(cls, prog: nu.Nu, *, tab: bool) -> nu.Nu:
+        """``prog`` inside what the line's mixins put around it (``around``), base first."""
+        for k in cls.line():
+            if issubclass(k, Mixin) and "around" in vars(k):
+                prog = vars(k)["around"].__get__(None, cls)(prog, tab=tab)
+        return prog
+
+    @classmethod
     def build(
         cls,
         *,
@@ -143,7 +151,8 @@ class Plane:
         The UI part (first paint, then every mixin's reactions) is isolated:
         a failure there never takes the executor down. Headless (no ``web``
         in the env: ``/.init``, agents, jobs, tests) there is no PlaneRef to
-        talk to.
+        talk to. A mixin may put something around either (``around``: List
+        binds its window there).
 
         Args:
             executor: Over the class's ``executor``.
@@ -172,4 +181,5 @@ class Plane:
             painted >> nu.ParallelAsync(*cls._reactions(ref)), "plane", here_id()
         )
         body = running.term(cls)
-        return nu.IfDo(on_tab(), nu.ParallelAsync(body, ui), body)
+        tabbed = cls._around(nu.ParallelAsync(body, ui), tab=True)
+        return nu.IfDo(on_tab(), tabbed, cls._around(body, tab=False))

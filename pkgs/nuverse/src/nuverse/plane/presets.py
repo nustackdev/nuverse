@@ -3,15 +3,19 @@
 - :class:`DocPlane`, ``plane.doc``: a document. Rows in a layout, add a
   cell at a spot. What ``parallel.serve.async`` runs.
 - :class:`BoardPlane`, ``plane.board``: a DocPlane at a dashboard's width.
-- :class:`ListPlane`, ``plane.list``: core order is what you see.
-- :class:`ChatPlane`, ``plane.chat``: newest last, older on scroll up
-  (:func:`~.executors.web.lazy_list`), no frame around the cells.
+- :class:`ListPlane`, ``plane.list``: core order is what you see, a
+  window of it at a time; every cell runs.
+- :class:`ChatPlane`, ``plane.chat``: newest last, older on scroll up,
+  only the window's cells run (:func:`~.executors.web.lazy_list`), no
+  frame around the cells.
 
 A plane stores ``SOURCE``; the kernel builds the class where the run is
 hosted, so a new nuverse changes every plane on it.
 """
 
 from __future__ import annotations
+
+from nuspace.web.refs.plane.viewport import FOLLOW_BOTTOM
 
 from .arrangement import Layout, List
 from .base import Plane
@@ -37,7 +41,7 @@ class BoardPlane(DocPlane):
 
 
 class ListPlane(Plane, List, Add, Remove, Scroll):
-    """Core order is what you see."""
+    """Core order is what you see, a window of it at a time. Every cell runs."""
 
     NAME = "plane.list"
 
@@ -47,6 +51,7 @@ class ChatPlane(Plane, List, Add, Scroll):
 
     NAME = "plane.chat"
     frame = "bare"
+    follows = FOLLOW_BOTTOM
     executor = web.lazy_list()
 
 
