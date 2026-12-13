@@ -108,20 +108,21 @@ def made(desk_id: str, held: dict) -> nu.Nu:
     )
 
 
-def _read_desks() -> nu.Nu:
-    from nuspace.web.ops.desks.model import DesksView
-
-    return DesksView(web.Web.desks.extract())
-
-
 def stored(held: dict) -> dict:
     """A desk as it is stored: its name and its entries, no ids in them."""
     entries = {i["id"]: {k: v for k, v in i.items() if k != "id"} for i in held["items"]}
     return {"name": held["name"], "entries": entries}
 
 
+def _viewed(held: dict | None) -> dict:
+    """Every stored desk as it is read, ``{desk_id: {name, items}}``, in sidebar order."""
+    from nuspace.web.ops.desks.model import desk_view
+
+    return {d: desk_view(desk) for d, desk in (held or {}).items()}
+
+
 async def desks(store) -> dict:
-    return await store.read(_read_desks()) or {}
+    return _viewed(await store.read(web.Web.desks.extract()))
 
 
 async def prune(store) -> None:
@@ -360,7 +361,7 @@ class Served:
         return await self.read(_listed(Space.run_indexes.live_by_node[pid].ids))
 
     async def desks(self) -> dict:
-        return await self.read(_read_desks()) or {}
+        return _viewed(await self.read(web.Web.desks.extract()))
 
 
 async def test_a_removal_prunes_with_no_browser_and_a_bulk_removal_is_one_run(tmp_path):

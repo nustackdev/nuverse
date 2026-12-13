@@ -121,7 +121,7 @@ async def _kids(store, plane: str) -> list[str]:
 async def _drive(store, plane: str, cell: str, quiet: float = 0.25, most: float = 8.0) -> _Browser:
     """Run the cell as the kernel would till it draws and goes quiet, then cancel it. Raises what it raised."""
     browser = _Browser()
-    rewrite = CellRoot(Shell.shell, "slot", cell)
+    rewrite = CellRoot(Shell.shell, "slot", "r", cell)
     load = Space.nodes[cell].prog.construct(scope={"plane": plane, "cell": cell}).transform(rewrite)
     term = nuspace.kernel.here.inside(
         await store.run(nuspace.atomic(load)), cell=nuspace.Cell.from_entry(["root", plane, cell])

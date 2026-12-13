@@ -215,7 +215,7 @@ async def _spec_cell(store, spec: object, cell: str = "c", plane: str = "p") -> 
 
 async def _running(store, tab: _Tab, blobs: nu.Nu, cell: str = "c", plane: str = "p"):
     """The cell's program, loaded as the kernel loads it, run with the tab, its uploads and the store."""
-    rewrite = CellRoot(Shell.shell, "slot", cell)
+    rewrite = CellRoot(Shell.shell, "slot", "r", cell)
     prog = Space.nodes[cell].prog
     load = prog.construct(scope={"plane": plane, "cell": cell}).transform(rewrite)
     term = inside(

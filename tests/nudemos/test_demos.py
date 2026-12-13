@@ -128,7 +128,7 @@ def _cell_ids(p: str) -> nu.Nu:
 
 async def _load(store, plane: str, cell: str) -> nu.Nu:
     """The cell's program, loaded as the kernel loads it, its ui under the cell's node in a slot."""
-    rewrite = CellRoot(Shell.shell, "slot", cell)
+    rewrite = CellRoot(Shell.shell, "slot", "r", cell)
     load = Space.nodes[cell].prog.construct(scope={"plane": plane, "cell": cell}).transform(rewrite)
     return await store.read(load)
 

@@ -4,6 +4,7 @@ The full commit stream, every package. Newest first.
 
 ## Unreleased
 
+- Tests follow drawings sitting under their run and desks read one at a time
 - Search hits land a page at a time as the scan goes
 - Chat planes run only the cells in their window, sliding both ways
 - A list plane shows and runs a sliding window of its cells
