@@ -1,4 +1,4 @@
-"""The ops resources' methods as Nu terms: each calls one method on the resource ``nu.Provide`` bound.
+"""The ops resources' methods as Nu terms: each calls one method on the resource ``nu.Bind`` bound.
 
 - :class:`Open`, :class:`Drain`: the :class:`~.gateway.Gateway`, started on a port and
   release, and what it saw since the last drain.

@@ -204,7 +204,7 @@ def token_record(mint: str, *, quote: str = SOL, now: float = 0.0) -> dict[str, 
 
 
 class Book(nu.Fabric):
-    """The sync's memory and its policy. One per job run, provided with ``nu.Provide``.
+    """The sync's memory and its policy. One per job run, provided with ``nu.Bind``.
 
     Args:
         keep_hours: How long a token stays after its last trade.

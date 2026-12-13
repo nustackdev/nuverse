@@ -195,7 +195,7 @@ def body(root):
 def out(plane):
     def run(root):
         shown = nu.let(Shown, body(root), job="", chosen=False, kind="latest", image=[], label=-1, n=0, seen="")
-        return nu.Provide(Reader, kwargs={}, body=shown)
+        return nu.Bind(Reader, kwargs={}, body=shown)
 
     return nu.let(run, root=nuspace.atomic(nuspace.utils.tree.parent_of(plane)))
 '''

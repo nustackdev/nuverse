@@ -21,7 +21,7 @@ class Connection(nu.Shape):
 class Unseen(WsSession, nu.Fabric):
     """A ui session no browser is on: what a cell draws goes nowhere. Made on the worker.
 
-    A ``nu.Fabric`` too, so ``Provide`` takes it; it binds under ``Session`` as a ``WsSession`` does.
+    A ``nu.Fabric`` too, so ``Bind`` takes it; it binds under ``Session`` as a ``WsSession`` does.
     """
 
     def __init__(self) -> None:
@@ -34,6 +34,6 @@ class Unseen(WsSession, nu.Fabric):
 def session(sid: str) -> Env:
     """What the web device registers, minus the device: a ui session no tab is on, and the connection in a frame."""
     return Env(
-        wrap=lambda body: nu.Provide(Unseen, kwargs={}, body=nu.let(Connection, body, sid=sid)),
+        wrap=lambda body: nu.Bind(Unseen, kwargs={}, body=nu.let(Connection, body, sid=sid)),
         label=f"session:{sid}",
     )

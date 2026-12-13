@@ -134,7 +134,7 @@ async def test_a_reader_reads_the_models_a_run_stored(store):
 
     body = nu.let(lambda a: nu.let(lambda b: nu.List.of(a, b), b=read("best")), a=read("latest"))
     (latest, best), _ = await nu.arun(
-        nu.Provide(Reader, kwargs={"data": "synthetic"}, body=body), store.ctx
+        nu.Bind(Reader, kwargs={"data": "synthetic"}, body=body), store.ctx
     )
     assert latest[0] == "job/latest/12"
     assert len(latest[1]["probs"]) == 10
@@ -144,7 +144,7 @@ async def test_a_reader_reads_the_models_a_run_stored(store):
 
 
 async def test_a_test_digit_through_the_interaction():
-    d, _ = await nu.arun(nu.Provide(Reader, kwargs={"data": "synthetic"}, body=MnistDigit()))
+    d, _ = await nu.arun(nu.Bind(Reader, kwargs={"data": "synthetic"}, body=MnistDigit()))
     assert 0 <= d["label"] < 10
 
 

@@ -4,6 +4,7 @@ The full commit stream, every package. Newest first.
 
 ## Unreleased
 
+- Follow nu renaming its context brackets to bind and unbind, no behaviour change
 - Planes build from presets that pick abilities per category, with a lazy web list
 - Expect a plane's lens to show prog_version, now that nodes carry no version
 - Test that a restored cell restarts through supervise membership, with no prog bump

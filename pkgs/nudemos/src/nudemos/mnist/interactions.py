@@ -1,6 +1,6 @@
 """The interactions: what a Nu program asks the :class:`~.trainer.Trainer` or :class:`~.reader.Reader` it provides.
 
-Each reads the resource bound on the Context by ``nu.Provide`` and calls
+Each reads the resource bound on the Context by ``nu.Bind`` and calls
 one of its methods off-thread, so a chunk of training never stalls the event
 loop the program runs on: its reads, writes and subscriptions go on. Their
 arguments are ordinary children, so any of them may be a ref read at run

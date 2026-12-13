@@ -58,7 +58,7 @@ def out(plane):
         up = nuspace.atomic(kit.job_started("gateway"))
         # Once a second, what it served: lines, numbers, a point per series. Out of memory, Drain raises.
         loop = nu.ForeverDo(nu.Delay(1.0) >> nu.let(lambda d: flush(root, d), d=Drain()))
-        return up >> nu.Provide(Gateway, kwargs={}, body=nu.let(lambda d: flush(root, d), d=opened) >> loop)
+        return up >> nu.Bind(Gateway, kwargs={}, body=nu.let(lambda d: flush(root, d), d=opened) >> loop)
 
     return kit.on_root(plane, serve)
 """
@@ -89,7 +89,7 @@ def turn(root):
 def out(plane):
     def shoppers(root):
         up = nuspace.atomic(kit.job_started("traffic") >> kit.said("traffic", "info", "shoppers starting"))
-        return up >> nu.Provide(Shoppers, kwargs={}, body=nu.ForeverDo(turn(root)))
+        return up >> nu.Bind(Shoppers, kwargs={}, body=nu.ForeverDo(turn(root)))
 
     return kit.on_root(plane, shoppers)
 """
@@ -144,7 +144,7 @@ def out(plane):
         asked = nuspace.atomic(nu.Dict.of(pids=pids(nu.Dict(OPS.jobs.extract())), disk=OPS.settings.fallback({})["data"]))
         read = nu.let(lambda a: nu.let(lambda m: write(root, m), m=Read(nu.Dict(a)["pids"], nu.Dict(a)["disk"])), a=asked)
         up = nuspace.atomic(kit.job_started("telemetry"))
-        return up >> nu.Provide(Machine, kwargs={}, body=nu.ForeverDo(read >> nu.Delay(EVERY)))
+        return up >> nu.Bind(Machine, kwargs={}, body=nu.ForeverDo(read >> nu.Delay(EVERY)))
 
     return kit.on_root(plane, watch)
 """
@@ -288,7 +288,7 @@ def out(plane):
         first = nuspace.atomic(nu.Dict(OPS.jobs[NAME].fallback({})).get_item("runs_ok", -1) < 0)
         up = nu.IfDo(first, nu.Delay(WARMUP)) >> nuspace.atomic(kit.job_started(NAME))
         work = nu.let(lambda a: Work(NAME, a), a=nuspace.atomic(kit.ask()))
-        return up >> nu.Provide(Worker, kwargs={}, body=nu.let(lambda r: nuspace.atomic(kit.job_finished(NAME, r)), r=work))
+        return up >> nu.Bind(Worker, kwargs={}, body=nu.let(lambda r: nuspace.atomic(kit.job_finished(NAME, r)), r=work))
 
     return kit.on_root(plane, once)
 """

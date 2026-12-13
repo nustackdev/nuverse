@@ -158,7 +158,7 @@ def kernel_open(
     name: str = "nuspace-test",
     spares: int = 0,
     grace: float = 2.0,
-    blobs: nu.Provide | None = None,
+    blobs: nu.Bind | None = None,
     driver: bool = False,
     selectors: tuple = (),
 ) -> nu.With:
