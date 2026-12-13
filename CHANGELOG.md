@@ -4,6 +4,7 @@ The full commit stream, every package. Newest first.
 
 ## Unreleased
 
+- The planes and jobs lists wake on child changes, order and names
 - Supervise starts and ends one cell per change, whatever the plane holds
 - Follow nu renaming its context brackets to bind and unbind, no behaviour change
 - Planes build from presets that pick abilities per category, with a lazy web list
