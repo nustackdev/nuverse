@@ -1,8 +1,9 @@
-"""What wakes ``supervise``: its membership watch (or the wake it is given) and each child's own, by key.
+"""What wakes ``supervise``: the plane's children followed one at a time (or the wake it is given) and each child's own, by key.
 
 Each watch is counted where it is built, with ``Here`` bound as a run of
-plane ``p``: a ``ReactEvery`` over it adding to a counter. On sqlite, as
-the production stores: a commit notifies each key once.
+plane ``p``: a ``ReactEvery`` over it adding to a counter, or a
+``follow_children`` whose body counts its starts. On sqlite, as the
+production stores: a commit notifies each key once.
 """
 
 from __future__ import annotations
@@ -18,8 +19,9 @@ import nuspace
 import nustd.kv
 from nuspace.kernel.here import inside
 from nuspace.shapes import ROOT, Space
+from nuspace.utils.watch import follow_children
 from nuverse.progs import blocks
-from nuverse.progs.blocks.children import child_change, membership
+from nuverse.progs.blocks.children import child_change
 from nuverse.progs.parallel import serve
 
 
@@ -92,10 +94,40 @@ async def test_nothing_else_wakes_a_childs_arm(store, run):
     assert await _heard(store, run, child_change("a", 2), others) == 0
 
 
+async def _started(store, writes: list[nu.Nu]) -> list[str]:
+    """The cells of ``p`` whose run ``follow_children`` starts while ``writes`` land, after its first starts."""
+    starts: list[str] = []
+
+    @nu.host(base=nu.lang.ScalarAction, mutates=frozenset({0}))
+    def started(k):
+        starts.append(k)
+
+    follow = follow_children("p", lambda c: started(c) >> nu.Park(), exclude_planes=True)
+    task = asyncio.create_task(store.run(follow))
+    await asyncio.sleep(0.3)
+    first = len(starts)
+    for w in writes:
+        await do(store, w)
+    await asyncio.sleep(0.3)
+    task.cancel()
+    await asyncio.gather(task, return_exceptions=True)
+    return starts[first:]
+
+
 @pytest.mark.parametrize(
-    "op", ["add", "remove", "restore", "rename", "move", "link", "transfer out", "transfer in"]
+    ("op", "starts"),
+    [
+        ("add", ["n"]),
+        ("remove", []),
+        ("restore", ["a"]),
+        ("rename", []),
+        ("move", []),
+        ("link", ["z"]),
+        ("transfer out", []),
+        ("transfer in", ["z"]),
+    ],
 )
-async def test_each_write_to_the_list_wakes_membership_once(store, run, op):
+async def test_each_write_to_the_list_starts_only_the_child_it_brings(store, run, op, starts):
     if op == "restore":
         await do(store, nuspace.cell.remove(_a()))
     if op in ("transfer in", "link"):
@@ -110,10 +142,10 @@ async def test_each_write_to_the_list_wakes_membership_once(store, run, op):
         "transfer out": nuspace.cell.transfer(_a(), "q"),
         "transfer in": nuspace.cell.transfer(nuspace.Cell.from_entry(["root", "q", "z"]), "p"),
     }
-    assert await _heard(store, run, membership(), [writes[op]]) == 1
+    assert await _started(store, [writes[op]]) == starts
 
 
-async def test_a_childs_own_writes_and_its_execs_do_not_wake_membership(store, run):
+async def test_a_childs_own_writes_and_its_execs_start_nothing(store, run):
     quiet = [
         nuspace.cell.set_prog("a", SRC),
         nuspace.cell.set_meta("a", {"x": 1}),
@@ -122,7 +154,7 @@ async def test_a_childs_own_writes_and_its_execs_do_not_wake_membership(store, r
         nuspace.execs.stop(run, "a"),
         fixed.cell("k", SRC, id="deep"),
     ]
-    assert await _heard(store, run, membership(), quiet) == 0
+    assert await _started(store, quiet) == []
 
 
 # --- items and wake: a plane that keeps arms for its own source ------------------------------

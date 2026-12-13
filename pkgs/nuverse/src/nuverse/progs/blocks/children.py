@@ -1,4 +1,4 @@
-"""What the blocks read of the running plane's children: exec keys, who is out, what wakes them.
+"""What the blocks read of the running plane's children: exec keys, who is out, what wakes one.
 
 Each reads :class:`~nuspace.kernel.here.Here`: the blocks run inside a plane's
 ``cell_body``, under its run, in whatever process its prog runs.
@@ -12,7 +12,7 @@ from nuspace.kernel.here import Here, here_id
 from nuspace.shapes import Space
 
 
-__all__ = ["child_change", "depth", "key", "listed", "membership", "stopped_out"]
+__all__ = ["child_change", "depth", "key", "listed", "stopped_out"]
 
 
 def depth() -> nu.Int:
@@ -35,15 +35,6 @@ def stopped_out(child: nu.StrArg, depth: nu.IntArg) -> nu.Bool:
     at = key(child, depth)
     row = Space.execs[Here.run].cells[at]
     return row.stopped_at.exists().and_(ops.execs.live(Here.run, at).not_())
-
-
-def membership() -> nu.Nu:
-    """What moves the running plane's list of children: its ``Children.modified_at``, one key.
-
-    Stamped by every write to its entries: an add, a removal, a restore, a
-    move, a link, a transfer in or out, a rename. Never by a child's own slots.
-    """
-    return Space.entries[here_id()].modified_at.on_change()
 
 
 def child_change(child: nu.StrArg, depth: nu.IntArg) -> nu.Nu:
