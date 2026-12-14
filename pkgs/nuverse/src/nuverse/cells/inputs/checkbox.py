@@ -33,7 +33,7 @@ def _edit(item: Flag) -> nu.Nu:
 
 def out() -> nu.Nu:
     """The checkbox and its Config, for as long as the cell runs."""
-    return nu.tree.strip_forms(editor(state(Flag), _edit))
+    return editor(state(Flag), _edit)
 
 
 CELL = CellSpec(

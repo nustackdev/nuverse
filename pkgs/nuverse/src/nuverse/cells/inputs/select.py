@@ -61,18 +61,14 @@ def out() -> nu.Nu:
         options = nu.list(choice.options).fallback([])
         return CONTROL.set_options(options) >> OPTIONS_INPUT.set(options)
 
-    return nu.tree.strip_forms(
-        editor(
-            state(Text),
-            _edit,
-            first=seed >> show_options(),
-            also=(
-                nu.ReactEvery(
-                    OPTIONS_INPUT.on_change(), choice.options.set(nu.List(OPTIONS_INPUT))
-                ),
-                nu.ReactEvery(choice.options.on_change(), show_options()),
-            ),
-        )
+    return editor(
+        state(Text),
+        _edit,
+        first=seed >> show_options(),
+        also=(
+            nu.ReactEvery(OPTIONS_INPUT.on_change(), choice.options.set(nu.List(OPTIONS_INPUT))),
+            nu.ReactEvery(choice.options.on_change(), show_options()),
+        ),
     )
 
 

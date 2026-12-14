@@ -39,7 +39,7 @@ def _edit(item: Date) -> nu.Nu:
 
 def out() -> nu.Nu:
     """The date picker and its Config, for as long as the cell runs."""
-    return nu.tree.strip_forms(editor(state(Date), _edit))
+    return editor(state(Date), _edit)
 
 
 CELL = CellSpec(

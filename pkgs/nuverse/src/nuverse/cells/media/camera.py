@@ -110,16 +110,14 @@ def out() -> nu.Nu:
         return MODE.set(mode) >> PARTS.take.set_mode(mode) >> AGAIN.set_label(label)
 
     first = order(PARTS, ("shown", "again", "take", "bar", "note")) >> AGAIN.hide() >> apply()
-    return nu.tree.strip_forms(
-        editor(
-            lambda node: node,
-            lambda node: _taken(shot, node),
-            first=first,
-            also=(
-                nu.ReactEvery(MODE.on_change(), shot.mode.set(nu.ToStr(MODE))),
-                nu.ReactEvery(shot.mode.on_change(), apply()),
-            ),
-        )
+    return editor(
+        lambda node: node,
+        lambda node: _taken(shot, node),
+        first=first,
+        also=(
+            nu.ReactEvery(MODE.on_change(), shot.mode.set(nu.ToStr(MODE))),
+            nu.ReactEvery(shot.mode.on_change(), apply()),
+        ),
     )
 
 

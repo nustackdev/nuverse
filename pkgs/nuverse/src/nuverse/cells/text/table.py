@@ -75,7 +75,7 @@ def out() -> nu.Nu:
     )
     # sync places its own brackets, on the store its rows root at: State.
     grid = nustd.ui.table.sync(View.table, sheet.rows, sheet.order, sheet.columns, sort=sheet.sort)
-    return nu.tree.strip_forms(nuspace.atomic(seed) >> grid)
+    return nuspace.atomic(seed) >> grid
 
 
 CELL = CellSpec(

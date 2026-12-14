@@ -6,11 +6,16 @@ points it elsewhere by editing two lines.
 
 from __future__ import annotations
 
-import nu
+from typing import TYPE_CHECKING
+
 import nustd.ui.lens
 from nu.lang import UNSET, Unset
 from nuspace.specs import CellSpec
 from nuverse import installs
+
+
+if TYPE_CHECKING:
+    import nu
 
 
 __all__ = ["CELL", "out"]
@@ -25,9 +30,7 @@ def out(shape: type, prefix: nu.Ref | Unset | None = UNSET) -> nu.Nu:
             root; so does None, which lens cells made before UNSET still pass.
     """
     lens = nustd.ui.lens.LensRef("lens")
-    return nu.tree.strip_forms(
-        nustd.ui.lens.browse(lens, shape, prefix=UNSET if prefix is None else prefix)
-    )
+    return nustd.ui.lens.browse(lens, shape, prefix=UNSET if prefix is None else prefix)
 
 
 _SOURCE = f'''\

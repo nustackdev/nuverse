@@ -67,7 +67,7 @@ def out() -> nu.Nu:
         lambda made: nu.IfDo(nu.Str(made) == "", _make(held)),
         made=nuspace.atomic(held.fallback("")),
     )
-    return nu.tree.strip_forms(first >> nu.let(_shown, plane=nuspace.atomic(held)))
+    return first >> nu.let(_shown, plane=nuspace.atomic(held))
 
 
 CELL = CellSpec(

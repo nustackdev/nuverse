@@ -38,7 +38,7 @@ def _edit(item: Audio) -> nu.Nu:
 def out() -> nu.Nu:
     """The recorder, the kept sound and Config, for as long as the cell runs."""
     first = order(PARTS, ("shown", "take", "bar", "note"))
-    return nu.tree.strip_forms(editor(kept(Audio), _edit, first=first))
+    return editor(kept(Audio), _edit, first=first)
 
 
 CELL = CellSpec(
