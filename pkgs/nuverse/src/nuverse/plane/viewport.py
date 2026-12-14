@@ -1,6 +1,6 @@
 """Viewport: the plane's body on screen. ``Scroll`` and ``Screen``.
 
-With ``Scroll`` in the line a List's window slides on ``viewport.scrolled``
+With ``Scroll`` in the line a List's window grows on ``viewport.scrolled``
 (:mod:`.arrangement`). A prog that needs more reads and drives them on its
 own ref (``ref.viewport.scroll()``, ``on_scrolled()``, ``to_bottom()``).
 """

@@ -4,6 +4,7 @@ The full commit stream, every package. Newest first.
 
 ## Unreleased
 
+- List planes keep every loaded cell, loading more at the open end on scroll
 - A thousand-message chat demo, and big plane installs no longer stall the web
 - Tests follow drawings sitting under their run and desks read one at a time
 - Search hits land a page at a time as the scan goes
