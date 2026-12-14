@@ -162,7 +162,7 @@ def _run(store, plane: str, cell: str, browser: _Browser) -> asyncio.Task:
     """The cell, run as the kernel runs it, in its own task."""
 
     async def go() -> None:
-        rewrite = CellRoot(Shell.shell, "slot", cell)
+        rewrite = CellRoot(Shell.shell, "slot", "r", cell)
         load = (
             Space.nodes[cell]
             .prog.construct(scope={"plane": plane, "cell": cell})

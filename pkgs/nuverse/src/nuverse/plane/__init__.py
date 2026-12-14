@@ -10,7 +10,8 @@ A plane is a base, mixins by category and an executor
   ``gutter``), the ``executor``, and :meth:`Plane.build`, which checks the
   line and folds it.
 - Arrangement (:mod:`.arrangement`): :class:`List` or :class:`Layout`, at
-  most one. Layout keeps its rows in :class:`LayoutState`.
+  most one. List shows a :class:`Window` of the plane, Layout keeps its
+  rows in :class:`LayoutState`.
 - Membership (:mod:`.membership`): :class:`Add`, :class:`Remove`.
 - Viewport (:mod:`.viewport`): :class:`Scroll`, :class:`Screen`.
 - Executors (:mod:`.executors`): :func:`~.executors.supervise`,
@@ -30,11 +31,20 @@ from ._mixin import Category, Mixin, on_tab
 from .arrangement import (
     Arrangement,
     Layout,
+    LayoutHeld,
+    LayoutMarked,
+    LayoutPlaced,
     LayoutReconcile,
+    LayoutShown,
     LayoutState,
     LayoutSwapped,
     List,
+    Window,
+    held,
+    marked,
+    placed,
     reconcile,
+    shown,
     swapped,
 )
 from .base import Plane
@@ -52,7 +62,11 @@ __all__ = [
     "ChatPlane",
     "DocPlane",
     "Layout",
+    "LayoutHeld",
+    "LayoutMarked",
+    "LayoutPlaced",
     "LayoutReconcile",
+    "LayoutShown",
     "LayoutState",
     "LayoutSwapped",
     "List",
@@ -64,8 +78,13 @@ __all__ = [
     "Screen",
     "Scroll",
     "Viewport",
+    "Window",
     "executors",
+    "held",
+    "marked",
     "on_tab",
+    "placed",
     "reconcile",
+    "shown",
     "swapped",
 ]

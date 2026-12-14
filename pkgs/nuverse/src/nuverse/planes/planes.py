@@ -202,16 +202,24 @@ def _follow(at: nu.ObjectRef) -> nu.Nu:
     # whole table drew every row at bind, a level arm would ship each one a second time.
     p = nu.Str(at)
     again = nu.let(lambda r: TABLE_REF.set_row(p, r), r=nuspace.atomic(row(p)))
-    change = nu.OnAny(
-        nuspace.Space.entries[p].modified_at.on_change(),
-        nuspace.Space.nodes[p].icon.on_change(),
-    )
+    change = nu.OnAny(nuspace.plane.on_children_change(p), nuspace.Space.nodes[p].icon.on_change())
     return nu.ReactEvery(nuspace.atomic(change), lambda _: again)
 
 
 def listing(plane: nu.StrArg) -> nu.Nu:
-    """The ``planes`` cell: the top planes, whole when root's list moves, a row when its own list or icon does."""
-    listed = nuspace.atomic(nuspace.Space.entries[ROOT].modified_at.on_change())
+    """The ``planes`` cell: the top planes, whole when root's list moves, a row when its own list or icon does.
+
+    Root's list moves on a child added, removed, restored or transferred, a
+    reorder, or a rename (the rows show names).
+    """
+    entries = nuspace.Space.entries[ROOT].children
+    listed = nuspace.atomic(
+        nu.OnAny(
+            nuspace.plane.on_children_change(ROOT),
+            entries.on_order_change(),
+            entries.on_descendants_change("*", "name"),
+        )
+    )
     return nu.ParallelAsync(
         nu.Reconcile(listed, draw_listing()),
         nu.ReconcileLatestEach(nuspace.atomic(_top()), listed, _follow),

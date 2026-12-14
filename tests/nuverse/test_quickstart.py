@@ -54,7 +54,7 @@ def _level(plane: str) -> nu.Nu:
 
 async def _load(store, plane: str, cell: str) -> nu.Nu:
     """The cell's prog loaded as the kernel loads it for a tab: its ui under the cell's node."""
-    rewrite = CellRoot(Shell.shell, "slot", here_id())
+    rewrite = CellRoot(Shell.shell, "slot", "r", here_id())
     load = Space.nodes[cell].prog.construct(scope={"plane": plane, "cell": cell}).transform(rewrite)
     return await store.read(load)
 
@@ -95,8 +95,8 @@ def _dicts(browser: _Browser) -> list[dict]:
 
 
 def _path(frame: dict) -> tuple[str, ...]:
-    """The node a frame lands on, below the cell: its ref after ``shell/ui/<slot>/<cell>``."""
-    return tuple(frame["ref"][4:])
+    """The node a frame lands on, below the cell: its ref after ``shell/ui/<slot>/<run>/<cell>``."""
+    return tuple(frame["ref"][5:])
 
 
 def _first_seen(frames: list[dict]) -> list[tuple[str, ...]]:

@@ -17,12 +17,12 @@ class Executor:
 
     Attributes:
         requires: The mixins the plane's line must hold, checked at build.
-        paints_cells: It paints ``arrangement.cells`` itself (a slice it
-            runs), so ``List`` leaves the prop to it.
+        windowed: It runs the cells of ``List``'s window (:class:`~..arrangement.Window`),
+            so the window is read headless too.
     """
 
     requires: ClassVar[tuple[type, ...]] = ()
-    paints_cells: ClassVar[bool] = False
+    windowed: ClassVar[bool] = False
 
     def term(self, plane: type) -> nu.Nu:
         """The prog part that runs ``plane``'s children, on a tab and headless."""

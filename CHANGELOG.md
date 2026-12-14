@@ -4,6 +4,12 @@ The full commit stream, every package. Newest first.
 
 ## Unreleased
 
+- Tests follow drawings sitting under their run and desks read one at a time
+- Search hits land a page at a time as the scan goes
+- Chat planes run only the cells in their window, sliding both ways
+- A list plane shows and runs a sliding window of its cells
+- The planes and jobs lists wake on child changes, order and names
+- Supervise starts and ends one cell per change, whatever the plane holds
 - Follow nu renaming its context brackets to bind and unbind, no behaviour change
 - Planes build from presets that pick abilities per category, with a lazy web list
 - Expect a plane's lens to show prog_version, now that nodes carry no version

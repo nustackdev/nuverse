@@ -11,12 +11,13 @@ import nu
 from nu.lang import UNSET, Unset
 from nuspace import cell_body, ops
 from nuspace.kernel import lost_text
-from nuspace.kernel.here import Here
+from nuspace.kernel.here import Here, here_id
 from nuspace.ops.brackets import atomic
 from nuspace.shapes import EXIT_FAILED, Space
 from nuspace.utils.policies import report
+from nuspace.utils.watch import follow_children
 
-from .children import child_change, depth, key, listed, membership, stopped_out
+from .children import child_change, depth, key, listed, stopped_out
 from .placements import in_process
 
 
@@ -90,8 +91,8 @@ def supervise(
     place: Callable[..., nu.Nu] | None = None,
     *,
     env: nu.DictArg[str, object] | Unset = UNSET,
-    items: Callable[[], nu.List] = listed,
-    wake: Callable[[], nu.Nu] = membership,
+    items: Callable[[], nu.List] | Unset = UNSET,
+    wake: Callable[[], nu.Nu] | Unset = UNSET,
 ) -> nu.Nu:
     """Keep one isolated arm per live child of the running plane, keyed by ``(id, prog_version, token)``.
 
@@ -100,13 +101,14 @@ def supervise(
     child is cancelled, a stopped one ends and stays down. Each arm runs
     the child's ``cell_body`` where ``place`` puts it, isolated (:func:`arm`).
 
-    Two levels, both level flows with no re-checks: ``items`` on ``wake``,
-    by default the plane's children on its ``Children.modified_at``
-    (:func:`~.children.membership`), and per child its key on its own
-    ``prog_version`` and restart token (:func:`~.children.child_change`). So a child's edit wakes that child
+    Two levels. Which children: by default every live cell, followed one
+    child at a time (:func:`nuspace.utils.watch.follow_children`), so an
+    add, a removal, a restore or a transfer starts or ends that child only,
+    O(1) whatever the plane holds, and a rename or a move wakes nothing.
+    Per child: its key on its own ``prog_version`` and restart token
+    (:func:`~.children.child_change`), so a child's edit wakes that child
     only, and an exec starting or ending wakes nothing here. Never returns:
-    it ends only when the run is cancelled. Cost: a membership pass is
-    O(children); a child's wake a few point reads.
+    it ends only when the run is cancelled.
 
     Args:
         place: Where a child runs (:mod:`.placements`). None runs each
@@ -114,15 +116,20 @@ def supervise(
         env: Namespaces to override for the children, on top of the
             plane's own env (``Here.env``), which they inherit. Unset: the
             plane's own, as it is.
-        items: The ids to keep an arm for, read on every wake: a read, built
-            where the prog is built and run under ``Here``. Default: every
-            live cell (:func:`~.children.listed`). A plane that runs only
-            some of its cells (a window) passes its own.
-        wake: The subscription that says ``items`` may have moved. Default:
-            the plane's membership (:func:`~.children.membership`). An
-            ``items`` reading more than the plane's entries needs a wake
-            that fires on that too, or it goes stale.
+        items: A bounded set of ids to keep an arm for instead of every
+            live cell (a window), read again on every ``wake``: a read,
+            built where the prog is built and run under ``Here``. Given
+            with ``wake``. O(ids) a wake.
+        wake: The subscription that says ``items`` may have moved. Given
+            with ``items``. An ``items`` reading more than one value needs
+            a wake that fires on each, or it goes stale.
+
+    Raises:
+        TypeError: ``items`` or ``wake`` given without the other.
     """
+    if (items is UNSET) != (wake is UNSET):
+        msg = "supervise: give items and wake together, or neither"
+        raise TypeError(msg)
     placing = place or in_process
 
     def held(below: nu.ObjectRef) -> nu.Nu:
@@ -134,6 +141,8 @@ def supervise(
                 atomic(item(at, below)), atomic(child_change(at, below)), each
             )
 
+        if items is UNSET:
+            return follow_children(here_id(), child, exclude_planes=True)
         return nu.ReconcileLatestEach(atomic(items()), atomic(wake()), child)
 
     return nu.let(held, below=atomic(depth()))

@@ -115,7 +115,7 @@ async def _names(store, plane: str) -> list[str]:
 
 async def _run(store, plane: str, cell: str, browser: _Browser) -> asyncio.Task:
     """The cell's program run as the kernel runs it, inside its ``Here`` frame."""
-    rewrite = CellRoot(Shell.shell, "slot", cell)
+    rewrite = CellRoot(Shell.shell, "slot", "r", cell)
     load = Space.nodes[cell].prog.construct(scope={"plane": plane, "cell": cell}).transform(rewrite)
     term = nuspace.kernel.here.inside(
         await store.run(nuspace.atomic(load)), cell=nuspace.Cell.from_entry(["root", plane, cell])

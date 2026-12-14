@@ -135,7 +135,7 @@ async def test_a_plane_made_with_no_name_takes_a_generated_one(store):
 async def test_each_cell_loads_through_the_kernel_rewrites(store, source):
     await store.do(fixed.plane(ROOT, parallel.serve.async_.SOURCE, id="p"))
     await store.do(fixed.cell("p", source, id="c", fabrics=["ui"]))
-    rewrite = CellRoot(Shell.shell, "slot", here_id())
+    rewrite = CellRoot(Shell.shell, "slot", "r", here_id())
     load = Space.nodes["c"].prog.construct(scope={"plane": "p", "cell": "c"}).transform(rewrite)
     term = await store.read(load)
     assert isinstance(term, nu.Nu)

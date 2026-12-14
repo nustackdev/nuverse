@@ -232,9 +232,12 @@ def _running(at: nu.ObjectRef) -> nu.Nu:
 def listing(plane: nu.StrArg) -> nu.Nu:
     """The ``jobs`` cell: every job, drawn again when one is made, booted or supervised; a row when it runs."""
     # A job made or deleted here, one removed, moved or renamed, booted, or supervised.
+    entries = nuspace.Space.entries[plane].children
     changes = [
         JOBS.made.on_children_change(),
-        nuspace.Space.entries[plane].modified_at.on_change(),
+        nuspace.plane.on_children_change(plane),
+        entries.on_order_change(),
+        entries.on_descendants_change("*", "name"),
         init.boot_list().on_change(),
         supervisor.supervised().on_change(),
     ]
