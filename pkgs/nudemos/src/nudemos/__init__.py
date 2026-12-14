@@ -1,6 +1,7 @@
 """nudemos: the Nu demos as nuspace Planes.
 
 - :mod:`.counter`: a count ticking once a second, in its cell's state.
+- :mod:`.chat`: a thousand-message chat on the chat plane, only the window running.
 - :mod:`.sampled`: a kh57 series growing forever, charted from a sample.
 - :mod:`.tour`: the two above, nested under one plane.
 - :mod:`.movies`: a film base, every film and person its own live page.
@@ -34,6 +35,7 @@ def extension() -> Extension:
     from nuspace.specs import Extension
 
     from . import (
+        chat,
         counter,
         data,
         design,
@@ -52,6 +54,7 @@ def extension() -> Extension:
         planes=(
             tour.PLANE,
             counter.PLANE,
+            chat.PLANE,
             sampled.PLANE,
             movies.PLANE,
             mnist.PLANE,

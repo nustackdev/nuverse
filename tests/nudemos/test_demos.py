@@ -158,6 +158,7 @@ def test_discovery_finds_the_tour_and_the_demos():
     assert [p.name for p in ext.planes] == [
         "nudemos.tour",
         "nudemos.counter",
+        "nudemos.chat",
         "nudemos.sampled",
         "nudemos.movies",
         "nudemos.mnist",
@@ -186,7 +187,7 @@ def test_the_extension_loads_without_its_extras():
         [sys.executable, "-c", script], capture_output=True, text=True, timeout=60
     )
     assert done.returncode == 0, done.stderr
-    assert done.stdout.strip() == "12"
+    assert done.stdout.strip() == "13"
 
 
 @pytest.mark.parametrize("spec", SPECS, ids=lambda s: s.name)

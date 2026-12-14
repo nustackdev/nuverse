@@ -167,6 +167,37 @@ def cell(source: str, *, classes: Iterable[str] = WEB) -> CellInstall:
     return CellInstall(source, tuple(classes))
 
 
+def _runs(cells: Iterable[Cell]) -> list[list[Cell]]:
+    """``cells`` cut into runs in order, each run one source and one set of classes."""
+    runs: list[list[Cell]] = []
+    for c in cells:
+        if runs and (runs[-1][0].source, runs[-1][0].classes) == (c.source, c.classes):
+            runs[-1].append(c)
+        else:
+            runs.append([c])
+    return runs
+
+
+def _cells(pid: nu.Str, run: list[Cell]) -> nu.Nu:
+    """One run's cells, added in order: a loop over the names, so the term stays one add however long the run."""
+    first = run[0]
+
+    def one(name: nu.StrArg) -> nu.Nu:
+        return nuspace.cell.add(
+            pid,
+            first.source,
+            name=name,
+            classes=list(first.classes),
+            fabrics=_fabrics(first.classes),
+            skip_validation=True,
+            origin="spec",
+        )
+
+    if len(run) == 1:
+        return one(first.name)
+    return nu.ForEachDo(nu.List([c.name for c in run]), lambda name: one(nu.Str(name)))
+
+
 def _tree(
     spec: PlaneSpec,
     made: PlaneInstall,
@@ -204,18 +235,7 @@ def _tree(
             origin=origin,
         )
     ]
-    adds += [
-        nuspace.cell.add(
-            pid,
-            c.source,
-            name=c.name,
-            classes=list(c.classes),
-            fabrics=_fabrics(c.classes),
-            skip_validation=True,
-            origin="spec",
-        )
-        for c in cells
-    ]
+    adds += [_cells(pid, run) for run in _runs(cells)]
     steps = [nustd.kv.atomic(nu.Sequential(*adds))]
     steps += [
         child.install(child, parent=pid, name=UNSET, id_into=UNSET, name_into=UNSET)
