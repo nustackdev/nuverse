@@ -160,15 +160,17 @@ def out() -> nu.Nu:
 
     # Anything stored changed, here or in another tab: draw it all again.
     stored = (state.kind, state.left, state.right, state.base)
-    return nuspace.bracketed(
-        show()
-        >> nu.ParallelAsync(
-            nu.ReactEvery(Box.kind.on_change(), rekind()),
-            nu.ReactEvery(LEFT.unit.on_change(), picked(state.left, LEFT.unit)),
-            nu.ReactEvery(RIGHT.unit.on_change(), picked(state.right, RIGHT.unit)),
-            nu.ReactEvery(LEFT.amount.on_change(), typed(LEFT, left)),
-            nu.ReactEvery(RIGHT.amount.on_change(), typed(RIGHT, right)),
-            *(nu.ReactEvery(slot.on_change(), show()) for slot in stored),
+    return nu.tree.strip_forms(
+        nuspace.bracketed(
+            show()
+            >> nu.ParallelAsync(
+                nu.ReactEvery(Box.kind.on_change(), rekind()),
+                nu.ReactEvery(LEFT.unit.on_change(), picked(state.left, LEFT.unit)),
+                nu.ReactEvery(RIGHT.unit.on_change(), picked(state.right, RIGHT.unit)),
+                nu.ReactEvery(LEFT.amount.on_change(), typed(LEFT, left)),
+                nu.ReactEvery(RIGHT.amount.on_change(), typed(RIGHT, right)),
+                *(nu.ReactEvery(slot.on_change(), show()) for slot in stored),
+            )
         )
     )
 

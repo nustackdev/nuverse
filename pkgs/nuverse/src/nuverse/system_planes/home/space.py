@@ -208,4 +208,4 @@ def out() -> nu.Nu:
     """The cell's program: draw, then again whenever the info or the indexer's totals move."""
     totals = indexer.index().totals
     changes = nu.OnAny(Space.info.on_children_change(), totals.on_children_change())
-    return nu.Reconcile(atomic(changes), draw())
+    return nu.tree.strip_forms(nu.Reconcile(atomic(changes), draw()))

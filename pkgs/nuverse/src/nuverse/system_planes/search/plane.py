@@ -227,7 +227,9 @@ def run(request: Mapping[str, Mapping[str, Any]]) -> nu.Nu:
             continue
         kinds.append(_scan(kind, keywords))
     walked = nu.Sequential(*kinds) if kinds else nu.Noop()
-    return nu.TryCatch(walked, finally_=atomic(_found().finished_at.set(nustd.time.time())))
+    return nu.tree.strip_forms(
+        nu.TryCatch(walked, finally_=atomic(_found().finished_at.set(nustd.time.time())))
+    )
 
 
 _SOURCE = """\

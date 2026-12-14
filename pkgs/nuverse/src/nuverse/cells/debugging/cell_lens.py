@@ -53,7 +53,7 @@ def out(plane: nu.StrArg, cell: nu.StrArg, shape: type, at: Callable[[nu.Nu], nu
     cells_moved = nu.ReactEvery(
         nuspace.atomic(nuspace.plane.on_children_change(plane)), pick.set_options(options)
     )
-    return (
+    return nu.tree.strip_forms(
         pick.set_options(options) >> pick.set(first) >> nu.ParallelAsync(lens_on_pick, cells_moved)
     )
 

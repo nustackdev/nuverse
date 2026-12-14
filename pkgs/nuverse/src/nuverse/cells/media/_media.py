@@ -72,4 +72,4 @@ def cell(kind: type[nuspace.Entity], *, accept: str, empty: str, filled: str) ->
         filled: Its prompt once it holds one.
     """
     first = ORDER >> BAR.hide() >> DROP.set_accept(accept)
-    return editor(kept(kind), _edit(empty, filled), first=first)
+    return nu.tree.strip_forms(editor(kept(kind), _edit(empty, filled), first=first))

@@ -96,28 +96,30 @@ def out() -> nu.Nu:
         return slot.set(value) >> draw
 
     first = nu.IfDo(state.password.is_null(), draw)
-    return nuspace.bracketed(
-        first
-        >> Box.shown.password.set(nu.str(state.password))
-        >> Box.length.set(length)
-        >> CHARSET.upper.set(upper)
-        >> CHARSET.digits.set(digits)
-        >> CHARSET.symbols.set(symbols)
-        >> nu.ParallelAsync(
-            nu.ReactEvery(Box.shown.generate.on_click(), draw),
-            nu.ReactEvery(Box.length.on_change(), keep(state.length, nu.ToInt(Box.length))),
-            *(
-                nu.ReactEvery(toggle.on_change(), keep(slot, nu.ToBool(toggle)))
-                for toggle, slot in (
-                    (CHARSET.upper, state.upper),
-                    (CHARSET.digits, state.digits),
-                    (CHARSET.symbols, state.symbols),
-                )
-            ),
-            # Every tab shows the password the store holds.
-            nu.ReactEvery(
-                state.password.on_change(), Box.shown.password.set(nu.str(state.password))
-            ),
+    return nu.tree.strip_forms(
+        nuspace.bracketed(
+            first
+            >> Box.shown.password.set(nu.str(state.password))
+            >> Box.length.set(length)
+            >> CHARSET.upper.set(upper)
+            >> CHARSET.digits.set(digits)
+            >> CHARSET.symbols.set(symbols)
+            >> nu.ParallelAsync(
+                nu.ReactEvery(Box.shown.generate.on_click(), draw),
+                nu.ReactEvery(Box.length.on_change(), keep(state.length, nu.ToInt(Box.length))),
+                *(
+                    nu.ReactEvery(toggle.on_change(), keep(slot, nu.ToBool(toggle)))
+                    for toggle, slot in (
+                        (CHARSET.upper, state.upper),
+                        (CHARSET.digits, state.digits),
+                        (CHARSET.symbols, state.symbols),
+                    )
+                ),
+                # Every tab shows the password the store holds.
+                nu.ReactEvery(
+                    state.password.on_change(), Box.shown.password.set(nu.str(state.password))
+                ),
+            )
         )
     )
 

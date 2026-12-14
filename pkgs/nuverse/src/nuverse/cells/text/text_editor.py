@@ -45,7 +45,7 @@ def _edit(item: Text) -> nu.Nu:
 def out() -> nu.Nu:
     """The editor over the cell's text, for as long as the cell runs."""
     # Brackets placed per step: each read and each keystroke's write is its own.
-    return nuspace.bracketed(editing(state(Text), _edit))
+    return nu.tree.strip_forms(nuspace.bracketed(editing(state(Text), _edit)))
 
 
 CELL = CellSpec(

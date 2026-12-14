@@ -35,7 +35,7 @@ def _edit(item: Text) -> nu.Nu:
 
 def out() -> nu.Nu:
     """The text input and its Config, for as long as the cell runs."""
-    return editor(state(Text), _edit)
+    return nu.tree.strip_forms(editor(state(Text), _edit))
 
 
 CELL = CellSpec(

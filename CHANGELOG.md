@@ -4,6 +4,7 @@ The full commit stream, every package. Newest first.
 
 ## Unreleased
 
+- Plane, system and built-in cell progs drop their forms, compiling a fifth faster
 - Tests follow drawings sitting under their run and desks read one at a time
 - Search hits land a page at a time as the scan goes
 - Chat planes run only the cells in their window, sliding both ways

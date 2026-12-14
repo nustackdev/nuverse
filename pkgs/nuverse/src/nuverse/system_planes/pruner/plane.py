@@ -186,7 +186,7 @@ def catch_up() -> nu.Nu:
 
 def out() -> nu.Nu:
     """The pruner cell's program: wait :data:`SETTLE` seconds, then catch up, then the run ends."""
-    return nu.Delay(SETTLE) >> catch_up()
+    return nu.tree.strip_forms(nu.Delay(SETTLE) >> catch_up())
 
 
 # --- Made by its install tree ---------------------------------------------------------------------

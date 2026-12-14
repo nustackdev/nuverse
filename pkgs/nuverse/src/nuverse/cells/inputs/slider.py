@@ -45,7 +45,7 @@ def _edit(item: Number) -> nu.Nu:
 def out() -> nu.Nu:
     """The slider and its Config, for as long as the cell runs."""
     show, reactions = bounded(nuspace.Cell.from_entry(nuspace.Here.cell).state(Range), CONTROL)
-    return editor(state(Number), _edit, first=show, also=reactions)
+    return nu.tree.strip_forms(editor(state(Number), _edit, first=show, also=reactions))
 
 
 CELL = CellSpec(

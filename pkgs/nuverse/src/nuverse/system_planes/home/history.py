@@ -138,7 +138,10 @@ def _lists() -> nu.Nu:
 
 def out() -> nu.Nu:
     """The cell's program: the list, and one arm per tile drawn."""
-    return first() >> nu.ParallelAsync(
-        nu.Reconcile(atomic(_lists()), draw()),
-        nu.ReconcileLatestEach(atomic(shown()), atomic(_lists()), tiles),
+    return nu.tree.strip_forms(
+        first()
+        >> nu.ParallelAsync(
+            nu.Reconcile(atomic(_lists()), draw()),
+            nu.ReconcileLatestEach(atomic(shown()), atomic(_lists()), tiles),
+        )
     )

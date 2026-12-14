@@ -687,7 +687,9 @@ def _showing(at: nu.ObjectRef) -> nu.Nu:
 def out() -> nu.Nu:
     """Setup until the cell has an agent plane, then the chat on it."""
     held = nuspace.atomic(nu.Str(HELD.plane.fallback("")))
-    return nu.ReconcileLatest(held, nuspace.atomic(HELD.plane.on_change()), _showing)
+    return nu.tree.strip_forms(
+        nu.ReconcileLatest(held, nuspace.atomic(HELD.plane.on_change()), _showing)
+    )
 
 
 CELL = CellSpec(

@@ -160,7 +160,7 @@ def on_catalog(plane: str, build: Callable[[nu.Str], nu.Nu]) -> nu.Nu:
         here = nu.Str(base)
         return nuspace.atomic(shelves(here)) >> nuspace.bracketed(build(here))
 
-    return nu.let(landed, base=nuspace.atomic(base_of(plane)))
+    return nu.tree.strip_forms(nu.let(landed, base=nuspace.atomic(base_of(plane))))
 
 
 def on_page(plane: str, kind: str, build: Callable[[nu.Str, nu.Str], nu.Nu]) -> nu.Nu:

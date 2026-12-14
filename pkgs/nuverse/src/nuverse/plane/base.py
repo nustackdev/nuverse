@@ -182,4 +182,4 @@ class Plane:
         )
         body = running.term(cls)
         tabbed = cls._around(nu.ParallelAsync(body, ui), tab=True)
-        return nu.IfDo(on_tab(), tabbed, cls._around(body, tab=False))
+        return nu.tree.strip_forms(nu.IfDo(on_tab(), tabbed, cls._around(body, tab=False)))

@@ -10,6 +10,7 @@ reconcile: a child added or edited mid run waits for the next run.
 
 from __future__ import annotations
 
+import nu
 from nuverse.progs.blocks import dispatch, own_process
 
 from .named import Named
@@ -18,6 +19,11 @@ from .named import Named
 __all__ = ["async_", "multiproc"]
 
 
-async_ = Named("parallel.once.async", "once", "async_", dispatch)
+async_ = Named("parallel.once.async", "once", "async_", lambda: nu.tree.strip_forms(dispatch()))
 
-multiproc = Named("parallel.once.multiproc", "once", "multiproc", lambda: dispatch(own_process))
+multiproc = Named(
+    "parallel.once.multiproc",
+    "once",
+    "multiproc",
+    lambda: nu.tree.strip_forms(dispatch(own_process)),
+)

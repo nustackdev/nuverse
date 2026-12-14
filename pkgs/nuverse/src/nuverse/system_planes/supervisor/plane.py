@@ -198,7 +198,7 @@ def driver() -> nu.Nu:
     arms = nu.ReconcileLatestEach(
         atomic(listed), atomic(planes.on_children_change()), lambda p: _arm(nu.Str(p))
     )
-    return restarting(arms, NAME)
+    return nu.tree.strip_forms(restarting(arms, NAME))
 
 
 def install(spec: PlaneSpec | None = None, **placement: object) -> nu.Nu:

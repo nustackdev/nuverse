@@ -185,7 +185,7 @@ def out() -> nu.Nu:
         nu.ReactEvery(DROP.on_progress(), _moved),
         nu.ReactEvery(DROP.on_upload(), _landed),
     )
-    return nuspace.bracketed(order >> nu.ParallelAsync(_grid(), uploads))
+    return nu.tree.strip_forms(nuspace.bracketed(order >> nu.ParallelAsync(_grid(), uploads)))
 
 
 CELL = CellSpec(

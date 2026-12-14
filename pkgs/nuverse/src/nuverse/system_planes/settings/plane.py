@@ -222,7 +222,7 @@ def draw() -> nu.Nu:
 def out() -> nu.Nu:
     """The cell's program: draw, then again whenever the space's info or the roles move."""
     changes = nu.OnAny(Space.info.on_children_change(), Web.roles.on_children_change())
-    return nu.Reconcile(atomic(changes), draw())
+    return nu.tree.strip_forms(nu.Reconcile(atomic(changes), draw()))
 
 
 # --- Made by its install tree -------------------------------------------------------------------

@@ -298,7 +298,7 @@ def catch_up(*, specs: int = 0, limit: int = PAGE) -> nu.Nu:
 
 def out() -> nu.Nu:
     """The indexer cell's program: one catch up pass, then the run ends."""
-    return catch_up(specs=specs_installed())
+    return nu.tree.strip_forms(catch_up(specs=specs_installed()))
 
 
 # --- Made by its install tree -------------------------------------------------------------------

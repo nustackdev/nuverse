@@ -26,7 +26,9 @@ def out() -> nu.Nu:
     tile, n = nustd.ui.StatRef("seconds"), nuspace.Cell.from_entry(nuspace.Here.cell).state(Tick).n
     # One short commit per tick, never one held across the loop.
     step = nuspace.atomic(n.set(n.fallback(0) + 1) >> tile.set_value(nu.str(n)))
-    return tile.set_label("Seconds this plane was open") >> nu.ForeverDo(nu.DelayedDo(1.0, step))
+    return nu.tree.strip_forms(
+        tile.set_label("Seconds this plane was open") >> nu.ForeverDo(nu.DelayedDo(1.0, step))
+    )
 
 
 CELL = CellSpec(

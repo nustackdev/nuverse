@@ -357,9 +357,12 @@ def out() -> nu.Nu:
         Space.execs.on_descendants_change("*", "live", "*"),
         Space.execs.on_descendants_change("*", "failed", "*"),
     )
-    return first() >> nu.ParallelAsync(
-        nu.Reconcile(nu.OnAny(atomic(live), SWITCH.on_change()), draw() >> nu.Delay(GAP)),
-        nu.Reconcile(
-            nu.OnAny(atomic(runs.changes()), SWITCH.on_change()), recent() >> nu.Delay(runs.GAP)
-        ),
+    return nu.tree.strip_forms(
+        first()
+        >> nu.ParallelAsync(
+            nu.Reconcile(nu.OnAny(atomic(live), SWITCH.on_change()), draw() >> nu.Delay(GAP)),
+            nu.Reconcile(
+                nu.OnAny(atomic(runs.changes()), SWITCH.on_change()), recent() >> nu.Delay(runs.GAP)
+            ),
+        )
     )
