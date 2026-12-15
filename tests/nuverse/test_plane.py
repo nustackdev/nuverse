@@ -12,22 +12,18 @@ default placement), so their execs are the run's.
 from __future__ import annotations
 
 import asyncio
-import contextlib
-from typing import TYPE_CHECKING
 
 import pytest
 from _support import fixed
 from _support.made import MADE
+from _support.plane import SLOW, SRC, Tab, do, ran, running, started, until
 
 import nu
 import nuspace
 from nu.lang import wire
-from nuspace.kernel.here import inside
 from nuspace.shapes import ROOT, Space
 from nuspace.shapes.state import State
 from nuspace.web.refs.plane import here
-from nustd.ui.core import OP_NOTIFY, Frame, WsSession
-from nustd.ui.core.session import Session
 from nuverse.plane import (
     PRESETS,
     BoardPlane,
@@ -45,43 +41,11 @@ from nuverse.progs.blocks import own_process
 from nuverse.progs.parallel import serve
 
 
-if TYPE_CHECKING:
-    from collections.abc import AsyncIterator, Callable
-
-
 #: On both backends: in memory, and the space's sqlite files.
 STORES = ("memory", "sqlite")
 
-#: Twice the time a pass takes on a loaded machine; met early, it costs nothing.
-SLOW = 10.0
-
-SRC = "def out():\n    return nu.Noop()\n"
-
 #: What the browser names a cell it asks for, until the prog answers with its id.
 TOKEN = "t1"  # noqa: S105
-
-
-def env(slot: str = "left") -> dict:
-    """The env nav gives the run of ``p`` in ``slot``."""
-    return {"web": {"sid": "tab-1", "slot": slot, "plane": "p"}}
-
-
-def at(run: str, slot: str = "left") -> tuple[str, ...]:
-    """Where ``p``'s PlaneRef sits in ``slot`` for ``run``."""
-    return ("shell", "ui", slot, run, "p")
-
-
-def applied(held: list[str], op: str, w: dict) -> list[str]:
-    """One List op applied as the browser applies it (``nuspace``'s wire contract)."""
-    if op == "clear":
-        return []
-    ids = list(w["ids"])
-    kept = [i for i in held if i not in ids]
-    if op == "remove":
-        return kept
-    after = w["after"]
-    spot = 0 if after == "" else kept.index(after) + 1
-    return kept[:spot] + ids + kept[spot:]
 
 
 def cell(c: str) -> dict:
@@ -93,107 +57,12 @@ def strip(*columns: list[str]) -> dict:
     return {"kind": "strip", "columns": [{"cells": c, "share": share} for c in columns]}
 
 
-class Tab(WsSession):
-    """A tab with no socket: frames kept, events fired by hand, reads answered by none.
-
-    One run draws on it (``run``, set by :func:`running`).
-    """
-
-    def __init__(self) -> None:
-        super().__init__(ws=None)
-        self.frames: list[Frame] = []
-        self.run = ""
-
-    async def send(self, frame: Frame) -> None:
-        self.frames.append(frame)
-
-    def mine(self, f: Frame, slot: str) -> bool:
-        return tuple(f.ref) == at(self.run, slot)
-
-    def event(self, slot: str, event: str, **fields: object) -> None:
-        """One PlaneRef event, as the browser emits it."""
-        payload = {"event": event, **fields}
-        self._dispatch(Frame(OP_NOTIFY, ref=at(self.run, slot), payload=payload))
-
-    def props(self, slot: str = "left") -> dict:
-        """The PlaneRef's props as the browser holds them: every write merged, by key."""
-        out: dict = {}
-        for f in self.frames:
-            if f.op == "write" and self.mine(f, slot):
-                out |= f.payload
-        return out
-
-    def writes(self, slot: str = "left") -> list[dict]:
-        return [f.payload for f in self.frames if f.op == "write" and self.mine(f, slot)]
-
-    def sent(self, op: str) -> list[dict]:
-        return [f.payload for f in self.frames if f.op == op]
-
-    def ops(self, slot: str = "left") -> list[tuple[str, dict]]:
-        """A List's ops in order: ``(insert|remove|clear, payload)``."""
-        names = {"arrangement.insert", "arrangement.remove", "arrangement.clear"}
-        return [
-            (f.op.split(".")[1], f.payload)
-            for f in self.frames
-            if f.op in names and self.mine(f, slot)
-        ]
-
-    def ids(self, slot: str = "left") -> list[str] | None:
-        """A List's ids as the browser holds them; None before its first op."""
-        held: list[str] | None = None
-        for op, w in self.ops(slot):
-            held = applied(held or [], op, w)
-        return held
-
-    async def heard(self, event: str, slot: str = "left") -> None:
-        """Until the prog listens to ``event``: the browser sends nothing before."""
-        await until(lambda: (at(self.run, slot), event) in self._watching)
-
-
-async def until(ok: Callable[[], object]) -> None:
-    loop = asyncio.get_running_loop()
-    deadline = loop.time() + SLOW
-    while not ok():
-        assert loop.time() < deadline, "timed out"
-        await asyncio.sleep(0.02)
-
-
-async def do(store, term: nu.Nu) -> object:
-    return await store.run(nuspace.atomic(term))
-
-
 @pytest.fixture
 async def p(store) -> str:
     """Plane ``p``, cells ``a`` and ``b``, and a started run of it: the run's id."""
     await do(store, fixed.plane(ROOT, serve.async_.SOURCE, id="p", name="p"))
     await do(store, fixed.cell("p", SRC, id="a") >> fixed.cell("p", SRC, id="b"))
-    r = await store.made(nuspace.atomic(nuspace.run.add(nuspace.Cell.from_id("p"), into=MADE)))
-    await do(store, nuspace.run.start(r))
-    return r
-
-
-async def another(store) -> str:
-    """One more started run of ``p``: another slot's."""
-    r = await store.made(nuspace.atomic(nuspace.run.add(nuspace.Cell.from_id("p"), into=MADE)))
-    await do(store, nuspace.run.start(r))
-    return r
-
-
-@contextlib.asynccontextmanager
-async def running(
-    store, run: str, prog: nu.Nu, tab: Tab | None, slot: str | None = "left"
-) -> AsyncIterator[asyncio.Task]:
-    """``prog`` as ``p``'s, in ``slot`` on ``tab`` (no slot: headless, nothing bound), until the block ends."""
-    held = inside(prog, cell=nuspace.Cell.from_id("p"), run=run, env=env(slot) if slot else {})
-    if tab is not None:
-        tab.run = run
-    ctx = store.ctx if tab is None else store.ctx.bind(Session, tab)
-    task = asyncio.create_task(nu.arun(held, ctx))
-    try:
-        yield task
-    finally:
-        task.cancel()
-        await asyncio.gather(task, return_exceptions=True)
+    return await started(store)
 
 
 def rows() -> nu.Nu:
@@ -204,17 +73,6 @@ def rows() -> nu.Nu:
 def removed() -> nu.Nu:
     """The removed cells Layout's rows on ``p`` keep at their spots."""
     return nuspace.Cell.from_id("p").state(LayoutState).removed.fallback([])
-
-
-async def ran(store, run: str, want: list[str]) -> list[str]:
-    """The cells the run has an exec for, once they are ``want`` or the wait is over."""
-    loop = asyncio.get_running_loop()
-    deadline = loop.time() + SLOW
-    while True:
-        got = sorted(await store.read(Space.execs[run].cells.keys().to_list()))
-        if got == sorted(want) or loop.time() > deadline:
-            return got
-        await asyncio.sleep(0.05)
 
 
 # --- The class line -------------------------------------------------------------------------
@@ -445,7 +303,7 @@ async def test_two_runs_of_one_plane_share_its_rows_through_state(store, p):
     left, right = Tab(), Tab()
     async with (
         running(store, p, DocPlane.build(), left, "left"),
-        running(store, await another(store), DocPlane.build(), right, "right"),
+        running(store, await started(store), DocPlane.build(), right, "right"),
     ):
         await left.heard("arrangement.reorder", "left")
         await until(lambda: "arrangement.rows" in right.props("right"))

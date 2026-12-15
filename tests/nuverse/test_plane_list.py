@@ -11,12 +11,10 @@ every edge case is checked without a tab.
 from __future__ import annotations
 
 import asyncio
-import contextlib
-from typing import TYPE_CHECKING
 
 import pytest
 from _support import fixed
-from _support.made import MADE
+from _support.plane import SLOW, SRC, Tab, do, ran, running, started, until
 
 import nu
 import nuspace
@@ -26,27 +24,16 @@ from nuspace.shapes import ROOT, Space
 from nuspace.web.refs.plane import here
 from nuspace.web.refs.plane.arrangement import ENABLED as ARRANGEMENT_ENABLED
 from nuspace.web.refs.plane.arrangement import END, KIND, LAZY_ENABLED, NEAR_EDGE, START
-from nustd.ui.core import OP_NOTIFY, Frame, WsSession
-from nustd.ui.core.session import Session
 from nuverse.plane import Plane, arrangement, executors, membership, viewport
 from nuverse.plane.arrangement import Window, window_ids
 from nuverse.plane.arrangement.list import _loaded
 
 
-if TYPE_CHECKING:
-    from collections.abc import AsyncIterator, Callable
-
-
 #: On both backends: in memory, and the space's sqlite files.
 STORES = ("memory", "sqlite")
 
-#: Twice the time a pass takes on a loaded machine; met early, it costs nothing.
-SLOW = 10.0
-
 #: Long enough for a pass that should not happen to have happened.
 QUIET = 0.3
-
-SRC = "def out():\n    return nu.Noop()\n"
 
 #: A cell that runs until it is cancelled.
 LONG = "import nu\n\n\ndef out():\n    return nu.ForeverDo(nu.Delay(1.0))\n"
@@ -84,103 +71,6 @@ class Running(Following):
     executor = executors.web.lazy_list()
 
 
-# --- A tab with no socket -------------------------------------------------------------------
-
-
-def env(slot: str = "left") -> dict:
-    return {"web": {"sid": "tab-1", "slot": slot, "plane": "p"}}
-
-
-def at(run: str, slot: str = "left") -> tuple[str, ...]:
-    return ("shell", "ui", slot, run, "p")
-
-
-def applied(held: list[str], op: str, w: dict) -> list[str]:
-    """One List op applied as the browser applies it (``nuspace``'s wire contract)."""
-    if op == "clear":
-        return []
-    ids = list(w["ids"])
-    kept = [i for i in held if i not in ids]
-    if op == "remove":
-        return kept
-    after = w["after"]
-    spot = 0 if after == "" else kept.index(after) + 1
-    return kept[:spot] + ids + kept[spot:]
-
-
-class Tab(WsSession):
-    """A tab with no socket: frames kept, events fired by hand. One run draws on it."""
-
-    def __init__(self) -> None:
-        super().__init__(ws=None)
-        self.frames: list[Frame] = []
-        self.run = ""
-
-    async def send(self, frame: Frame) -> None:
-        self.frames.append(frame)
-
-    def mine(self, f: Frame, slot: str) -> bool:
-        return tuple(f.ref) == at(self.run, slot)
-
-    def near(self, edge: str, slot: str = "left") -> None:
-        """The view came near ``edge`` of what the browser holds: one ``arrangement.near_edge``."""
-        payload = {"event": NEAR_EDGE, "edge": edge}
-        self._dispatch(Frame(OP_NOTIFY, ref=at(self.run, slot), payload=payload))
-
-    def props(self, slot: str = "left") -> dict:
-        out: dict = {}
-        for f in self.frames:
-            if f.op == "write" and self.mine(f, slot):
-                out |= f.payload
-        return out
-
-    def ops(self, slot: str = "left") -> list[tuple[str, dict]]:
-        """The List's ops in order: ``(insert|remove|clear, payload)``."""
-        names = {"arrangement.insert", "arrangement.remove", "arrangement.clear"}
-        return [
-            (f.op.split(".")[1], f.payload)
-            for f in self.frames
-            if f.op in names and self.mine(f, slot)
-        ]
-
-    def ids(self, slot: str = "left") -> list[str] | None:
-        """The List's ids as the browser holds them; None before its first op."""
-        held: list[str] | None = None
-        for op, w in self.ops(slot):
-            held = applied(held or [], op, w)
-        return held
-
-    def since(self, n: int, slot: str = "left") -> list[str]:
-        """The names of the ops from op ``n`` on."""
-        return [op for op, _ in self.ops(slot)[n:]]
-
-    def hears(self, event: str, slot: str = "left") -> bool:
-        return (at(self.run, slot), event) in self._watching
-
-    async def heard(self, event: str, slot: str = "left") -> None:
-        """Until the prog listens to ``event``: the browser sends nothing before."""
-        await until(lambda: self.hears(event, slot))
-
-
-async def until(ok: Callable[[], object]) -> None:
-    loop = asyncio.get_running_loop()
-    deadline = loop.time() + SLOW
-    while not ok():
-        assert loop.time() < deadline, "timed out"
-        await asyncio.sleep(0.02)
-
-
-async def do(store, term: nu.Nu) -> object:
-    return await store.run(nuspace.atomic(term))
-
-
-async def started(store) -> str:
-    """A started run of ``p``: its id."""
-    r = await store.made(nuspace.atomic(nuspace.run.add(nuspace.Cell.from_id("p"), into=MADE)))
-    await do(store, nuspace.run.start(r))
-    return r
-
-
 @pytest.fixture
 async def p(store) -> str:
     """Plane ``p``, cells ``a`` and ``b``, and a started run of it: the run's id."""
@@ -194,36 +84,6 @@ async def cells(store, n: int, src: str = SRC) -> list[str]:
     ids = [f"c{i}" for i in range(n)]
     await do(store, nu.Sequential(*(fixed.cell("p", src, id=c) for c in ids)))
     return ["a", "b", *ids]
-
-
-@contextlib.asynccontextmanager
-async def running(
-    store, run: str, line: type[Plane], tab: Tab | None, slot: str | None = "left"
-) -> AsyncIterator[asyncio.Task]:
-    """``line``'s prog as ``p``'s, in ``slot`` on ``tab`` (no slot: headless), until the block ends."""
-    held = inside(
-        line.build(), cell=nuspace.Cell.from_id("p"), run=run, env=env(slot) if slot else {}
-    )
-    if tab is not None:
-        tab.run = run
-    ctx = store.ctx if tab is None else store.ctx.bind(Session, tab)
-    task = asyncio.create_task(nu.arun(held, ctx))
-    try:
-        yield task
-    finally:
-        task.cancel()
-        await asyncio.gather(task, return_exceptions=True)
-
-
-async def ran(store, run: str, want: list[str]) -> list[str]:
-    """The cells the run has an exec for, once they are ``want`` or the wait is over."""
-    loop = asyncio.get_running_loop()
-    deadline = loop.time() + SLOW
-    while True:
-        got = sorted(await store.read(Space.execs[run].cells.keys().to_list()))
-        if got == sorted(want) or loop.time() > deadline:
-            return got
-        await asyncio.sleep(0.05)
 
 
 async def attempts(store, run: str) -> dict[str, str]:
@@ -391,7 +251,7 @@ def test_the_settings_default_to_every_cell_a_window_of_sixty_and_a_page_of_twen
 
 async def _first_paint(store, run: str, line: type[Plane]) -> dict:
     tab = Tab()
-    async with running(store, run, line, tab):
+    async with running(store, run, line.build(), tab):
         await until(lambda: LAZY_ENABLED in tab.props())
         return tab.props()
 
@@ -445,7 +305,7 @@ def test_a_windowed_executor_needs_a_lazy_list():
 async def test_a_list_that_is_not_lazy_ships_every_cell_by_change(store, p):
     every = await cells(store, 4)  # a b c0 .. c3: past its window of two
     tab = Tab()
-    async with running(store, p, Every, tab):
+    async with running(store, p, Every.build(), tab):
         await until(lambda: tab.ids() == every)
         assert tab.ops()[0] == ("clear", {})
         assert await ran(store, p, every) == sorted(every)
@@ -481,7 +341,7 @@ async def test_a_list_that_is_not_lazy_starts_empty_and_fills(store):
     await do(store, fixed.plane(ROOT, SRC, id="p", name="p"))
     run = await started(store)
     tab = Tab()
-    async with running(store, run, Every, tab):
+    async with running(store, run, Every.build(), tab):
         await until(lambda: tab.ids() == [])
         await do(store, fixed.cell("p", SRC, id="a"))
         await until(lambda: tab.ids() == ["a"])
@@ -493,7 +353,7 @@ async def test_a_list_that_is_not_lazy_starts_empty_and_fills(store):
 async def test_a_lazy_list_starts_at_its_oldest_cells_without_follow(store, p):
     every = await cells(store, 4)
     tab = Tab()
-    async with running(store, p, Lazy, tab):
+    async with running(store, p, Lazy.build(), tab):
         await until(lambda: tab.ids() == every[:2])
         await tab.heard(NEAR_EDGE)
         # An append past the window ships nothing.
@@ -506,7 +366,7 @@ async def test_a_lazy_list_starts_at_its_oldest_cells_without_follow(store, p):
 async def test_a_lazy_list_starts_at_its_newest_cells_with_follow_and_an_append_lands(store, p):
     every = await cells(store, 4)
     tab = Tab()
-    async with running(store, p, Following, tab):
+    async with running(store, p, Following.build(), tab):
         await until(lambda: tab.ids() == every[-3:])
         n = len(tab.ops())
         await do(store, fixed.cell("p", SRC, id="n"))
@@ -517,7 +377,7 @@ async def test_a_lazy_list_starts_at_its_newest_cells_with_follow_and_an_append_
 async def test_a_lazy_list_grows_newer_by_a_page_per_ask_until_the_end(store, p):
     every = await cells(store, 5)  # a b c0 .. c4: seven
     tab = Tab()
-    async with running(store, p, Lazy, tab):
+    async with running(store, p, Lazy.build(), tab):
         await until(lambda: tab.ids() == every[:2])
         await tab.heard(NEAR_EDGE)
         n = len(tab.ops())
@@ -539,7 +399,7 @@ async def test_a_lazy_list_grows_newer_by_a_page_per_ask_until_the_end(store, p)
 async def test_a_following_list_grows_older_by_a_page_per_ask_until_the_first(store, p):
     every = await cells(store, 6)  # a b c0 .. c5: eight
     tab = Tab()
-    async with running(store, p, Following, tab):
+    async with running(store, p, Following.build(), tab):
         await until(lambda: tab.ids() == every[-3:])
         await tab.heard(NEAR_EDGE)
         n = len(tab.ops())
@@ -562,7 +422,7 @@ async def test_a_following_list_grows_older_by_a_page_per_ask_until_the_first(st
 async def test_asks_landing_together_each_load_a_page(store, p):
     every = await cells(store, 6)  # eight
     tab = Tab()
-    async with running(store, p, Following, tab):
+    async with running(store, p, Following.build(), tab):
         await until(lambda: tab.ids() == every[-3:])
         await tab.heard(NEAR_EDGE)
         tab.near(START)
@@ -576,7 +436,7 @@ async def test_a_lazy_list_needs_no_scroll(store, p):
     every = await cells(store, 2)
     tab = Tab()
     assert not issubclass(Following, viewport.Scroll)
-    async with running(store, p, Following, tab):
+    async with running(store, p, Following.build(), tab):
         await until(lambda: tab.ids() == every[-3:])
         await tab.heard(NEAR_EDGE)
         assert not tab.hears("viewport.scrolled")
@@ -589,7 +449,7 @@ async def test_a_lazy_list_refills_its_window_on_a_remove_and_a_restore_comes_ba
 ):
     await cells(store, 3)  # a b c0 c1 c2
     tab = Tab()
-    async with running(store, p, Lazy, tab):
+    async with running(store, p, Lazy.build(), tab):
         await until(lambda: tab.ids() == ["a", "b"])
         n = len(tab.ops())
         await do(store, nuspace.cell.remove(nuspace.Cell.from_entry(["root", "p", "a"])))
@@ -603,7 +463,7 @@ async def test_a_lazy_list_refills_its_window_on_a_remove_and_a_restore_comes_ba
 async def test_a_following_list_keeps_what_it_loaded_as_cells_append(store, p):
     every = await cells(store, 4)
     tab = Tab()
-    async with running(store, p, Following, tab):
+    async with running(store, p, Following.build(), tab):
         await until(lambda: tab.ids() == every[-3:])
         await tab.heard(NEAR_EDGE)
         tab.near(START)
@@ -618,8 +478,8 @@ async def test_a_lazy_lists_window_is_its_runs_own(store, p):
     every = await cells(store, 3)
     left, right = Tab(), Tab()
     async with (
-        running(store, p, Following, left, "left"),
-        running(store, await started(store), Following, right, "right"),
+        running(store, p, Following.build(), left, "left"),
+        running(store, await started(store), Following.build(), right, "right"),
     ):
         await until(lambda: right.ids("right") == every[-3:])
         await left.heard(NEAR_EDGE, "left")
@@ -635,7 +495,7 @@ async def test_a_lazy_lists_window_is_its_runs_own(store, p):
 async def test_headless_a_lazy_list_runs_its_newest_window_and_paints_nothing(store, p):
     every = await cells(store, 5)
     tab = Tab()
-    async with running(store, p, Running, tab, slot=None):
+    async with running(store, p, Running.build(), tab, slot=None):
         assert await ran(store, p, every[-3:]) == sorted(every[-3:])
         await asyncio.sleep(QUIET)
         assert await ran(store, p, every[-3:]) == sorted(every[-3:])
@@ -645,7 +505,7 @@ async def test_headless_a_lazy_list_runs_its_newest_window_and_paints_nothing(st
 async def test_a_lazy_list_keeps_its_loaded_cells_running_as_more_load(store, p):
     every = await cells(store, 4, LONG)  # a b c0 .. c3; a and b end at once
     tab = Tab()
-    async with running(store, p, Running, tab):
+    async with running(store, p, Running.build(), tab):
         await until(lambda: tab.ids() == every[-3:])
         await until_live(store, p, every, every[-3:])
         old = await attempts(store, p)

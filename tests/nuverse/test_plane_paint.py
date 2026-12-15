@@ -16,11 +16,9 @@ from typing import TYPE_CHECKING
 
 import pytest
 from _support import fixed
-from _support.made import MADE
+from _support.plane import SRC, Tab, do, running, started, until
 
 import nu
-import nuspace
-from nuspace.kernel.here import inside
 from nuspace.shapes import ROOT
 from nuspace.web.refs.plane.membership import ADD_ENABLED, REMOVE_ENABLED
 from nuspace.web.refs.plane.viewport import (
@@ -30,8 +28,6 @@ from nuspace.web.refs.plane.viewport import (
     SCROLL_ENABLED,
     VIRTUALIZE_ENABLED,
 )
-from nustd.ui.core import Frame, WsSession
-from nustd.ui.core.session import Session
 from nuverse.plane import (
     BoardPlane,
     ChatPlane,
@@ -47,16 +43,8 @@ from nuverse.plane.viewport import Viewport
 
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncIterator, Callable
+    from collections.abc import AsyncIterator
 
-
-#: Twice the time a paint takes on a loaded machine; met early, it costs nothing.
-SLOW = 10.0
-
-SRC = "def out():\n    return nu.Noop()\n"
-
-#: The env nav gives a run of ``p`` in a slot of a tab.
-ENV = {"web": {"sid": "tab-1", "slot": "left", "plane": "p"}}
 
 #: Each viewport switch and the mixin that turns it on.
 VIEWPORT = {
@@ -80,60 +68,21 @@ def ids(line: tuple[type, ...]) -> str:
     return "+".join(m.__name__ for m in line)
 
 
-class Tab(WsSession):
-    """A tab with no socket: frames kept in order, reads answered by none."""
-
-    def __init__(self) -> None:
-        super().__init__(ws=None)
-        self.frames: list[Frame] = []
-
-    async def send(self, frame: Frame) -> None:
-        self.frames.append(frame)
-
-    def writes(self) -> list[dict]:
-        return [f.payload for f in self.frames if f.op == "write"]
-
-    def props(self) -> dict:
-        """The props as the browser holds them: every write merged, by key."""
-        out: dict = {}
-        for w in self.writes():
-            out |= w
-        return out
-
-    def follows(self) -> list[dict]:
-        return [f.payload for f in self.frames if f.op == FOLLOW]
-
-
-async def until(ok: Callable[[], object]) -> None:
-    loop = asyncio.get_running_loop()
-    deadline = loop.time() + SLOW
-    while not ok():
-        assert loop.time() < deadline, "timed out"
-        await asyncio.sleep(0.02)
-
-
 @pytest.fixture
 async def p(store) -> str:
     """Plane ``p``, cells ``a`` and ``b``, and a started run of it: the run's id."""
-    await store.run(nuspace.atomic(fixed.plane(ROOT, SRC, id="p", name="p")))
-    await store.run(nuspace.atomic(fixed.cell("p", SRC, id="a") >> fixed.cell("p", SRC, id="b")))
-    r = await store.made(nuspace.atomic(nuspace.run.add(nuspace.Cell.from_id("p"), into=MADE)))
-    await store.run(nuspace.atomic(nuspace.run.start(r)))
-    return r
+    await do(store, fixed.plane(ROOT, SRC, id="p", name="p"))
+    await do(store, fixed.cell("p", SRC, id="a") >> fixed.cell("p", SRC, id="b"))
+    return await started(store)
 
 
 @contextlib.asynccontextmanager
 async def drawn(store, run: str, plane: type[Plane]) -> AsyncIterator[Tab]:
     """``plane`` built and run as ``p``'s in a slot of a tab, until its first paint is all there."""
     tab = Tab()
-    prog = inside(plane.build(), cell=nuspace.Cell.from_id("p"), run=run, env=ENV)
-    task = asyncio.create_task(nu.arun(prog, store.ctx.bind(Session, tab)))
-    try:
+    async with running(store, run, plane.build(), tab) as task:
         await until(lambda: SCROLL_ENABLED in tab.props() or task.done())
         yield tab
-    finally:
-        task.cancel()
-        await asyncio.gather(task, return_exceptions=True)
 
 
 def line_of(*mixins: type, **attrs: object) -> type[Plane]:
@@ -235,14 +184,9 @@ async def test_follow_sends_bottom_once_after_the_switches_and_only_when_in_the_
 async def test_a_line_with_no_viewport_mixin_paints_no_viewport_switch(store, p):
     cls = line_of(membership.Add)
     tab = Tab()
-    prog = inside(cls.build(), cell=nuspace.Cell.from_id("p"), run=p, env=ENV)
-    task = asyncio.create_task(nu.arun(prog, store.ctx.bind(Session, tab)))
-    try:
+    async with running(store, p, cls.build(), tab):
         await until(lambda: ADD_ENABLED in tab.props())
         await asyncio.sleep(0.1)
-    finally:
-        task.cancel()
-        await asyncio.gather(task, return_exceptions=True)
     assert not VIEWPORT.keys() & tab.props().keys()
     assert tab.follows() == []
 
