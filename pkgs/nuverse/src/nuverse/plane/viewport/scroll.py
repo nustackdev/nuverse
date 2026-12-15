@@ -1,8 +1,8 @@
 """``Scroll``: the prog reads and drives the body's scroll.
 
-With ``Scroll`` in the line a List's window grows on ``viewport.scrolled``
-(:mod:`nuverse.plane.arrangement.list`). A prog that needs more reads and drives it on
-its own ref (``ref.viewport.scroll()``, ``on_scrolled()``, ``to_bottom()``).
+Turns on ``viewport.scrolled`` reports and the scroll commands; a prog
+reads and drives them on its own ref (``ref.viewport.scroll()``,
+``on_scrolled()``, ``to_bottom()``). Nothing else in the line needs it.
 """
 
 from __future__ import annotations
