@@ -4,6 +4,15 @@ The full commit stream, every package. Newest first.
 
 ## Unreleased
 
+- A list that follows the bottom starts its cells from the bottom, nearest the view first
+- A lists demo puts numbered cells on short, lazy and virtualized list planes
+- A list says it starts at the newest cells under a clearer name
+- Plane tests share one tab harness instead of a copy per file
+- Scroll docs no longer claim it grows a list's window
+- List planes show every cell, or lazily a window growing a page per edge
+- Paint tests cover a lazy list run by the windowed executor
+- Planes can virtualize their view and follow the newest cell, scroll not needed
+- Plane abilities sit one per module, grouped by category
 - List planes keep every loaded cell, loading more at the open end on scroll
 - A thousand-message chat demo, and big plane installs no longer stall the web
 - Tests follow drawings sitting under their run and desks read one at a time

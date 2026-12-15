@@ -1,4 +1,4 @@
-"""Membership: which cells the plane holds. ``Add`` and ``Remove``, each needing an arrangement.
+"""``Add``: new cells, each needing an arrangement.
 
 Under List an add is structural: the browser sends SpaceRef ``create``
 with an anchor and the core makes it there, so the prog hears nothing.
@@ -6,11 +6,8 @@ Under Layout an add writes the space and the rows both, so it goes to the
 more specific owner, the prog: ``membership.add {token, at, spec?}``, ``at``
 the whole rows with ``token`` where the cell goes. The prog appends the
 cell (the core create, as SpaceRef's), puts the id where the token sits
-(:func:`~.arrangement.swapped`), writes State and answers
-``membership.added``. Remove is SpaceRef always: once the core says the
-cell was removed, Layout's healer marks it removed at its spot in the rows
-(painted out, back there on restore), and takes it out once it leaves the
-plane.
+(:func:`~nuverse.plane.arrangement.swapped`), writes State and answers
+``membership.added``.
 """
 
 from __future__ import annotations
@@ -24,15 +21,15 @@ from nuspace.ops.brackets import atomic
 from nuspace.utils import policies
 from nuspace.web.ops.space import create
 
-from ._mixin import Category
-from .arrangement import Layout, LayoutHeld, LayoutReconcile, LayoutState, LayoutSwapped
+from ..arrangement.layout import Layout, LayoutHeld, LayoutReconcile, LayoutState, LayoutSwapped
+from .base import Membership
 
 
 if TYPE_CHECKING:
     from nuspace.web.refs.plane import PlaneRef
 
 
-__all__ = ["Add", "Membership", "Remove", "add"]
+__all__ = ["Add", "add"]
 
 
 def add(ref: PlaneRef, event: nu.Nu) -> nu.Nu:
@@ -41,7 +38,7 @@ def add(ref: PlaneRef, event: nu.Nu) -> nu.Nu:
     Two commits, the space's then State's: they are two stores. The
     healer may put the new cell last in between; the rows written here are
     the last word: the browser's rows with the id at the token, kept to
-    the cells State holds and the new one (:func:`~.arrangement.reconcile`).
+    the cells State holds and the new one (:func:`~nuverse.plane.arrangement.reconcile`).
     O(rows), never O(plane).
     """
     said = nu.Dict(event)
@@ -63,28 +60,19 @@ def add(ref: PlaneRef, event: nu.Nu) -> nu.Nu:
     return nu.let(made, id="", name="")
 
 
-class Membership(Category):
-    """Which cells the plane holds.
+class Add(Membership):
+    """New cells: at an anchor under List (SpaceRef), at a spot in the rows under Layout (the prog).
 
     Attributes:
-        add_enabled: Whether adding starts on, when ``Add`` is in the line.
-        remove_enabled: Whether removing starts on, when ``Remove`` is in the line.
+        add_enabled: Whether adding starts on.
     """
 
-    category: ClassVar[str] = "membership"
     add_enabled: ClassVar[bool] = True
-    remove_enabled: ClassVar[bool] = True
 
     @classmethod
-    def enable(cls, ref: PlaneRef) -> nu.Nu:
-        """``membership.add.enabled`` and ``membership.remove.enabled``: off for a subcategory not in the line."""
-        adds = issubclass(cls, Add) and cls.add_enabled
-        removes = issubclass(cls, Remove) and cls.remove_enabled
-        return ref.membership.enable(adds, removes)
-
-
-class Add(Membership):
-    """New cells: at an anchor under List (SpaceRef), at a spot in the rows under Layout (the prog)."""
+    def adds(cls) -> bool:
+        """``add_enabled``."""
+        return cls.add_enabled
 
     @classmethod
     def reactions(cls, ref: PlaneRef) -> list[nu.Nu]:
@@ -96,7 +84,3 @@ class Add(Membership):
             return policies.isolated(add(ref, event), "plane add")
 
         return [nu.ReactEvery(ref.membership.on_add(), heard)]
-
-
-class Remove(Membership):
-    """Cells removed, always a SpaceRef ``remove``: the prog hears it through its watch."""

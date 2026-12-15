@@ -12,85 +12,40 @@ default placement), so their execs are the run's.
 from __future__ import annotations
 
 import asyncio
-import contextlib
-from typing import TYPE_CHECKING
 
 import pytest
 from _support import fixed
 from _support.made import MADE
+from _support.plane import SLOW, SRC, Tab, do, ran, running, started, until
 
 import nu
 import nuspace
-import nustd.kv
 from nu.lang import wire
-from nuspace.kernel.here import inside
 from nuspace.shapes import ROOT, Space
 from nuspace.shapes.state import State
 from nuspace.web.refs.plane import here
-from nustd.ui.core import OP_NOTIFY, Frame, WsSession
-from nustd.ui.core.session import Session
 from nuverse.plane import (
     PRESETS,
-    Add,
     BoardPlane,
     ChatPlane,
     DocPlane,
-    Layout,
-    LayoutState,
-    List,
     ListPlane,
     Plane,
-    Remove,
-    Screen,
-    Scroll,
-    Window,
+    arrangement,
     executors,
+    membership,
+    viewport,
 )
-from nuverse.plane.arrangement import window_ids
+from nuverse.plane.arrangement import LayoutState
 from nuverse.progs.blocks import own_process
 from nuverse.progs.parallel import serve
-
-
-if TYPE_CHECKING:
-    from collections.abc import AsyncIterator, Callable
 
 
 #: On both backends: in memory, and the space's sqlite files.
 STORES = ("memory", "sqlite")
 
-#: Twice the time a pass takes on a loaded machine; met early, it costs nothing.
-SLOW = 10.0
-
-SRC = "def out():\n    return nu.Noop()\n"
-
-#: A cell that runs until it is cancelled.
-LONG = "import nu\n\n\ndef out():\n    return nu.ForeverDo(nu.Delay(1.0))\n"
-
 #: What the browser names a cell it asks for, until the prog answers with its id.
 TOKEN = "t1"  # noqa: S105
-
-
-def env(slot: str = "left") -> dict:
-    """The env nav gives the run of ``p`` in ``slot``."""
-    return {"web": {"sid": "tab-1", "slot": slot, "plane": "p"}}
-
-
-def at(run: str, slot: str = "left") -> tuple[str, ...]:
-    """Where ``p``'s PlaneRef sits in ``slot`` for ``run``."""
-    return ("shell", "ui", slot, run, "p")
-
-
-def applied(held: list[str], op: str, w: dict) -> list[str]:
-    """One List op applied as the browser applies it (``nuspace``'s wire contract)."""
-    if op == "clear":
-        return []
-    ids = list(w["ids"])
-    kept = [i for i in held if i not in ids]
-    if op == "remove":
-        return kept
-    after = w["after"]
-    spot = 0 if after == "" else kept.index(after) + 1
-    return kept[:spot] + ids + kept[spot:]
 
 
 def cell(c: str) -> dict:
@@ -102,107 +57,12 @@ def strip(*columns: list[str]) -> dict:
     return {"kind": "strip", "columns": [{"cells": c, "share": share} for c in columns]}
 
 
-class Tab(WsSession):
-    """A tab with no socket: frames kept, events fired by hand, reads answered by none.
-
-    One run draws on it (``run``, set by :func:`running`).
-    """
-
-    def __init__(self) -> None:
-        super().__init__(ws=None)
-        self.frames: list[Frame] = []
-        self.run = ""
-
-    async def send(self, frame: Frame) -> None:
-        self.frames.append(frame)
-
-    def mine(self, f: Frame, slot: str) -> bool:
-        return tuple(f.ref) == at(self.run, slot)
-
-    def event(self, slot: str, event: str, **fields: object) -> None:
-        """One PlaneRef event, as the browser emits it."""
-        payload = {"event": event, **fields}
-        self._dispatch(Frame(OP_NOTIFY, ref=at(self.run, slot), payload=payload))
-
-    def props(self, slot: str = "left") -> dict:
-        """The PlaneRef's props as the browser holds them: every write merged, by key."""
-        out: dict = {}
-        for f in self.frames:
-            if f.op == "write" and self.mine(f, slot):
-                out |= f.payload
-        return out
-
-    def writes(self, slot: str = "left") -> list[dict]:
-        return [f.payload for f in self.frames if f.op == "write" and self.mine(f, slot)]
-
-    def sent(self, op: str) -> list[dict]:
-        return [f.payload for f in self.frames if f.op == op]
-
-    def ops(self, slot: str = "left") -> list[tuple[str, dict]]:
-        """A List's ops in order: ``(insert|remove|clear, payload)``."""
-        names = {"arrangement.insert", "arrangement.remove", "arrangement.clear"}
-        return [
-            (f.op.split(".")[1], f.payload)
-            for f in self.frames
-            if f.op in names and self.mine(f, slot)
-        ]
-
-    def ids(self, slot: str = "left") -> list[str] | None:
-        """A List's ids as the browser holds them; None before its first op."""
-        held: list[str] | None = None
-        for op, w in self.ops(slot):
-            held = applied(held or [], op, w)
-        return held
-
-    async def heard(self, event: str, slot: str = "left") -> None:
-        """Until the prog listens to ``event``: the browser sends nothing before."""
-        await until(lambda: (at(self.run, slot), event) in self._watching)
-
-
-async def until(ok: Callable[[], object]) -> None:
-    loop = asyncio.get_running_loop()
-    deadline = loop.time() + SLOW
-    while not ok():
-        assert loop.time() < deadline, "timed out"
-        await asyncio.sleep(0.02)
-
-
-async def do(store, term: nu.Nu) -> object:
-    return await store.run(nuspace.atomic(term))
-
-
 @pytest.fixture
 async def p(store) -> str:
     """Plane ``p``, cells ``a`` and ``b``, and a started run of it: the run's id."""
     await do(store, fixed.plane(ROOT, serve.async_.SOURCE, id="p", name="p"))
     await do(store, fixed.cell("p", SRC, id="a") >> fixed.cell("p", SRC, id="b"))
-    r = await store.made(nuspace.atomic(nuspace.run.add(nuspace.Cell.from_id("p"), into=MADE)))
-    await do(store, nuspace.run.start(r))
-    return r
-
-
-async def another(store) -> str:
-    """One more started run of ``p``: another slot's."""
-    r = await store.made(nuspace.atomic(nuspace.run.add(nuspace.Cell.from_id("p"), into=MADE)))
-    await do(store, nuspace.run.start(r))
-    return r
-
-
-@contextlib.asynccontextmanager
-async def running(
-    store, run: str, prog: nu.Nu, tab: Tab | None, slot: str | None = "left"
-) -> AsyncIterator[asyncio.Task]:
-    """``prog`` as ``p``'s, in ``slot`` on ``tab`` (no slot: headless, nothing bound), until the block ends."""
-    held = inside(prog, cell=nuspace.Cell.from_id("p"), run=run, env=env(slot) if slot else {})
-    if tab is not None:
-        tab.run = run
-    ctx = store.ctx if tab is None else store.ctx.bind(Session, tab)
-    task = asyncio.create_task(nu.arun(held, ctx))
-    try:
-        yield task
-    finally:
-        task.cancel()
-        await asyncio.gather(task, return_exceptions=True)
+    return await started(store)
 
 
 def rows() -> nu.Nu:
@@ -213,17 +73,6 @@ def rows() -> nu.Nu:
 def removed() -> nu.Nu:
     """The removed cells Layout's rows on ``p`` keep at their spots."""
     return nuspace.Cell.from_id("p").state(LayoutState).removed.fallback([])
-
-
-async def ran(store, run: str, want: list[str]) -> list[str]:
-    """The cells the run has an exec for, once they are ``want`` or the wait is over."""
-    loop = asyncio.get_running_loop()
-    deadline = loop.time() + SLOW
-    while True:
-        got = sorted(await store.read(Space.execs[run].cells.keys().to_list()))
-        if got == sorted(want) or loop.time() > deadline:
-            return got
-        await asyncio.sleep(0.05)
 
 
 # --- The class line -------------------------------------------------------------------------
@@ -248,10 +97,16 @@ def test_each_preset_stores_a_shim_and_names_its_view():
 
 
 def test_presets_are_their_contract_lines():
-    assert all(issubclass(DocPlane, m) for m in (Layout, Add, Remove, Scroll))
-    assert all(issubclass(ListPlane, m) for m in (List, Add, Remove, Scroll))
-    assert issubclass(ChatPlane, List) and issubclass(ChatPlane, Add)
-    assert not issubclass(ChatPlane, Remove)
+    assert all(
+        issubclass(DocPlane, m)
+        for m in (arrangement.Layout, membership.Add, membership.Remove, viewport.Scroll)
+    )
+    assert all(
+        issubclass(ListPlane, m)
+        for m in (arrangement.List, membership.Add, membership.Remove, viewport.Scroll)
+    )
+    assert issubclass(ChatPlane, arrangement.List) and issubclass(ChatPlane, membership.Add)
+    assert not issubclass(ChatPlane, membership.Remove)
     assert isinstance(ChatPlane.executor, executors.web.LazyList)
     assert isinstance(DocPlane.executor, executors.Supervise)
 
@@ -265,7 +120,7 @@ def test_a_source_carries_view_settings_given_at_install():
 
 
 def test_a_plane_of_ones_own_gets_a_shim_by_its_path():
-    class Mine(Plane, Layout):
+    class Mine(Plane, arrangement.Layout):
         width = "full"
 
     assert Mine.NAME == f"{__name__}.{Mine.__qualname__}"
@@ -273,13 +128,13 @@ def test_a_plane_of_ones_own_gets_a_shim_by_its_path():
 
 
 def test_two_arrangements_fail_at_build():
-    class Both(Plane, List, Layout): ...
+    class Both(Plane, arrangement.List, arrangement.Layout): ...
 
     with pytest.raises(TypeError, match="one arrangement"):
         Both.build()
 
 
-@pytest.mark.parametrize("mixin", [Add, Remove])
+@pytest.mark.parametrize("mixin", [membership.Add, membership.Remove])
 def test_membership_without_an_arrangement_fails_at_build(mixin):
     class Loose(Plane, mixin): ...
 
@@ -288,14 +143,9 @@ def test_membership_without_an_arrangement_fails_at_build(mixin):
 
 
 def test_an_executor_missing_its_mixins_fails_at_build():
-    class NoScroll(Plane, List):
+    class NoList(Plane, arrangement.Layout, viewport.Scroll):
         executor = executors.web.lazy_list()
 
-    class NoList(Plane, Layout, Scroll):
-        executor = executors.web.lazy_list()
-
-    with pytest.raises(TypeError, match="needs Scroll"):
-        NoScroll.build()
     with pytest.raises(TypeError, match="needs List"):
         NoList.build()
     with pytest.raises(TypeError, match="needs List"):
@@ -318,16 +168,6 @@ async def test_headless_a_doc_plane_supervises_its_cells_and_draws_nothing(store
     assert tab.frames == []
     assert tab._watching == {}
     assert await store.read(rows().exists()) is False
-
-
-async def test_headless_a_lazy_list_runs_the_newest_window(store, p):
-    every = await _cells(store, 5)
-    tab = Tab()
-    async with running(store, p, Short.build(), tab, slot=None):
-        assert await ran(store, p, every[-3:]) == sorted(every[-3:])
-        await asyncio.sleep(0.3)
-        assert await ran(store, p, every[-3:]) == sorted(every[-3:])
-    assert tab.frames == []
 
 
 def test_serve_is_a_doc_plane():
@@ -356,7 +196,7 @@ async def test_a_doc_plane_paints_protocol_view_and_switches_then_its_rows(store
 
 
 async def test_switches_are_class_attrs_and_off_for_mixins_not_in_the_line(store, p):
-    class Still(Plane, List, Add, Screen):
+    class Still(Plane, arrangement.List, membership.Add, viewport.Screen):
         arrangement_enabled = False
         width = "full"
 
@@ -463,7 +303,7 @@ async def test_two_runs_of_one_plane_share_its_rows_through_state(store, p):
     left, right = Tab(), Tab()
     async with (
         running(store, p, DocPlane.build(), left, "left"),
-        running(store, await another(store), DocPlane.build(), right, "right"),
+        running(store, await started(store), DocPlane.build(), right, "right"),
     ):
         await left.heard("arrangement.reorder", "left")
         await until(lambda: "arrangement.rows" in right.props("right"))
@@ -499,8 +339,8 @@ async def test_an_add_under_layout_appends_the_cell_places_it_and_answers(store,
 def test_under_list_an_add_is_not_the_progs():
     """The browser adds through SpaceRef: Add brings no reaction to a List plane."""
     ref = here()
-    assert vars(Add)["reactions"].__get__(None, ListPlane)(ref) == []
-    assert len(vars(Add)["reactions"].__get__(None, DocPlane)(ref)) == 1
+    assert vars(membership.Add)["reactions"].__get__(None, ListPlane)(ref) == []
+    assert len(vars(membership.Add)["reactions"].__get__(None, DocPlane)(ref)) == 1
 
 
 # --- List and lazy_list ---------------------------------------------------------------------
@@ -514,231 +354,6 @@ async def test_a_list_plane_paints_core_order_and_follows_a_move(store, p):
         await do(store, nuspace.cell.move(nuspace.Cell.from_id("a"), after="b"))
         await until(lambda: tab.ids() == ["b", "a"])
     assert "arrangement.rows" not in tab.props()
-
-
-class Few(ListPlane):
-    """A list plane with a window of two, sliding two at a time."""
-
-    window = 2
-    page = 2
-
-
-async def test_a_list_plane_paints_its_window_and_runs_every_cell(store, p):
-    every = await _cells(store, 3)
-    tab = Tab()
-    async with running(store, p, Few.build(), tab):
-        await until(lambda: tab.ids() == ["a", "b"])
-        assert await ran(store, p, every) == sorted(every)
-        # An append past the window paints nothing, and still runs.
-        before = len(tab.ops())
-        await do(store, fixed.cell("p", SRC, id="n"))
-        assert await ran(store, p, [*every, "n"]) == sorted([*every, "n"])
-        await asyncio.sleep(0.3)
-        assert len(tab.ops()) == before
-
-
-class Short(ChatPlane):
-    """A chat plane with a window of three, sliding two at a time."""
-
-    window = 3
-    page = 2
-
-
-async def _cells(store, n: int, src: str = SRC) -> list[str]:
-    ids = [f"c{i}" for i in range(n)]
-    await do(store, nu.Sequential(*(fixed.cell("p", src, id=c) for c in ids)))
-    return ["a", "b", *ids]
-
-
-async def _window(store, size: int, *, tail: bool, after: str | None = None) -> list[str]:
-    """:func:`window_ids` read in a run of ``p``, its store bound, anchored after ``after`` when given."""
-    got: list = []
-
-    @nu.host(base=nu.lang.ScalarAction, mutates=frozenset({0}))
-    def kept(ids):
-        got.append(ids)
-
-    read = nu.let(lambda ids: kept(ids), ids=nuspace.atomic(window_ids(size, tail=tail)))
-    if after is not None:
-        read = nuspace.atomic(Window.after.set(after)) >> read
-    bound = nu.With(nustd.kv.memory_navigator(tags=(Window,)), body=read)
-    await store.run(inside(bound, cell=nuspace.Cell.from_id("p")))
-    return list(got[0])
-
-
-async def test_the_window_reads_live_cells_at_an_end_or_from_its_anchor_on(store, p):
-    every = await _cells(store, 4)
-    await do(store, nuspace.cell.remove(nuspace.Cell.from_id("c2")))
-    await do(store, fixed.plane("p", SRC, id="k", name="k"))
-    live = [c for c in every if c != "c2"]
-    assert await _window(store, 2, tail=True) == live[-2:]
-    assert await _window(store, 3, tail=True) == live[-3:]
-    assert await _window(store, 50, tail=True) == live
-    assert await _window(store, 2, tail=False) == live[:2]
-    # Anchored: every live cell after the anchor to the end, a removed one included.
-    assert await _window(store, 2, tail=True, after="b") == ["c0", "c1", "c3"]
-    assert await _window(store, 2, tail=True, after="c2") == ["c3"]
-    assert await _window(store, 2, tail=True, after="") == live
-    # An anchor the plane does not hold reads as the open end.
-    assert await _window(store, 2, tail=True, after="gone") == live[-2:]
-
-
-def scrolled(
-    tab: Tab,
-    top: float,
-    height: float = 100,
-    tall: float = 400,
-    slot: str = "left",
-    first: str | None = None,
-) -> None:
-    """One report, saying the first id the tab holds (``first`` given: that one instead)."""
-    saw = (tab.ids(slot) or [""])[0] if first is None else first
-    tab.event(slot, "viewport.scrolled", top=top, height=height, max=tall, first=saw)
-
-
-def loads(tab: Tab, since: int) -> list[str]:
-    """The ops the tab got from op ``since`` on, by name."""
-    return [op for op, _ in tab.ops()[since:]]
-
-
-async def test_a_lazy_list_loads_older_cells_before_and_keeps_the_loaded(store, p):
-    every = await _cells(store, 6)  # a b c0 .. c5
-    tab = Tab()
-    async with running(store, p, Short.build(), tab):
-        await until(lambda: tab.ids() == every[-3:])
-        assert tab.props()["view.frame"] == "bare"
-        assert tab.sent("viewport.follow") == [{"mode": "bottom"}]
-        # Only the window runs.
-        assert await ran(store, p, every[-3:]) == sorted(every[-3:])
-        await tab.heard("viewport.scrolled")
-        since = len(tab.ops())
-        # Mid body, or near the bottom: nothing loads.
-        scrolled(tab, top=150)
-        scrolled(tab, top=395)
-        await asyncio.sleep(0.3)
-        assert tab.ids() == every[-3:]
-        # Near the top: a page more, prepended, the loaded ones kept.
-        scrolled(tab, top=10)
-        await until(lambda: tab.ids() == every[-5:])
-        # Reports sent before the load landed saw the old window: nothing, however many.
-        for top in (8, 5, 2):
-            scrolled(tab, top=top, first=every[-3])
-        await asyncio.sleep(0.3)
-        assert tab.ids() == every[-5:]
-        scrolled(tab, top=5)
-        await until(lambda: tab.ids() == every[-7:])
-        scrolled(tab, top=4)
-        await until(lambda: tab.ids() == every)
-        # At the first cell: nothing more, and back down nothing leaves.
-        scrolled(tab, top=2)
-        scrolled(tab, top=398)
-        await asyncio.sleep(0.3)
-        assert tab.ids() == every
-        assert set(loads(tab, since)) == {"insert"}
-        assert all(op["after"] == "" for _, op in tab.ops()[since:])
-        assert await ran(store, p, every) == sorted(every)
-
-
-async def test_a_list_loads_newer_cells_after_and_keeps_the_loaded(store, p):
-    every = await _cells(store, 6)  # a b c0 .. c5
-    tab = Tab()
-    async with running(store, p, Few.build(), tab):
-        await until(lambda: tab.ids() == ["a", "b"])
-        await tab.heard("viewport.scrolled")
-        since = len(tab.ops())
-        # Near the top, or the bottom more than a screen away: nothing.
-        scrolled(tab, top=0, height=300, tall=400)
-        scrolled(tab, top=10)
-        await asyncio.sleep(0.3)
-        assert tab.ids() == ["a", "b"]
-        # Near the bottom: a page more, appended, again and again to the end.
-        for n in (4, 6, 8):
-            scrolled(tab, top=390, height=300, tall=400)
-            await until(lambda n=n: tab.ids() == every[:n])
-        # At the last cell: nothing more, and back up nothing leaves.
-        scrolled(tab, top=390, height=300, tall=400)
-        scrolled(tab, top=10, height=300, tall=400)
-        await asyncio.sleep(0.3)
-        assert tab.ids() == every
-        assert set(loads(tab, since)) == {"insert"}
-
-
-async def until_live(store, run: str, cells: list[str], want: list[str]) -> None:
-    """Until the ``cells`` with a live attempt in ``run`` are ``want``."""
-    loop = asyncio.get_running_loop()
-    deadline = loop.time() + SLOW
-    while [c for c in cells if await store.read(nuspace.ops.execs.live(run, c))] != want:
-        assert loop.time() < deadline, "timed out"
-        await asyncio.sleep(0.05)
-
-
-async def test_a_lazy_list_keeps_its_loaded_cells_running_as_more_load(store, p):
-    every = await _cells(store, 4, LONG)  # a b c0 .. c3; a and b end at once
-    tab = Tab()
-    async with running(store, p, Short.build(), tab):
-        await until(lambda: tab.ids() == every[-3:])
-        await until_live(store, p, every, every[-3:])
-        old = await _attempts(store, p)
-        await tab.heard("viewport.scrolled")
-        scrolled(tab, top=10)
-        await until(lambda: tab.ids() == every[1:])
-        # c0 starts; c1 .. c3 run on, their attempts the same.
-        await until_live(store, p, every, every[2:])
-        scrolled(tab, top=390)
-        await asyncio.sleep(0.3)
-        assert tab.ids() == every[1:]
-        now = await _attempts(store, p)
-        assert [now[c] for c in every[-3:]] == [old[c] for c in every[-3:]]
-
-
-async def test_a_list_refills_its_window_on_a_remove_and_a_restore_comes_back_in_place(store, p):
-    await _cells(store, 3)  # a b c0 c1 c2
-    tab = Tab()
-    async with running(store, p, Few.build(), tab):
-        await until(lambda: tab.ids() == ["a", "b"])
-        before = len(tab.ops())
-        await do(store, nuspace.cell.remove(nuspace.Cell.from_entry(["root", "p", "a"])))
-        await until(lambda: tab.ids() == ["b", "c0"])
-        await do(store, nuspace.cell.restore(nuspace.Cell.from_entry(["root", "p", "a"])))
-        await until(lambda: tab.ids() == ["a", "b"])
-        ops = [op for op, _ in tab.ops()[before:]]
-        assert ops == ["remove", "insert", "remove", "insert"]
-        # The restore: one insert of the cell, at its core spot.
-        assert tab.ops()[before:][-1] == ("insert", {"ids": ["a"], "after": ""})
-
-
-async def test_an_append_grows_a_following_window_and_drops_nothing(store, p):
-    every = await _cells(store, 4)
-    tab = Tab()
-    async with running(store, p, Short.build(), tab):
-        await until(lambda: tab.ids() == every[-3:])
-        before = len(tab.ops())
-        await do(store, fixed.cell("p", SRC, id="n"))
-        await until(lambda: tab.ids() == [*every[-3:], "n"])
-        # One insert, nothing else.
-        assert loads(tab, before) == ["insert"]
-        await tab.heard("viewport.scrolled")
-        scrolled(tab, top=10)
-        await until(lambda: tab.ids() == [*every[-5:], "n"])
-        held = len(tab.ops())
-        await do(store, fixed.cell("p", SRC, id="m"))
-        await until(lambda: tab.ids() == [*every[-5:], "n", "m"])
-        assert loads(tab, held) == ["insert"]
-
-
-async def test_a_lazy_lists_window_is_its_runs_own(store, p):
-    every = await _cells(store, 3)
-    left, right = Tab(), Tab()
-    async with (
-        running(store, p, Short.build(), left, "left"),
-        running(store, await another(store), Short.build(), right, "right"),
-    ):
-        await until(lambda: right.ids("right") == every[-3:])
-        await left.heard("viewport.scrolled", "left")
-        scrolled(left, top=0, slot="left")
-        await until(lambda: left.ids("left") == every)
-        await asyncio.sleep(0.3)
-        assert right.ids("right") == every[-3:]
 
 
 # --- supervise ------------------------------------------------------------------------------
