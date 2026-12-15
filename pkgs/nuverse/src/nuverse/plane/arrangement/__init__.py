@@ -1,6 +1,6 @@
 """Arrangement: where the plane's cells sit, at most one per plane.
 
-- :class:`List` (:mod:`.list`): core order, a :class:`Window` of it.
+- :class:`List` (:mod:`.list`): core order, every cell or a lazy :class:`Window` of it.
 - :class:`Layout` (:mod:`.layout`): rows of cells and strips kept in
   :class:`LayoutState`, with the rows' rules (:func:`reconcile`,
   :func:`swapped`, :func:`held`, :func:`placed`, :func:`shown`,

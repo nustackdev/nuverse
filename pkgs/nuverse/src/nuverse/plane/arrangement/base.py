@@ -38,6 +38,11 @@ class Arrangement(Category):
     arrangement_enabled: ClassVar[bool] = True
 
     @classmethod
+    def loads_lazily(cls) -> bool:
+        """Whether ``arrangement.lazy.enabled`` starts on. Off unless a lazy ``List`` is in the line."""
+        return False
+
+    @classmethod
     def enable(cls, ref: PlaneRef) -> nu.Nu:
-        """``arrangement.kind`` and ``arrangement.enabled``."""
-        return ref.arrangement.enable(cls.kind, cls.arrangement_enabled)
+        """``arrangement.kind``, ``arrangement.enabled`` and ``arrangement.lazy.enabled`` in one write."""
+        return ref.arrangement.enable(cls.kind, cls.arrangement_enabled, cls.loads_lazily())

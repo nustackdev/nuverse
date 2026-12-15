@@ -4,6 +4,7 @@ The full commit stream, every package. Newest first.
 
 ## Unreleased
 
+- List planes show every cell, or lazily a window growing a page per edge
 - List planes keep every loaded cell, loading more at the open end on scroll
 - A thousand-message chat demo, and big plane installs no longer stall the web
 - Tests follow drawings sitting under their run and desks read one at a time
