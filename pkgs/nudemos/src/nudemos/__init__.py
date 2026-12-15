@@ -2,6 +2,7 @@
 
 - :mod:`.counter`: a count ticking once a second, in its cell's state.
 - :mod:`.chat`: a thousand-message chat on the chat plane, only the window running.
+- :mod:`.lists`: numbered cells on a short, a lazy and a virtualized List.
 - :mod:`.sampled`: a kh57 series growing forever, charted from a sample.
 - :mod:`.tour`: the two above, nested under one plane.
 - :mod:`.movies`: a film base, every film and person its own live page.
@@ -40,6 +41,7 @@ def extension() -> Extension:
         data,
         design,
         knowledge,
+        lists,
         memes,
         mnist,
         movies,
@@ -55,6 +57,7 @@ def extension() -> Extension:
             tour.PLANE,
             counter.PLANE,
             chat.PLANE,
+            lists.PLANE,
             sampled.PLANE,
             movies.PLANE,
             mnist.PLANE,

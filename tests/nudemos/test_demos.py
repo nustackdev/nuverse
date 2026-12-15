@@ -21,6 +21,7 @@ from nudemos import (
     data,
     design,
     knowledge,
+    lists,
     movies,
     ops,
     recipes,
@@ -36,7 +37,8 @@ from nuspace.web.refs.shell import Shell
 from nuspace.web.tab.rooting import CellRoot
 from nustd.ui.core import Frame, WsSession
 from nustd.ui.core.session import Session
-from nuverse.plane import BoardPlane, DocPlane
+from nuverse.plane import BoardPlane, DocPlane, ListPlane, viewport
+from nuverse.plane.executors import web
 from nuverse.progs import parallel
 
 
@@ -159,6 +161,7 @@ def test_discovery_finds_the_tour_and_the_demos():
         "nudemos.tour",
         "nudemos.counter",
         "nudemos.chat",
+        "nudemos.lists",
         "nudemos.sampled",
         "nudemos.movies",
         "nudemos.mnist",
@@ -187,7 +190,7 @@ def test_the_extension_loads_without_its_extras():
         [sys.executable, "-c", script], capture_output=True, text=True, timeout=60
     )
     assert done.returncode == 0, done.stderr
-    assert done.stdout.strip() == "13"
+    assert done.stdout.strip() == "14"
 
 
 @pytest.mark.parametrize("spec", SPECS, ids=lambda s: s.name)
@@ -328,6 +331,73 @@ async def test_sampled_feeds_in_batches_and_charts_a_sample(store):
     assert 0 < len(keys) <= 200
     assert keys == sorted(keys)
     assert all(-11.0 <= y <= 11.0 for _, y in points)
+
+
+# --- lists ------------------------------------------------------------------------------------
+
+
+def test_the_lazy_list_loads_from_its_end_and_mounts_every_cell_it_loads():
+    line = lists.LazyList
+    assert issubclass(line, ListPlane)
+    assert line.loads_lazily()
+    assert line.follows()
+    assert line.starts_newest()
+    assert not line.virtualizes()
+    assert line.executor == web.lazy_list()
+
+
+def test_the_virtual_list_ships_every_cell_and_mounts_only_those_in_view():
+    line = lists.VirtualList
+    assert issubclass(line, ListPlane)
+    assert issubclass(line, viewport.Virtualize)
+    assert line.virtualizes()
+    assert not line.loads_lazily()
+    assert not line.follows()
+    assert line.executor == ListPlane.executor
+
+
+def test_the_lists_nest_a_short_a_lazy_and_a_virtual_list_under_a_doc():
+    made = lists.PLANE.install
+    assert made.prog == DocPlane.SOURCE
+    assert [c.name for c in made.cells] == ["intro"]
+    short, lazy, virtual = made.planes
+    assert short.install.prog == ListPlane.SOURCE
+    assert lazy.install.prog == lists.LazyList.SOURCE
+    assert virtual.install.prog == lists.VirtualList.SOURCE
+    for child, count in ((short, lists.SHORT), (lazy, lists.LONG), (virtual, lists.LONG)):
+        cells = child.install.cells
+        assert [c.name for c in cells] == [lists.cell_name(n) for n in range(1, count + 1)]
+        assert {c.source for c in cells} == {lists.CELL}
+        assert all("web" in c.classes for c in cells)
+        assert not child.install.planes
+
+
+def test_a_cell_name_is_its_number_padded_to_four():
+    assert [lists.cell_name(n) for n in (1, 42, 1000)] == ["n0001", "n0042", "n1000"]
+
+
+@pytest.mark.parametrize(
+    ("name", "drawn"),
+    [
+        ("n0003", "`#3` A numbered cell."),
+        ("n0001", "`#1` A numbered cell.\n\nOne line more."),
+        ("n0998", "`#998` A numbered cell.\n\nOne line more.\n\nOne line more."),
+    ],
+)
+async def test_a_list_cell_draws_its_number_from_its_name_and_n_mod_3_lines_more(
+    store, name, drawn
+):
+    await store.do(
+        fixed.plane("root", parallel.serve.async_.SOURCE, id="p")
+        >> fixed.cell("p", lists.CELL, id="c", name=name)
+    )
+    tab = _Browser()
+    task = await _run(store, "p", "c", tab)
+    try:
+        await _until(lambda: bool(tab.drawn("text")))
+    finally:
+        await _stop(task)
+    assert tab.drawn("text")[-1] == drawn
 
 
 # The way a demo moves the page: a HistoryRef slot in the cell's View, pushed
