@@ -4,6 +4,7 @@ The full commit stream, every package. Newest first.
 
 ## Unreleased
 
+- A list says it starts at the newest cells under a clearer name
 - Plane tests share one tab harness instead of a copy per file
 - Scroll docs no longer claim it grows a list's window
 - List planes show every cell, or lazily a window growing a page per edge

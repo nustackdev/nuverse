@@ -130,7 +130,7 @@ def _read(cls: type[List]) -> nu.Nu:
     pushes one out.
     """
     wake = nu.OnAny(_wake(), Window.after.on_change(), Window.size.on_change())
-    tail = cls.tail()
+    tail = cls.starts_newest()
 
     def pinned(first: nu.Nu) -> nu.Nu:
         def pin(prev: nu.ObjectRef) -> nu.Nu:
@@ -191,7 +191,7 @@ def _loaded(cls: type[List], event: nu.Nu) -> nu.Nu:
             more = before.len() > page
             anchored = Window.after.set(nu.Str(nu.If(more, before[0], "")))
             longer = Window.size.set(ids.len() + nu.Int(nu.If(more, page, before.len())))
-            grown = anchored if cls.tail() else longer >> anchored
+            grown = anchored if cls.starts_newest() else longer >> anchored
             return nu.IfDo(before.len() > 0, grown)
 
         def newer(nxt: nu.ObjectRef) -> nu.Nu:
@@ -200,14 +200,14 @@ def _loaded(cls: type[List], event: nu.Nu) -> nu.Nu:
         start = nu.IfDo(
             edge == wire.START, nu.let(older, prev=_cells(before=first, limit=page + 1))
         )
-        if cls.tail():
+        if cls.starts_newest():
             return start
         return start >> nu.IfDo(edge == wire.END, nu.let(newer, nxt=_cells(after=last, limit=1)))
 
     def checked(shown: nu.ObjectRef) -> nu.Nu:
         return nu.IfDo(nu.List(shown).len() > 0, load(shown))
 
-    return atomic(nu.let(checked, shown=window_ids(cls.window, tail=cls.tail())))
+    return atomic(nu.let(checked, shown=window_ids(cls.window, tail=cls.starts_newest())))
 
 
 # --- The mixin -----------------------------------------------------------------------------
@@ -234,7 +234,7 @@ class List(Arrangement):
         return cls.lazy
 
     @classmethod
-    def tail(cls) -> bool:
+    def starts_newest(cls) -> bool:
         """Whether a lazy window starts at the newest cells: ``viewport.Follow`` is in the line."""
         return issubclass(cls, Follow)
 

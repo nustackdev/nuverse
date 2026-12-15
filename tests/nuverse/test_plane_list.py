@@ -151,7 +151,7 @@ async def loaded(
     """``line``'s window after one ``near_edge`` at ``edge``, anchored after ``after`` and ``size`` long when given."""
     load = _loaded(line, nu.Dict({"edge": edge}))
     return await windowed(
-        store, line.window, tail=line.tail(), first=load, after=after, size_set=size
+        store, line.window, tail=line.starts_newest(), first=load, after=after, size_set=size
     )
 
 
@@ -235,10 +235,10 @@ def test_lazy_is_on_exactly_when_a_lazy_list_is_in_the_line():
 
 
 def test_a_window_starts_at_the_newest_exactly_when_follow_is_in_the_line():
-    assert Following.tail() is True
-    assert Lazy.tail() is False
-    assert type("ScrollOnly", (Lazy, viewport.Scroll), {}).tail() is False
-    assert type("Virtual", (Lazy, viewport.Virtualize), {}).tail() is False
+    assert Following.starts_newest() is True
+    assert Lazy.starts_newest() is False
+    assert type("ScrollOnly", (Lazy, viewport.Scroll), {}).starts_newest() is False
+    assert type("Virtual", (Lazy, viewport.Virtualize), {}).starts_newest() is False
 
 
 def test_the_settings_default_to_every_cell_a_window_of_sixty_and_a_page_of_twenty():
