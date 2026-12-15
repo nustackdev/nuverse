@@ -17,17 +17,15 @@ from __future__ import annotations
 
 from nuspace.web.refs.plane.viewport import FOLLOW_BOTTOM
 
-from .arrangement import Layout, List
+from . import arrangement, membership, viewport
 from .base import Plane
 from .executors import web
-from .membership import Add, Remove
-from .viewport import Scroll
 
 
 __all__ = ["PRESETS", "BoardPlane", "ChatPlane", "DocPlane", "ListPlane"]
 
 
-class DocPlane(Plane, Layout, Add, Remove, Scroll):
+class DocPlane(Plane, arrangement.Layout, membership.Add, membership.Remove, viewport.Scroll):
     """A document: rows of cells and strips, add a cell where you want it."""
 
     NAME = "plane.doc"
@@ -40,13 +38,13 @@ class BoardPlane(DocPlane):
     width = "board"
 
 
-class ListPlane(Plane, List, Add, Remove, Scroll):
+class ListPlane(Plane, arrangement.List, membership.Add, membership.Remove, viewport.Scroll):
     """Core order is what you see, a window of it at a time. Every cell runs."""
 
     NAME = "plane.list"
 
 
-class ChatPlane(Plane, List, Add, Scroll):
+class ChatPlane(Plane, arrangement.List, membership.Add, viewport.Scroll):
     """Newest last, older on scroll up, each cell bare."""
 
     NAME = "plane.chat"

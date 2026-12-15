@@ -7,7 +7,7 @@ import copy
 import pytest
 
 import nu
-from nuverse.plane import (
+from nuverse.plane.arrangement import (
     LayoutHeld,
     LayoutMarked,
     LayoutPlaced,
@@ -20,7 +20,7 @@ from nuverse.plane import (
     reconcile,
     swapped,
 )
-from nuverse.plane import shown as painted
+from nuverse.plane.arrangement import shown as painted
 
 
 def cell(c: str) -> dict:

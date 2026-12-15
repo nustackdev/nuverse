@@ -31,22 +31,17 @@ from nustd.ui.core import OP_NOTIFY, Frame, WsSession
 from nustd.ui.core.session import Session
 from nuverse.plane import (
     PRESETS,
-    Add,
     BoardPlane,
     ChatPlane,
     DocPlane,
-    Layout,
-    LayoutState,
-    List,
     ListPlane,
     Plane,
-    Remove,
-    Screen,
-    Scroll,
-    Window,
+    arrangement,
     executors,
+    membership,
+    viewport,
 )
-from nuverse.plane.arrangement import window_ids
+from nuverse.plane.arrangement import LayoutState, Window, window_ids
 from nuverse.progs.blocks import own_process
 from nuverse.progs.parallel import serve
 
@@ -248,10 +243,16 @@ def test_each_preset_stores_a_shim_and_names_its_view():
 
 
 def test_presets_are_their_contract_lines():
-    assert all(issubclass(DocPlane, m) for m in (Layout, Add, Remove, Scroll))
-    assert all(issubclass(ListPlane, m) for m in (List, Add, Remove, Scroll))
-    assert issubclass(ChatPlane, List) and issubclass(ChatPlane, Add)
-    assert not issubclass(ChatPlane, Remove)
+    assert all(
+        issubclass(DocPlane, m)
+        for m in (arrangement.Layout, membership.Add, membership.Remove, viewport.Scroll)
+    )
+    assert all(
+        issubclass(ListPlane, m)
+        for m in (arrangement.List, membership.Add, membership.Remove, viewport.Scroll)
+    )
+    assert issubclass(ChatPlane, arrangement.List) and issubclass(ChatPlane, membership.Add)
+    assert not issubclass(ChatPlane, membership.Remove)
     assert isinstance(ChatPlane.executor, executors.web.LazyList)
     assert isinstance(DocPlane.executor, executors.Supervise)
 
@@ -265,7 +266,7 @@ def test_a_source_carries_view_settings_given_at_install():
 
 
 def test_a_plane_of_ones_own_gets_a_shim_by_its_path():
-    class Mine(Plane, Layout):
+    class Mine(Plane, arrangement.Layout):
         width = "full"
 
     assert Mine.NAME == f"{__name__}.{Mine.__qualname__}"
@@ -273,13 +274,13 @@ def test_a_plane_of_ones_own_gets_a_shim_by_its_path():
 
 
 def test_two_arrangements_fail_at_build():
-    class Both(Plane, List, Layout): ...
+    class Both(Plane, arrangement.List, arrangement.Layout): ...
 
     with pytest.raises(TypeError, match="one arrangement"):
         Both.build()
 
 
-@pytest.mark.parametrize("mixin", [Add, Remove])
+@pytest.mark.parametrize("mixin", [membership.Add, membership.Remove])
 def test_membership_without_an_arrangement_fails_at_build(mixin):
     class Loose(Plane, mixin): ...
 
@@ -288,10 +289,10 @@ def test_membership_without_an_arrangement_fails_at_build(mixin):
 
 
 def test_an_executor_missing_its_mixins_fails_at_build():
-    class NoScroll(Plane, List):
+    class NoScroll(Plane, arrangement.List):
         executor = executors.web.lazy_list()
 
-    class NoList(Plane, Layout, Scroll):
+    class NoList(Plane, arrangement.Layout, viewport.Scroll):
         executor = executors.web.lazy_list()
 
     with pytest.raises(TypeError, match="needs Scroll"):
@@ -356,7 +357,7 @@ async def test_a_doc_plane_paints_protocol_view_and_switches_then_its_rows(store
 
 
 async def test_switches_are_class_attrs_and_off_for_mixins_not_in_the_line(store, p):
-    class Still(Plane, List, Add, Screen):
+    class Still(Plane, arrangement.List, membership.Add, viewport.Screen):
         arrangement_enabled = False
         width = "full"
 
@@ -499,8 +500,8 @@ async def test_an_add_under_layout_appends_the_cell_places_it_and_answers(store,
 def test_under_list_an_add_is_not_the_progs():
     """The browser adds through SpaceRef: Add brings no reaction to a List plane."""
     ref = here()
-    assert vars(Add)["reactions"].__get__(None, ListPlane)(ref) == []
-    assert len(vars(Add)["reactions"].__get__(None, DocPlane)(ref)) == 1
+    assert vars(membership.Add)["reactions"].__get__(None, ListPlane)(ref) == []
+    assert len(vars(membership.Add)["reactions"].__get__(None, DocPlane)(ref)) == 1
 
 
 # --- List and lazy_list ---------------------------------------------------------------------
