@@ -71,6 +71,12 @@ class Running(Following):
     executor = executors.web.lazy_list()
 
 
+class RunningFromTop(Lazy):
+    """``Lazy`` whose window alone runs."""
+
+    executor = executors.web.lazy_list()
+
+
 @pytest.fixture
 async def p(store) -> str:
     """Plane ``p``, cells ``a`` and ``b``, and a started run of it: the run's id."""
@@ -500,6 +506,47 @@ async def test_headless_a_lazy_list_runs_its_newest_window_and_paints_nothing(st
         await asyncio.sleep(QUIET)
         assert await ran(store, p, every[-3:]) == sorted(every[-3:])
     assert tab.frames == []
+
+
+async def start_order(store, run: str, ids: list[str]) -> list[str]:
+    """``ids`` in the order their cells started in ``run``, once each has."""
+    execs = Space.execs[run].cells
+    await until_started(store, run, ids)
+    at = {c: await store.read(execs[c].started_at) for c in ids}
+    return sorted(ids, key=at.__getitem__)
+
+
+async def until_started(store, run: str, ids: list[str]) -> None:
+    execs = Space.execs[run].cells
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + SLOW
+    while not all([await store.read(execs[c].started_at.exists()) for c in ids]):
+        assert loop.time() < deadline, "timed out"
+        await asyncio.sleep(0.05)
+
+
+async def test_a_following_lazy_list_starts_its_window_newest_first(store, p):
+    every = await cells(store, 5)
+    async with running(store, p, Running.build(), None, slot=None):
+        assert await start_order(store, p, every[-3:]) == every[-3:][::-1]
+
+
+async def test_a_lazy_list_that_does_not_follow_starts_its_window_oldest_first(store, p):
+    every = await cells(store, 5)
+    async with running(store, p, RunningFromTop.build(), None, slot=None):
+        assert await start_order(store, p, every[:2]) == every[:2]
+
+
+async def test_a_page_landing_above_starts_nearest_the_view_first(store, p):
+    every = await cells(store, 5, LONG)  # a b c0 .. c4
+    tab = Tab()
+    async with running(store, p, Running.build(), tab):
+        await until(lambda: tab.ids() == every[-3:])
+        await until_started(store, p, every[-3:])
+        await tab.heard(NEAR_EDGE)
+        tab.near(START)
+        await until(lambda: tab.ids() == every[-5:])
+        assert await start_order(store, p, every[-5:-3]) == every[-5:-3][::-1]
 
 
 async def test_a_lazy_list_keeps_its_loaded_cells_running_as_more_load(store, p):

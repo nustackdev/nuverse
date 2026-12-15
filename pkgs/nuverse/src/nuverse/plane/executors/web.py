@@ -6,6 +6,10 @@ loading in starts and keeps running, since the window only grows. The
 window is read and grown by ``List`` (:mod:`..arrangement`), on a tab and
 headless; headless nothing grows it, so it runs the plane's open end, the
 newest cells for a plane that follows the bottom.
+
+A plane that follows the bottom is read from the bottom, so it runs from
+there: its cells start newest first, the first window and each page above
+it alike, the cell nearest the view before the ones further up.
 """
 
 from __future__ import annotations
@@ -27,8 +31,9 @@ if TYPE_CHECKING:
 __all__ = ["LazyList", "lazy_list"]
 
 
-def _ids() -> nu.List:
-    return nu.List(Window.ids.fallback([]))
+def _ids(*, newest_first: bool) -> nu.List:
+    ids = nu.List(Window.ids.fallback([]))
+    return nu.List(ids.reversed().to_list()) if newest_first else ids
 
 
 @dataclass(frozen=True)
@@ -41,8 +46,11 @@ class LazyList(Executor):
     place: Callable[..., nu.Nu] = blocks.in_process
 
     def term(self, plane: type) -> nu.Nu:
-        """``supervise`` over :attr:`Window.ids`, woken when they move."""
-        return blocks.supervise(self.place, items=_ids, wake=Window.ids.on_change)
+        """``supervise`` over :attr:`Window.ids`, woken when they move: newest first when the plane follows."""
+        newest_first = plane.starts_newest()
+        return blocks.supervise(
+            self.place, items=lambda: _ids(newest_first=newest_first), wake=Window.ids.on_change
+        )
 
 
 def lazy_list(place: Callable[..., nu.Nu] = blocks.in_process) -> LazyList:

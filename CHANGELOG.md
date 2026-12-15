@@ -4,6 +4,7 @@ The full commit stream, every package. Newest first.
 
 ## Unreleased
 
+- A list that follows the bottom starts its cells from the bottom, nearest the view first
 - A lists demo puts numbered cells on short, lazy and virtualized list planes
 - A list says it starts at the newest cells under a clearer name
 - Plane tests share one tab harness instead of a copy per file
