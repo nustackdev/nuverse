@@ -1,20 +1,22 @@
 """Arrangement: where the plane's cells sit. ``List`` (core order, a window of it) or ``Layout`` (rows in State), at most one.
 
 ``List`` keeps nothing in the space. It shows a window of the plane's live
-cells in core order, :attr:`List.window` of them, and ships it by change
-(``arrangement.insert``, ``.remove``, ``.clear``), never the whole list. A
-full window that follows the bottom sends one insert and one remove for an
-append; a window that does not follow the bottom, or is anchored, sends
-nothing for an append past it. The window lives in the run (:class:`Window`,
-a store bound around the prog for that run alone): one person scrolled in
-one slot. A Reconcile re-reads its ids on every change to the plane's order
-or membership and on every slide, one kv window read, O(window) whatever
-the plane holds. With ``Scroll`` in the line, ``viewport.scrolled`` within
-a screen of the edge the reader is nearer slides it :attr:`List.page` cells
-that way; a plane that follows the bottom (``Scroll.follows``) holds the
-newest cells until the reader scrolls up, and again once they reach the
-end. A reorder is a SpaceRef ``move`` the browser sends to the core; the
-window sees it through its watch, as it sees an agent's.
+cells in core order and ships it by change (``arrangement.insert``,
+``.remove``, ``.clear``), never the whole list. The window only grows: a
+cell leaves it only when it leaves the plane (removed, transferred out).
+A plane that follows the bottom starts at its newest :attr:`List.window`
+cells and holds every cell from there to the end, so an append is one
+insert; any other starts at its first :attr:`List.window` cells and an
+append past them sends nothing. The window lives in the run
+(:class:`Window`, a store bound around the prog for that run alone): one
+person scrolled in one slot. A Reconcile re-reads its ids on every change
+to the plane's order or membership and on every load, one kv read,
+O(window) whatever the plane holds. With ``Scroll`` in the line,
+``viewport.scrolled`` within a screen of the open edge loads :attr:`List.page`
+more cells there: before the first for a plane that follows the bottom
+(``Scroll.follows``), after the last for any other. A reorder is a SpaceRef
+``move`` the browser sends to the core; the window sees it through its
+watch, as it sees an agent's.
 
 ``Layout`` keeps its rows in the plane's State (:class:`LayoutState`). The
 browser computes every rearrangement (drag, strip resize, keyboard move)
@@ -271,16 +273,18 @@ LayoutMarked = nu.host(marked, name="LayoutMarked")
 class Window(nu.Shape):
     """A List run's window. Its store lives as long as the run.
 
-    ``after`` anchors it: the window is the live cells right after that id
-    (``""``: from the first). Unset, it holds the plane's open end: the
-    newest cells for a plane that follows the bottom, else the first.
+    ``after`` anchors a window that follows the bottom: the live cells
+    right after that id to the end (``""``: from the first). Unset, it
+    holds the newest cells, and the window pass sets it once it reads them.
+    ``size`` is how many cells any other window holds from the first.
     ``ids`` is the window as last read; ``sent`` what the painter shipped of
-    it; ``slid`` the first id of the window a slide moved away from, kept
-    until the window's ids move, so a report sent before that slide never
-    slides it twice.
+    it; ``slid`` the first id of the window a load moved away from, kept
+    until the window's ids move, so a report sent before that load never
+    loads twice.
     """
 
     after = nustd.kv.StrRef.slot()
+    size = nustd.kv.IntRef.slot()
     ids = nustd.kv.PrimitiveListRef.slot()
     sent = nustd.kv.PrimitiveListRef.slot()
     slid = nustd.kv.StrRef.slot()
@@ -310,42 +314,60 @@ def _newest(size: int) -> nu.List:
 
 
 def window_ids(size: int, *, tail: bool) -> nu.List:
-    """The running plane's window: ``size`` live cells, in order. A read: O(size), never O(plane).
+    """The running plane's window, in order. A read: O(window), never O(plane).
 
-    Anchored (:attr:`Window.after` set to an id the plane holds, or ``""``)
-    the cells right after it; else the plane's open end, the newest when
-    ``tail`` and the first when not. An anchor the plane no longer holds
-    (transferred out) reads as the open end. Read in the run, under
-    :class:`Window`'s store.
+    ``tail``: anchored (:attr:`Window.after` set to an id the plane holds,
+    or ``""``) every live cell after it to the end; else the newest
+    ``size``. An anchor the plane no longer holds (transferred out) reads as
+    the newest. Not ``tail``: the first :attr:`Window.size` live cells,
+    ``size`` until a load sets it. Read in the run, under :class:`Window`'s
+    store.
     """
+    if not tail:
+        return _cells(limit=Window.size.fallback(size))
     entries = Space.entries[here_id()].children
 
     def read(at: nu.ObjectRef) -> nu.List:
         a = nu.Str(at)
-        anchored = nu.If(a == "", _cells(limit=size), _cells(after=a, limit=size))
-        open_end = _newest(size) if tail else _cells(limit=size)
+        anchored = nu.If(a == "", _cells(), _cells(after=a))
         holds = Window.after.exists().and_((a == "").or_(entries.contains(a)))
-        return nu.List(nu.If(holds, anchored, open_end))
+        return nu.List(nu.If(holds, anchored, _newest(size)))
 
     return nu.List(nu.let(read, at=Window.after.fallback("")))
 
 
 def _read(cls: type[List]) -> nu.Nu:
-    """The window pass: :func:`window_ids` read on every change to the plane's order, membership or anchor.
+    """The window pass: :func:`window_ids` read on every change to the plane's order, membership or window.
 
     Writes :attr:`Window.ids` only when they moved, so the painter and a
     windowed executor wake once per real change, and then lets go of
-    :attr:`Window.slid`. A rename or a cell's own write wakes nothing.
+    :attr:`Window.slid`. A window that follows the bottom anchors itself
+    before the first cell it read, so an append never pushes one out. A
+    rename or a cell's own write wakes nothing.
     """
     entries = Space.entries[here_id()].children
     wake = nu.OnAny(
-        entries.on_order_change(), on_children_change(here_id()), Window.after.on_change()
+        entries.on_order_change(),
+        on_children_change(here_id()),
+        Window.after.on_change(),
+        Window.size.on_change(),
     )
+
+    def pinned(first: nu.Nu) -> nu.Nu:
+        def pin(prev: nu.ObjectRef) -> nu.Nu:
+            before = nu.List(prev)
+            return Window.after.set(nu.Str(nu.If(before.len() > 0, before[0], "")))
+
+        return nu.let(pin, prev=_cells(before=nu.Str(first), limit=1))
 
     def wrote(ids: nu.ObjectRef) -> nu.Nu:
         now = nu.List(ids)
         moved = Window.ids.set(now) >> Window.slid.erase()
-        return nu.IfDo(now != nu.List(Window.ids.fallback([])), moved)
+        changed = nu.IfDo(now != nu.List(Window.ids.fallback([])), moved)
+        if not cls.tail():
+            return changed
+        loose = Window.after.exists().not_().and_(now.len() > 0)
+        return changed >> nu.IfDo(loose, pinned(now[0]))
 
     return nu.Reconcile(
         atomic(wake), atomic(nu.let(wrote, ids=window_ids(cls.window, tail=cls.tail())))
@@ -366,19 +388,17 @@ def _painted(ref: PlaneRef) -> nu.Nu:
 
 
 def _slid(cls: type[List], event: nu.Nu) -> nu.Nu:
-    """One ``viewport.scrolled``: the window slid a page toward the edge the reader is nearer.
+    """One ``viewport.scrolled``: a page more cells loaded at the window's open edge.
 
-    Only within a screen of that edge, so a window shorter than two screens
-    still slides both ways. Near the top with cells before the window:
-    anchored a page earlier, or at the first cell. Near the bottom with
-    cells after it: anchored a page later; a plane that follows the bottom
-    lets go of the anchor once that reaches the end, and holds the newest
-    again. One kv window read.
+    A window that follows the bottom grows up: within a screen of the top
+    with cells before it, anchored a page earlier, or at the first cell.
+    Any other grows down: within a screen of the bottom with cells after
+    it, a page longer. The cells already loaded stay. One kv window read.
 
     A report says which window it saw by ``first``, the first id the
     browser held: one that is not the window's first now, or is the first
-    of a window a slide moved away from (:attr:`Window.slid`), was sent
-    before the paint landed and slides nothing. A report without ``first``
+    of a window a load moved away from (:attr:`Window.slid`), was sent
+    before the paint landed and loads nothing. A report without ``first``
     is read as seeing the window as it is now.
     """
     said = nu.Dict(event)
@@ -401,22 +421,15 @@ def _slid(cls: type[List], event: nu.Nu) -> nu.Nu:
             return nu.IfDo(before.len() > 0, Window.after.set(nu.Str(to)) >> mark)
 
         def down(nxt: nu.ObjectRef) -> nu.Nu:
-            after = nu.List(nxt)
-            n = after.len()
-            to = nu.Str(nu.If(n > ids.len(), last, ids[n - 1]))
-            on = Window.after.set(to) >> mark
-            if cls.tail():
-                return nu.IfDo(n < page, nu.IfDo(Window.after.exists(), Window.after.erase()), on)
-            return nu.IfDo(n > 0, on)
+            more = Window.size.set(ids.len() + page) >> mark
+            return nu.IfDo(nu.List(nxt).len() > 0, more)
 
-        upper = top < (tall - top)
-        near_top = upper.and_(top < height).and_(entries.contains(first))
-        near_bottom = upper.not_().and_((tall - top) < height).and_(entries.contains(last))
-        moves = nu.IfDo(
-            near_top,
-            nu.let(up, prev=_cells(before=first, limit=page + 1)),
-            nu.IfDo(near_bottom, nu.let(down, nxt=_cells(after=last, limit=page))),
-        )
+        if cls.tail():
+            near_top = (top < height).and_(entries.contains(first))
+            moves = nu.IfDo(near_top, nu.let(up, prev=_cells(before=first, limit=page + 1)))
+        else:
+            near_bottom = ((tall - top) < height).and_(entries.contains(last))
+            moves = nu.IfDo(near_bottom, nu.let(down, nxt=_cells(after=last, limit=1)))
         return nu.IfDo(fresh, moves)
 
     def checked(shown: nu.ObjectRef, slid: nu.ObjectRef) -> nu.Nu:
@@ -447,11 +460,11 @@ class Arrangement(Category):
 
 
 class List(Arrangement):
-    """Core order is what you see, a window of it at a time. Keeps no State.
+    """Core order is what you see, a window of it that grows as you scroll. Keeps no State.
 
     Attributes:
-        window: How many cells the window holds.
-        page: How many cells one slide moves it, with ``Scroll`` in the line.
+        window: How many cells the window starts with.
+        page: How many cells one load adds, with ``Scroll`` in the line.
     """
 
     kind: ClassVar[str] = wire.LIST
@@ -478,7 +491,7 @@ class List(Arrangement):
 
     @classmethod
     def reactions(cls, ref: PlaneRef) -> list[nu.Nu]:
-        """The painter, and with ``Scroll`` in the line the slide on ``viewport.scrolled``."""
+        """The painter, and with ``Scroll`` in the line the load on ``viewport.scrolled``."""
         if not issubclass(cls, Scroll):
             return [_painted(ref)]
         slides = nu.ReactLatest(

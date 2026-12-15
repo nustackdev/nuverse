@@ -566,7 +566,7 @@ async def _window(store, size: int, *, tail: bool, after: str | None = None) -> 
     return list(got[0])
 
 
-async def test_the_window_reads_live_cells_at_an_end_or_after_its_anchor(store, p):
+async def test_the_window_reads_live_cells_at_an_end_or_from_its_anchor_on(store, p):
     every = await _cells(store, 4)
     await do(store, nuspace.cell.remove(nuspace.Cell.from_id("c2")))
     await do(store, fixed.plane("p", SRC, id="k", name="k"))
@@ -575,10 +575,10 @@ async def test_the_window_reads_live_cells_at_an_end_or_after_its_anchor(store, 
     assert await _window(store, 3, tail=True) == live[-3:]
     assert await _window(store, 50, tail=True) == live
     assert await _window(store, 2, tail=False) == live[:2]
-    # Anchored: right after the anchor, a removed one included.
-    assert await _window(store, 2, tail=True, after="b") == ["c0", "c1"]
+    # Anchored: every live cell after the anchor to the end, a removed one included.
+    assert await _window(store, 2, tail=True, after="b") == ["c0", "c1", "c3"]
     assert await _window(store, 2, tail=True, after="c2") == ["c3"]
-    assert await _window(store, 2, tail=True, after="") == ["a", "b"]
+    assert await _window(store, 2, tail=True, after="") == live
     # An anchor the plane does not hold reads as the open end.
     assert await _window(store, 2, tail=True, after="gone") == live[-2:]
 
@@ -596,7 +596,12 @@ def scrolled(
     tab.event(slot, "viewport.scrolled", top=top, height=height, max=tall, first=saw)
 
 
-async def test_a_lazy_list_shows_its_newest_window_and_slides_it_both_ways(store, p):
+def loads(tab: Tab, since: int) -> list[str]:
+    """The ops the tab got from op ``since`` on, by name."""
+    return [op for op, _ in tab.ops()[since:]]
+
+
+async def test_a_lazy_list_loads_older_cells_before_and_keeps_the_loaded(store, p):
     every = await _cells(store, 6)  # a b c0 .. c5
     tab = Tab()
     async with running(store, p, Short.build(), tab):
@@ -606,61 +611,56 @@ async def test_a_lazy_list_shows_its_newest_window_and_slides_it_both_ways(store
         # Only the window runs.
         assert await ran(store, p, every[-3:]) == sorted(every[-3:])
         await tab.heard("viewport.scrolled")
-        # Mid body: nothing slides.
+        since = len(tab.ops())
+        # Mid body, or near the bottom: nothing loads.
         scrolled(tab, top=150)
+        scrolled(tab, top=395)
         await asyncio.sleep(0.3)
         assert tab.ids() == every[-3:]
-        # Near the top: a page up, the window's size kept.
+        # Near the top: a page more, prepended, the loaded ones kept.
         scrolled(tab, top=10)
-        await until(lambda: tab.ids() == ["c1", "c2", "c3"])
-        # Reports sent before the slide landed saw the old window: nothing, however many.
+        await until(lambda: tab.ids() == every[-5:])
+        # Reports sent before the load landed saw the old window: nothing, however many.
         for top in (8, 5, 2):
             scrolled(tab, top=top, first=every[-3])
         await asyncio.sleep(0.3)
-        assert tab.ids() == ["c1", "c2", "c3"]
+        assert tab.ids() == every[-5:]
         scrolled(tab, top=5)
-        await until(lambda: tab.ids() == ["b", "c0", "c1"])
+        await until(lambda: tab.ids() == every[-7:])
         scrolled(tab, top=4)
-        await until(lambda: tab.ids() == ["a", "b", "c0"])
-        # Down again, then the end: the newest held once more.
-        scrolled(tab, top=390)
-        await until(lambda: tab.ids() == ["c0", "c1", "c2"])
-        scrolled(tab, top=395)
-        await until(lambda: tab.ids() == ["c2", "c3", "c4"])
+        await until(lambda: tab.ids() == every)
+        # At the first cell: nothing more, and back down nothing leaves.
+        scrolled(tab, top=2)
         scrolled(tab, top=398)
-        await until(lambda: tab.ids() == every[-3:])
+        await asyncio.sleep(0.3)
+        assert tab.ids() == every
+        assert set(loads(tab, since)) == {"insert"}
+        assert all(op["after"] == "" for _, op in tab.ops()[since:])
         assert await ran(store, p, every) == sorted(every)
 
 
-async def test_a_window_under_two_screens_slides_toward_the_nearer_edge(store, p):
+async def test_a_list_loads_newer_cells_after_and_keeps_the_loaded(store, p):
     every = await _cells(store, 6)  # a b c0 .. c5
     tab = Tab()
     async with running(store, p, Few.build(), tab):
         await until(lambda: tab.ids() == ["a", "b"])
         await tab.heard("viewport.scrolled")
-        # Both edges within a screen: at the top with nothing before, nothing.
+        since = len(tab.ops())
+        # Near the top, or the bottom more than a screen away: nothing.
         scrolled(tab, top=0, height=300, tall=400)
+        scrolled(tab, top=10)
         await asyncio.sleep(0.3)
         assert tab.ids() == ["a", "b"]
-        # Nearer the bottom: down, again and again to the end.
-        for want in (["c0", "c1"], ["c2", "c3"], ["c4", "c5"]):
+        # Near the bottom: a page more, appended, again and again to the end.
+        for n in (4, 6, 8):
             scrolled(tab, top=390, height=300, tall=400)
-            await until(lambda w=want: tab.ids() == w)
-        scrolled(tab, top=10, height=300, tall=400)
-        await until(lambda: tab.ids() == ["c2", "c3"])
-    tab = Tab()
-    async with running(store, p, Short.build(), tab):
-        await until(lambda: tab.ids() == every[-3:])
-        await tab.heard("viewport.scrolled")
-        # A tail at its end, under two screens: nothing slides it up.
+            await until(lambda n=n: tab.ids() == every[:n])
+        # At the last cell: nothing more, and back up nothing leaves.
         scrolled(tab, top=390, height=300, tall=400)
+        scrolled(tab, top=10, height=300, tall=400)
         await asyncio.sleep(0.3)
-        assert tab.ids() == every[-3:]
-        scrolled(tab, top=10, height=300, tall=400)
-        await until(lambda: tab.ids() == ["c1", "c2", "c3"])
-        # And back down.
-        scrolled(tab, top=390, height=300, tall=400)
-        await until(lambda: tab.ids() == every[-3:])
+        assert tab.ids() == every
+        assert set(loads(tab, since)) == {"insert"}
 
 
 async def until_live(store, run: str, cells: list[str], want: list[str]) -> None:
@@ -672,24 +672,23 @@ async def until_live(store, run: str, cells: list[str], want: list[str]) -> None
         await asyncio.sleep(0.05)
 
 
-async def test_a_lazy_list_stops_cells_leaving_its_window_and_starts_them_again(store, p):
+async def test_a_lazy_list_keeps_its_loaded_cells_running_as_more_load(store, p):
     every = await _cells(store, 4, LONG)  # a b c0 .. c3; a and b end at once
     tab = Tab()
     async with running(store, p, Short.build(), tab):
         await until(lambda: tab.ids() == every[-3:])
         await until_live(store, p, every, every[-3:])
+        old = await _attempts(store, p)
         await tab.heard("viewport.scrolled")
         scrolled(tab, top=10)
-        await until(lambda: tab.ids() == ["b", "c0", "c1"])
-        # c2 and c3 left the window: cancelled, their attempts over.
-        await until_live(store, p, every, ["c0", "c1"])
-        old = await _attempts(store, p)
+        await until(lambda: tab.ids() == every[1:])
+        # c0 starts; c1 .. c3 run on, their attempts the same.
+        await until_live(store, p, every, every[2:])
         scrolled(tab, top=390)
-        await until(lambda: tab.ids() == every[-3:])
-        await until_live(store, p, every, every[-3:])
+        await asyncio.sleep(0.3)
+        assert tab.ids() == every[1:]
         now = await _attempts(store, p)
-        assert (now["c2"], now["c3"]) != (old["c2"], old["c3"])
-        assert now["c1"] == old["c1"]
+        assert [now[c] for c in every[-3:]] == [old[c] for c in every[-3:]]
 
 
 async def test_a_list_refills_its_window_on_a_remove_and_a_restore_comes_back_in_place(store, p):
@@ -708,24 +707,23 @@ async def test_a_list_refills_its_window_on_a_remove_and_a_restore_comes_back_in
         assert tab.ops()[before:][-1] == ("insert", {"ids": ["a"], "after": ""})
 
 
-async def test_an_append_moves_a_following_window_and_not_an_anchored_one(store, p):
+async def test_an_append_grows_a_following_window_and_drops_nothing(store, p):
     every = await _cells(store, 4)
     tab = Tab()
     async with running(store, p, Short.build(), tab):
         await until(lambda: tab.ids() == every[-3:])
         before = len(tab.ops())
         await do(store, fixed.cell("p", SRC, id="n"))
-        await until(lambda: tab.ids() == [*every[-2:], "n"])
-        # One remove and one insert, nothing else.
-        assert [op for op, _ in tab.ops()[before:]] == ["remove", "insert"]
+        await until(lambda: tab.ids() == [*every[-3:], "n"])
+        # One insert, nothing else.
+        assert loads(tab, before) == ["insert"]
         await tab.heard("viewport.scrolled")
         scrolled(tab, top=10)
-        await until(lambda: tab.ids() == every[-4:-1])
+        await until(lambda: tab.ids() == [*every[-5:], "n"])
         held = len(tab.ops())
         await do(store, fixed.cell("p", SRC, id="m"))
-        await asyncio.sleep(0.4)
-        assert tab.ids() == every[-4:-1]
-        assert len(tab.ops()) == held
+        await until(lambda: tab.ids() == [*every[-5:], "n", "m"])
+        assert loads(tab, held) == ["insert"]
 
 
 async def test_a_lazy_lists_window_is_its_runs_own(store, p):
@@ -738,7 +736,7 @@ async def test_a_lazy_lists_window_is_its_runs_own(store, p):
         await until(lambda: right.ids("right") == every[-3:])
         await left.heard("viewport.scrolled", "left")
         scrolled(left, top=0, slot="left")
-        await until(lambda: left.ids("left") == every[:3])
+        await until(lambda: left.ids("left") == every)
         await asyncio.sleep(0.3)
         assert right.ids("right") == every[-3:]
 
