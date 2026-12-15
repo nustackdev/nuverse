@@ -185,6 +185,7 @@ def test_virtualize_and_follow_need_no_scroll():
 
 def test_a_lazy_list_executor_needs_a_list_and_nothing_else():
     class Bare(Plane, arrangement.List):
+        lazy = True
         executor = executors.web.lazy_list()
 
     class NoList(Plane, viewport.Scroll):
