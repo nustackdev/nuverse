@@ -44,8 +44,8 @@ SYSTEM = True
 
 WEB = "web"
 
-#: The web device's own selectors, as the kernel gets them, at an address nobody asks.
-SELECTORS = Selectors(ordered([web_selectors.selectors(lambda: "127.0.0.1:9")]))
+#: The web device's own selectors, as the kernel gets them.
+SELECTORS = Selectors(ordered([web_selectors.selectors()]))
 
 #: A run asked from a tab, and one with no tab.
 TAB = {"web": {"sid": "s1", "slot": "a", "plane": "a"}}
