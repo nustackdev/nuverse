@@ -11,6 +11,15 @@ the UI can do (:mod:`.arrangement`, :mod:`.membership`, :mod:`.viewport`);
 the executor says how the children run (:mod:`.executors`). Everything a
 part reads, it reads where the prog runs (``Here``), so one built prog
 serves every plane and every slot that runs it.
+
+A preset that does something of its own (a deck turning its slides, a
+log appending its lines) defines ``reactions`` on its class, as a mixin
+does, never a mixin of one use::
+
+    class Slides(Plane, arrangement.List, viewport.Scroll):
+        @classmethod
+        def reactions(cls, ref):
+            return [nu.ReactEvery(ref.viewport.on_scrolled(), seen)]
 """
 
 from __future__ import annotations
@@ -44,6 +53,15 @@ class Plane:
     are made for every subclass: the source a plane stores is a shim that
     builds it where the run is hosted, so its code ships with the package
     and is never baked into the space.
+
+    A preset's own behaviour is a classmethod ``reactions(cls, ref)`` on
+    it, returning terms that listen to ``ref`` (its scroll, its size) or to
+    State and drive ``ref`` back, as a mixin's do. The fold runs the
+    ``reactions`` every class of the line defines itself, beside the
+    mixins', each kept alive on its own, on a tab only and isolated from
+    the executor. So an override never calls ``super()``: the classes
+    above add their own already. ``Plane`` defines none, so calling
+    ``reactions`` on a line still reaches its mixins'.
 
     Attributes:
         width: ``view.width``: ``doc``, ``board`` or ``full``.
@@ -121,11 +139,11 @@ class Plane:
 
     @classmethod
     def _reactions(cls, ref: PlaneRef) -> list[nu.Nu]:
-        """Every mixin's handlers and painters, each kept alive on its own."""
+        """Every ``reactions`` a class of the line defines, the mixins' and the presets' own, each kept alive on its own."""
         return [
             policies.kept(arm, "plane", here_id())
             for k in cls.line()
-            if issubclass(k, Mixin) and "reactions" in vars(k)
+            if "reactions" in vars(k)
             for arm in vars(k)["reactions"].__get__(None, cls)(ref)
         ]
 

@@ -156,6 +156,32 @@ def test_a_plane_with_no_mixins_builds():
     assert isinstance(Plane.build(), nu.Nu)
 
 
+async def test_a_presets_own_reactions_run_beside_its_mixins_on_a_tab(store, p):
+    heard: list = []
+
+    @nu.host(base=nu.lang.ScalarAction, mutates=frozenset({0}))
+    def kept(e):
+        heard.append(e)
+
+    class Own(Plane, arrangement.List, viewport.Scroll):
+        @classmethod
+        def reactions(cls, ref):
+            return [nu.ReactEvery(ref.viewport.on_scrolled(), lambda e: kept(e))]
+
+    class Below(Own):
+        """Adds nothing: Own's reactions still run, once."""
+
+    tab = Tab()
+    async with running(store, p, Below.build(), tab):
+        await until(lambda: tab.ids() == ["a", "b"])
+        await tab.heard("viewport.scrolled")
+        tab.event("left", "viewport.scrolled", top=40, height=100, max=300)
+        await until(lambda: len(heard) == 1)
+        await asyncio.sleep(0.2)
+    assert len(heard) == 1
+    assert heard[0]["top"] == 40
+
+
 # --- Headless -------------------------------------------------------------------------------
 
 
@@ -404,6 +430,48 @@ def test_an_install_width_is_baked_into_the_shim_never_state():
     assert installs.plane(DocPlane, width="board").prog == DocPlane.source(width="board")
     with pytest.raises(TypeError, match="width= takes a plane class"):
         installs.plane(serve.async_.SOURCE, width="board")
+
+
+async def test_an_install_writes_its_first_rows_with_the_ids_its_cells_got(store, p):
+    from nuspace.specs import PlaneSpec
+    from nuverse import installs
+
+    rows_named = [strip(["one"], ["two"]), cell("three")]
+    cells = (("one", SRC), ("two", SRC), ("three", SRC))
+    spec = PlaneSpec(
+        "rowed", "Rowed", install=installs.plane(DocPlane, cells=cells, rows=rows_named)
+    )
+    await store.run(spec.install(spec, parent="p", id_into=MADE))
+    made = await store.read(MADE)
+    ids = await store.read(Space.indexes.by_name[made].ids.extract())
+    want = [strip([ids["one"]], [ids["two"]]), cell(ids["three"])]
+    assert await store.read(nuspace.Cell.from_id(made).state(LayoutState).layout) == want
+
+
+async def test_reflow_lays_the_rows_out_by_the_width_the_browser_reports(store, p):
+    class Board(Plane, arrangement.Layout, viewport.Screen):
+        @classmethod
+        def reactions(cls, ref):
+            return [arrangement.reflow(ref, ((0, 1), (720, 2)))]
+
+    await do(store, fixed.cell("p", SRC, id="c"))
+    tab = Tab()
+    async with running(store, p, Board.build(), tab):
+        await until(
+            lambda: tab.props().get("arrangement.rows") == [cell("a"), cell("b"), cell("c")]
+        )
+        await tab.heard("viewport.resized")
+        tab.event("left", "viewport.resized", w=1000, h=600)
+        await until(lambda: tab.props().get("arrangement.rows") == [strip(["a"], ["b"]), cell("c")])
+        # A new cell joins the grid at the same width; narrow, one to a row.
+        await do(store, fixed.cell("p", SRC, id="d"))
+        await until(
+            lambda: (
+                tab.props().get("arrangement.rows") == [strip(["a"], ["b"]), strip(["c"], ["d"])]
+            )
+        )
+        tab.event("left", "viewport.resized", w=500, h=600)
+        await until(lambda: tab.props().get("arrangement.rows") == [cell(c) for c in "abcd"])
 
 
 async def test_an_install_lands_at_its_anchor_in_one_commit(store, p):

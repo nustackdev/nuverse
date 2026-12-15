@@ -9,8 +9,9 @@ A plane is a base, mixins by category and an executor
     out = DocPlane.build()
 
 - :class:`Plane` (:mod:`.base`): the View settings (``width``, ``frame``,
-  ``gutter``), the ``executor``, and :meth:`Plane.build`, which checks the
-  line and folds it.
+  ``gutter``), the ``executor``, the ``reactions`` hook for a preset's
+  own behaviour, and :meth:`Plane.build`, which checks the line and folds
+  it.
 - :mod:`.arrangement`: ``List`` or ``Layout``, at most one. List shows every
   cell or, lazy, a ``Window`` of them, Layout keeps its rows in ``LayoutState``.
 - :mod:`.membership`: ``Add``, ``Remove``.

@@ -42,10 +42,11 @@ from nuspace.ops.brackets import atomic
 from nuspace.shapes import ROOT, Space
 from nuspace.shapes.node import PLANE
 from nuspace.specs import registered_name, short_name
+from nuverse.plane.arrangement import LayoutNamed, LayoutState
 
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable
+    from collections.abc import Iterable, Mapping
 
     from nuspace.specs import CellSpec, PlaneSpec
     from nuverse.plane import Plane
@@ -209,7 +210,7 @@ def _tree(
     before: nu.StrArg | Unset = UNSET,
     after: nu.StrArg | Unset = UNSET,
 ) -> nu.Nu:
-    """The plane in ``parent`` with its cells (one Space commit), then its child planes.
+    """The plane in ``parent`` with its cells (one Space commit), its first rows, then its child planes.
 
     Named ``name`` when one is wanted, else the install's own name when
     free, else its id, read in the commit. The caller's refs are set last.
@@ -237,12 +238,24 @@ def _tree(
     ]
     adds += [_cells(pid, run) for run in _runs(cells)]
     steps = [nustd.kv.atomic(nu.Sequential(*adds))]
+    if made.rows:
+        steps.append(_rows(pid, made.rows))
     steps += [
         child.install(child, parent=pid, name=UNSET, id_into=UNSET, name_into=UNSET)
         for child in made.planes
     ]
     steps += _handed(id_into, name_into, pid, nu.Str(_Made.name))
     return nu.let(_Made, nu.Sequential(*steps), id="", name="")
+
+
+def _rows(pid: nu.Str, rows: tuple[Mapping[str, Any], ...]) -> nu.Nu:
+    """A Layout plane's first rows, spelled with its cells' names, written with their ids: State's own commit after the Space one."""
+    slot = nuspace.Cell.from_id(pid).state(LayoutState).layout
+
+    def write(ids: nu.ObjectRef) -> nu.Nu:
+        return atomic(slot.set(nu.List(LayoutNamed([dict(r) for r in rows], ids))))
+
+    return nu.let(write, ids=atomic(Space.indexes.by_name[pid].ids.extract()))
 
 
 @dataclass(frozen=True)
@@ -257,6 +270,7 @@ class PlaneInstall:
     planes: tuple[PlaneSpec, ...] = ()
     classes: tuple[str, ...] = ()
     meta: dict[str, Any] = field(default_factory=dict, compare=False)
+    rows: tuple[Mapping[str, Any], ...] = field(default=(), compare=False)
     web: bool = True
     name: str | None = None
     icon: str | None = None
@@ -301,6 +315,7 @@ def plane(
     planes: Iterable[PlaneSpec] = (),
     classes: Iterable[str] = (),
     meta: dict[str, Any] | None = None,
+    rows: Iterable[Mapping[str, Any]] = (),
     web: bool = True,
     width: Literal["doc", "board", "full"] | Unset = UNSET,
     name: str | None = None,
@@ -320,7 +335,7 @@ def plane(
 
     Steps: the plane (its id minted by the add, no fabrics) and its cells
     (``ui`` fabric when ``web`` is in a cell's classes) in one Space commit;
-    then each child plane's own install, in order.
+    its ``rows`` in State's; then each child plane's own install, in order.
 
     Args:
         prog: The plane's program over its children: a :mod:`nuverse.plane`
@@ -331,6 +346,10 @@ def plane(
         planes: Child planes, each installed under it, named by its own install.
         classes: The plane's classes. ``web`` is added when ``web`` is True.
         meta: What its meta starts as.
+        rows: A Layout plane's first rows (:mod:`nuspace.web.refs.plane.rows`),
+            each cell spelled by the name it has in ``cells``, eg a strip of
+            a chart beside a table. Unset: Layout lays every cell on its own
+            row, in order.
         web: It shows on the web: the ``web`` class. False: headless.
         width: How wide its content runs in a slot, ``doc``, ``board`` or
             ``full``: baked into the shim the plane stores, never State. Not
@@ -355,6 +374,7 @@ def plane(
         planes=tuple(planes),
         classes=tuple(classes),
         meta=dict(meta or {}),
+        rows=tuple(rows),
         web=web,
         name=name,
         icon=icon,

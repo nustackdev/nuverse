@@ -65,6 +65,15 @@ class Following(Plane, arrangement.List, viewport.Follow):
     page = 2
 
 
+class Newest(Plane, arrangement.List):
+    """Lazy, newest first: two cells from the start, two older per ask at the end."""
+
+    lazy = True
+    newest_first = True
+    window = 2
+    page = 2
+
+
 class Running(Following):
     """``Following`` whose window alone runs."""
 
@@ -226,6 +235,60 @@ async def test_an_empty_plane_loads_nothing_at_either_edge(store):
     for line in (Lazy, Following):
         for edge in (START, END):
             assert await loaded(store, line, edge) == []
+
+
+async def test_a_newest_first_window_holds_to_its_anchor_and_loads_older_at_the_end(store, p):
+    every = await cells(store, 4)  # a b c0 .. c3, the start the newest
+    await do(store, nuspace.cell.remove(nuspace.Cell.from_id("c1")))
+    live = [c for c in every if c != "c1"]
+    # Anchored, every live cell up to it, a removed anchor included; unknown, the first ``window``.
+    assert await _head(store, "c0") == live[:3]
+    assert await _head(store, "c1") == live[:3]
+    assert await _head(store, "gone") == live[:2]
+    # End: a page older; start: nothing, the window holds from the first.
+    load_end = _loaded(Newest, nu.Dict({"edge": END}))
+    load_start = _loaded(Newest, nu.Dict({"edge": START}))
+    assert await _head(store, "b", load_end) == live[:4]
+    assert await _head(store, "c2", load_end) == live
+    assert await _head(store, "b", load_start) == every[:2]
+
+
+async def _head(store, until: str, first: nu.Nu | None = None) -> list[str]:
+    """A newest first window anchored at ``until``, ``first`` run before the read."""
+    got: list = []
+
+    @nu.host(base=nu.lang.ScalarAction, mutates=frozenset({0}))
+    def kept(ids):
+        got.append(ids)
+
+    steps = [nuspace.atomic(Window.until.set(until))]
+    if first is not None:
+        steps.append(first)
+    steps.append(nu.let(lambda ids: kept(ids), ids=nuspace.atomic(Newest.window_ids())))
+    bound = nu.With(nustd.kv.memory_navigator(tags=(Window,)), body=nu.Sequential(*steps))
+    await store.run(inside(bound, cell=nuspace.Cell.from_id("p")))
+    return list(got[0])
+
+
+async def test_a_newest_first_list_takes_in_a_cell_landing_at_the_start_and_keeps_its_end(store, p):
+    every = await cells(store, 2)  # a b c0 c1
+    tab = Tab()
+    async with running(store, p, Newest.build(), tab):
+        await until(lambda: tab.ids() == every[:2])
+        await tab.heard(NEAR_EDGE)
+        n = len(tab.ops())
+        await do(store, fixed.cell("p", SRC, id="n", before="a"))
+        await until(lambda: tab.ids() == ["n", *every[:2]])
+        assert tab.ops()[n:] == [("insert", {"ids": ["n"], "after": ""})]
+        tab.near(END)
+        await until(lambda: tab.ids() == ["n", *every])
+
+
+def test_newest_first_with_follow_fails_at_build():
+    class Both(Newest, viewport.Follow): ...
+
+    with pytest.raises(TypeError, match="pick one"):
+        Both.build()
 
 
 # --- Paint ----------------------------------------------------------------------------------

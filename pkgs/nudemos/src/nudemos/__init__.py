@@ -3,6 +3,7 @@
 - :mod:`.counter`: a count ticking once a second, in its cell's state.
 - :mod:`.chat`: a thousand-message chat on the chat plane, only the window running.
 - :mod:`.lists`: numbered cells on a short, a lazy and a virtualized List.
+- :mod:`.planes`: a gallery of planes, each a variation of the PlaneRef API: chat, document, kanban, board and more.
 - :mod:`.sampled`: a kh57 series growing forever, charted from a sample.
 - :mod:`.tour`: the two above, nested under one plane.
 - :mod:`.movies`: a film base, every film and person its own live page.
@@ -46,6 +47,7 @@ def extension() -> Extension:
         mnist,
         movies,
         ops,
+        planes,
         recipes,
         research,
         sampled,
@@ -58,6 +60,7 @@ def extension() -> Extension:
             counter.PLANE,
             chat.PLANE,
             lists.PLANE,
+            planes.PLANE,
             sampled.PLANE,
             movies.PLANE,
             mnist.PLANE,

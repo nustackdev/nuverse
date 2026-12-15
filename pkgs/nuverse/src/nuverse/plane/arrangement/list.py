@@ -14,6 +14,10 @@ own frame. Two modes, by :attr:`List.lazy`:
   ``arrangement.near_edge``: ``start`` loads older cells before the first
   it holds, ``end`` newer ones after the last. An edge with nothing beyond
   sends nothing. A cell leaves the window only when it leaves the plane.
+  With :attr:`List.newest_first` (a feed) core order is newest first: new
+  cells land at the start, the window holds every cell from the first to
+  its anchor, so a cell landing at the start lands in it, and ``end``
+  loads a page of older ones past the anchor.
   A Reconcile re-reads its ids on every change to the plane's order or
   membership and on every load, one kv read, O(window) whatever the plane
   holds.
@@ -59,11 +63,14 @@ class Window(nu.Shape):
     newest cells and the window pass sets it once it reads them; any other
     holds from the first. ``size`` is how many cells a window that does
     not follow holds from its anchor (unset: :attr:`List.window`); one that
-    follows holds every cell from its anchor to the end. ``ids`` is the
-    window as last read.
+    follows holds every cell from its anchor to the end. ``until`` anchors
+    a newest first window at its other end: it holds every live cell from
+    the first to that id, and the window pass sets it once it reads its
+    first cells. ``ids`` is the window as last read.
     """
 
     after = nustd.kv.StrRef.slot()
+    until = nustd.kv.StrRef.slot()
     size = nustd.kv.IntRef.slot()
     ids = nustd.kv.PrimitiveListRef.slot()
 
@@ -93,16 +100,39 @@ def _newest(size: int) -> nu.List:
     return nu.List(nu.let(lambda at: nu.If(nu.Str(at) == "", nu.List.create(), read(at)), at=last))
 
 
-def window_ids(size: int, *, tail: bool) -> nu.List:
+def _head(size: int) -> nu.List:
+    """A newest first window: every live cell from the first to :attr:`Window.until`, it included when live.
+
+    Unanchored, or at an anchor the plane no longer holds: the first ``size``.
+    """
+    entries = Space.entries[here_id()].children
+
+    def read(at: nu.ObjectRef) -> nu.List:
+        u = nu.Str(at)
+        holds = Window.until.exists().and_(entries.contains(u))
+        upto = nu.let(
+            lambda before: nu.If(a_cell(u), nu.List(before) + nu.List.of(u), before),
+            before=_cells(before=u),
+        )
+        return nu.List(nu.If(holds, upto, _cells(limit=size)))
+
+    return nu.List(nu.let(read, at=Window.until.fallback("")))
+
+
+def window_ids(size: int, *, tail: bool, head: bool = False) -> nu.List:
     """The running plane's window, in order. A read: O(window), never O(plane).
 
     Anchored (:attr:`Window.after` set to an id the plane holds, or
     ``""``), the live cells after it: every one to the end for ``tail``,
     else :attr:`Window.size` of them (``size`` until a load sets it).
     Unanchored, or at an anchor the plane no longer holds (transferred
-    out): the newest ``size`` for ``tail``, else the first ``size``. Read
-    in the run, under :class:`Window`'s store.
+    out): the newest ``size`` for ``tail``, else the first ``size``. For
+    ``head`` (a newest first List) every live cell from the first to
+    :attr:`Window.until`, the first ``size`` while unanchored. Read in the
+    run, under :class:`Window`'s store.
     """
+    if head:
+        return _head(size)
     entries = Space.entries[here_id()].children
     held = Window.size.fallback(size)
 
@@ -129,7 +159,9 @@ def _read(cls: type[List]) -> nu.Nu:
     anchors itself before the first cell it read, so an append never
     pushes one out.
     """
-    wake = nu.OnAny(_wake(), Window.after.on_change(), Window.size.on_change())
+    wake = nu.OnAny(
+        _wake(), Window.after.on_change(), Window.size.on_change(), Window.until.on_change()
+    )
     tail = cls.starts_newest()
 
     def pinned(first: nu.Nu) -> nu.Nu:
@@ -142,12 +174,16 @@ def _read(cls: type[List]) -> nu.Nu:
     def wrote(ids: nu.ObjectRef) -> nu.Nu:
         now = nu.List(ids)
         changed = nu.IfDo(now != nu.List(Window.ids.fallback([])), Window.ids.set(now))
+        if cls.newest_first:
+            # Anchored at the last cell read, so a cell landing at the start never pushes one out.
+            loose = Window.until.exists().not_().and_(now.len() > 0)
+            return changed >> nu.IfDo(loose, Window.until.set(nu.Str(now[-1])))
         if not tail:
             return changed
         loose = Window.after.exists().not_().and_(now.len() > 0)
         return changed >> nu.IfDo(loose, pinned(now[0]))
 
-    return nu.Reconcile(atomic(wake), atomic(nu.let(wrote, ids=window_ids(cls.window, tail=tail))))
+    return nu.Reconcile(atomic(wake), atomic(nu.let(wrote, ids=cls.window_ids())))
 
 
 def _painted(ref: PlaneRef, ids: nu.Nu, wake: nu.Nu) -> nu.Nu:
@@ -173,8 +209,11 @@ def _loaded(cls: type[List], event: nu.Nu) -> nu.Nu:
     ``start``: up to a page of older cells, the anchor moved before them
     (and a window that does not follow a page longer, so its end stays).
     ``end``: a window that does not follow a page longer when cells follow
-    its last; one that follows holds every cell to the end already. An edge
-    with nothing beyond, an unknown edge or an empty window loads nothing.
+    its last; one that follows holds every cell to the end already. A
+    newest first window holds from the first already, and grows at ``end``
+    by up to a page of older cells, its anchor moved to the last of them.
+    An edge with nothing beyond, an unknown edge or an empty window loads
+    nothing.
     The cells already loaded stay. The window is read in the same commit
     (:func:`window_ids`), not taken from :attr:`Window.ids`, so asks that
     land before the window pass ran each load their own page.
@@ -197,6 +236,13 @@ def _loaded(cls: type[List], event: nu.Nu) -> nu.Nu:
         def newer(nxt: nu.ObjectRef) -> nu.Nu:
             return nu.IfDo(nu.List(nxt).len() > 0, Window.size.set(ids.len() + page))
 
+        def past(nxt: nu.ObjectRef) -> nu.Nu:
+            more = nu.List(nxt)
+            return nu.IfDo(more.len() > 0, Window.until.set(nu.Str(more[-1])))
+
+        if cls.newest_first:
+            return nu.IfDo(edge == wire.END, nu.let(past, nxt=_cells(after=last, limit=page)))
+
         start = nu.IfDo(
             edge == wire.START, nu.let(older, prev=_cells(before=first, limit=page + 1))
         )
@@ -207,7 +253,7 @@ def _loaded(cls: type[List], event: nu.Nu) -> nu.Nu:
     def checked(shown: nu.ObjectRef) -> nu.Nu:
         return nu.IfDo(nu.List(shown).len() > 0, load(shown))
 
-    return atomic(nu.let(checked, shown=window_ids(cls.window, tail=cls.starts_newest())))
+    return atomic(nu.let(checked, shown=cls.window_ids()))
 
 
 # --- The mixin -----------------------------------------------------------------------------
@@ -221,12 +267,19 @@ class List(Arrangement):
             not every cell.
         window: How many cells a lazy List starts with.
         page: How many cells one ``arrangement.near_edge`` adds.
+        newest_first: Core order is newest first, as in a feed: whoever
+            adds puts new cells at the start. A lazy window then holds from
+            the first cell on, takes in every cell landing at the start, and
+            loads older ones at the ``end`` edge. The browser's scroll anchor
+            keeps the reader where they are as cells land above. Not with
+            ``viewport.Follow``, which keeps the other end in view.
     """
 
     kind: ClassVar[str] = wire.LIST
     lazy: ClassVar[bool] = False
     window: ClassVar[int] = 60
     page: ClassVar[int] = 20
+    newest_first: ClassVar[bool] = False
 
     @classmethod
     def loads_lazily(cls) -> bool:
@@ -239,6 +292,11 @@ class List(Arrangement):
         return issubclass(cls, Follow)
 
     @classmethod
+    def window_ids(cls) -> nu.List:
+        """This line's window, as :func:`window_ids` reads it."""
+        return window_ids(cls.window, tail=cls.starts_newest(), head=cls.newest_first)
+
+    @classmethod
     def around(cls, prog: nu.Nu, *, tab: bool) -> nu.Nu:
         """A lazy List: ``prog`` with the run's :class:`Window` store bound and the window pass beside it.
 
@@ -247,8 +305,12 @@ class List(Arrangement):
         not lazy wraps nothing.
 
         Raises:
-            TypeError: A windowed executor on a List that is not lazy: it has no window to run.
+            TypeError: A windowed executor on a List that is not lazy: it has
+                no window to run. ``newest_first`` with ``viewport.Follow``.
         """
+        if cls.newest_first and cls.starts_newest():
+            msg = f"{cls.__name__}: newest_first keeps the start in view, Follow the end: pick one"
+            raise TypeError(msg)
         windowed = cls.executor.windowed  # type: ignore[attr-defined]
         if not cls.lazy:
             if windowed:

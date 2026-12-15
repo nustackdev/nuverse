@@ -9,7 +9,9 @@ newest cells for a plane that follows the bottom.
 
 A plane that follows the bottom is read from the bottom, so it runs from
 there: its cells start newest first, the first window and each page above
-it alike, the cell nearest the view before the ones further up.
+it alike, the cell nearest the view before the ones further up. A
+``newest_first`` List holds its newest at the start already, so its
+window runs in order.
 """
 
 from __future__ import annotations

@@ -4,7 +4,8 @@
 - :class:`Layout` (:mod:`.layout`): rows of cells and strips kept in
   :class:`LayoutState`, with the rows' rules (:func:`reconcile`,
   :func:`swapped`, :func:`held`, :func:`placed`, :func:`shown`,
-  :func:`marked`) and their hosts.
+  :func:`marked`, :func:`named`, :func:`reflowed`) and their hosts, and
+  :func:`reflow`, the rows laid out by the width on screen.
 """
 
 from __future__ import annotations
@@ -14,15 +15,20 @@ from .layout import (
     Layout,
     LayoutHeld,
     LayoutMarked,
+    LayoutNamed,
     LayoutPlaced,
     LayoutReconcile,
+    LayoutReflowed,
     LayoutShown,
     LayoutState,
     LayoutSwapped,
     held,
     marked,
+    named,
     placed,
     reconcile,
+    reflow,
+    reflowed,
     shown,
     swapped,
 )
@@ -34,8 +40,10 @@ __all__ = [
     "Layout",
     "LayoutHeld",
     "LayoutMarked",
+    "LayoutNamed",
     "LayoutPlaced",
     "LayoutReconcile",
+    "LayoutReflowed",
     "LayoutShown",
     "LayoutState",
     "LayoutSwapped",
@@ -43,8 +51,11 @@ __all__ = [
     "Window",
     "held",
     "marked",
+    "named",
     "placed",
     "reconcile",
+    "reflow",
+    "reflowed",
     "shown",
     "swapped",
     "window_ids",

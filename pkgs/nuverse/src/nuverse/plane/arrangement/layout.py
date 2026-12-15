@@ -13,8 +13,13 @@ change, so one change paints once, wherever it came from, and a restored
 cell comes back at its old spot.
 
 The rows' rules are plain python (:func:`reconcile`, :func:`swapped`,
-:func:`placed`, :func:`held`, :func:`shown`, :func:`marked`), with a host
-each, pure. The browser's twin is ``plane/layout/model.ts``.
+:func:`placed`, :func:`held`, :func:`shown`, :func:`marked`,
+:func:`named`, :func:`reflowed`), with a host each, pure. The browser's
+twin is ``plane/layout/model.ts``.
+
+:func:`reflow` is for a prog that lays its rows out by the size on
+screen (a board: three to a strip wide, one narrow), with
+``viewport.Screen`` in the line.
 """
 
 from __future__ import annotations
@@ -47,15 +52,20 @@ __all__ = [
     "Layout",
     "LayoutHeld",
     "LayoutMarked",
+    "LayoutNamed",
     "LayoutPlaced",
     "LayoutReconcile",
+    "LayoutReflowed",
     "LayoutShown",
     "LayoutState",
     "LayoutSwapped",
     "held",
     "marked",
+    "named",
     "placed",
     "reconcile",
+    "reflow",
+    "reflowed",
     "shown",
     "swapped",
 ]
@@ -136,14 +146,10 @@ def reconcile(rows: object, cells: object) -> list[dict]:
 LayoutReconcile = nu.host(reconcile, name="LayoutReconcile")
 
 
-def swapped(rows: object, old: object, new: object) -> object:
-    """``rows`` with cell ``old`` read as ``new`` wherever it sits. Anything off the shape is left as it is."""
+def _read(rows: object, cell: Callable[[object], object]) -> object:
+    """``rows`` with each cell read through ``cell``. Anything off the shape is left as it is."""
     if not isinstance(rows, list):
         return rows
-
-    def cell(c: object) -> object:
-        return new if c == old else c
-
     out: list[object] = []
     for row in rows:
         if isinstance(row, Mapping) and row.get("kind") == KIND_CELL:
@@ -159,6 +165,11 @@ def swapped(rows: object, old: object, new: object) -> object:
         else:
             out.append(row)
     return out
+
+
+def swapped(rows: object, old: object, new: object) -> object:
+    """``rows`` with cell ``old`` read as ``new`` wherever it sits. Anything off the shape is left as it is."""
+    return _read(rows, lambda c: new if c == old else c)
 
 
 #: ``LayoutSwapped(rows, old, new)``: :func:`swapped`, a create's token for the id it made.
@@ -238,6 +249,89 @@ def marked(removed: object, cell: str, out: bool) -> list[str]:
 
 #: ``LayoutMarked(removed, cell, out)``: :func:`marked`.
 LayoutMarked = nu.host(marked, name="LayoutMarked")
+
+
+def named(rows: object, ids: object) -> object:
+    """``rows`` with each cell read through ``ids`` (a cell's name to its id); a cell ``ids`` lacks stays as it is.
+
+    What an install writes when it spells its first rows with the names it
+    gives its cells (:data:`LayoutNamed`). Anything off the shape is left as it is. Pure. O(rows).
+    """
+    if not isinstance(ids, Mapping):
+        return rows
+    return _read(rows, lambda c: ids.get(c, c) if isinstance(c, str) else c)
+
+
+#: ``LayoutNamed(rows, ids)``: :func:`named`.
+LayoutNamed = nu.host(named, name="LayoutNamed")
+
+
+def _count(width: object, columns: object) -> int:
+    """How many columns ``columns`` gives at ``width``: the count of the widest step ``width`` reaches, at least 1."""
+    w = width if isinstance(width, (int, float)) and not isinstance(width, bool) else 0
+    reached = [
+        int(step[1])
+        for step in sorted(items(columns), key=lambda s: s[0])
+        if len(items(step)) == 2 and w >= step[0]
+    ]
+    return max(1, reached[-1]) if reached else 1
+
+
+def reflowed(rows: object, width: object, columns: object) -> list[dict]:
+    """``rows``' cells in reading order, laid ``n`` to a strip at even shares, ``n`` what ``columns`` gives at ``width``.
+
+    ``columns`` is ``[[min width, count], ...]``: the widest step
+    ``width`` reaches wins, none reached reads 1. The last strip takes
+    what is left (one cell is a cell row). The removed cells the rows keep
+    keep their place in the reading order (:func:`held`). What
+    :func:`reflow` writes (:data:`LayoutReflowed`). Pure. O(rows).
+    """
+    cells = held(rows)
+    n = _count(width, columns)
+    out: list[dict] = []
+    for i in range(0, len(cells), n):
+        chunk = cells[i : i + n]
+        if len(chunk) == 1:
+            out.append({"kind": KIND_CELL, "cell": chunk[0]})
+            continue
+        share = 1 / len(chunk)
+        out.append({"kind": KIND_STRIP, "columns": [{"cells": [c], "share": share} for c in chunk]})
+    return out
+
+
+#: ``LayoutReflowed(rows, width, columns)``: :func:`reflowed`.
+LayoutReflowed = nu.host(reflowed, name="LayoutReflowed")
+
+
+def reflow(ref: PlaneRef, columns: tuple[tuple[int, int], ...]) -> nu.Nu:
+    """The running Layout plane's rows laid out by the width on screen: :func:`reflowed` on each size and each rows change.
+
+    For a preset's own ``reactions`` (:class:`~nuverse.plane.Plane`), with
+    ``viewport.Screen`` in the line: ``((0, 1), (720, 3))`` lays the cells
+    one to a row below 720 px and three to a strip from there. The width
+    is the run's own, from ``viewport.resized``; nothing is written before
+    the first, nor when the rows are laid out already. A rows change
+    (a cell added, a drag) is laid out again at the same width, so a drag
+    reorders the cells but keeps the grid.
+    """
+    slot = nuspace.Cell.from_id(here_id()).state(LayoutState).layout
+    steps = [list(step) for step in columns]
+
+    def kept(width: nu.ObjectRef) -> nu.Nu:
+        def write(now: nu.ObjectRef) -> nu.Nu:
+            new = nu.List(LayoutReflowed(now, width, steps))
+            return nu.IfDo((nu.Int(width) > 0).and_(new != nu.List(now)), slot.set(new))
+
+        laid = policies.isolated(atomic(nu.let(write, now=slot.fallback([]))), "plane reflow")
+
+        def sized(event: nu.ObjectRef) -> nu.Nu:
+            return width.set(nu.Int(nu.Dict(event).get_item("w", 0))) >> laid
+
+        on_size = nu.ReactEvery(ref.viewport.on_resized(), sized)
+        on_rows = nu.ReactEvery(atomic(slot.on_change()), lambda _: laid)
+        return nu.ParallelAsync(on_size, on_rows)
+
+    return nu.let(kept, width=0)
 
 
 # --- The mixin ---------------------------------------------------------------------------

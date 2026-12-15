@@ -10,14 +10,18 @@ import nu
 from nuverse.plane.arrangement import (
     LayoutHeld,
     LayoutMarked,
+    LayoutNamed,
     LayoutPlaced,
     LayoutReconcile,
+    LayoutReflowed,
     LayoutShown,
     LayoutSwapped,
     held,
     marked,
+    named,
     placed,
     reconcile,
+    reflowed,
     swapped,
 )
 from nuverse.plane.arrangement import shown as painted
@@ -166,3 +170,25 @@ def test_the_removed_hosts_run_in_a_term():
     rows = [cell("c1"), cell("c2")]
     assert nu.run(LayoutShown(rows, ["c1"]))[0] == [cell("c2")]
     assert nu.run(LayoutMarked([], "c1", True))[0] == ["c1"]
+
+
+def test_rows_spelled_with_names_read_as_ids_and_a_name_not_known_stays():
+    rows = [cell("title"), strip(["chart"], ["table", "note"])]
+    ids = {"title": "c1", "chart": "c2", "table": "c3"}
+    assert named(rows, ids) == [cell("c1"), strip(["c2"], ["c3", "note"])]
+    assert named(rows, None) == rows
+    assert nu.run(LayoutNamed([cell("a")], {"a": "c9"}))[0] == [cell("c9")]
+
+
+def test_reflowed_lays_the_cells_in_reading_order_as_many_to_a_strip_as_the_width_gives():
+    rows = [strip(["c1"], ["c2"]), cell("c3"), cell("c4"), cell("c5")]
+    steps = [[720, 3], [0, 1]]
+    wide = [strip(["c1"], ["c2"], ["c3"]), strip(["c4"], ["c5"])]
+    narrow = [cell(c) for c in ("c1", "c2", "c3", "c4", "c5")]
+    assert reflowed(rows, 1200, steps) == wide
+    assert reflowed(rows, 720, steps) == wide
+    assert reflowed(rows, 719, steps) == narrow
+    # No step reached, or none at all: one to a row. Laid out already: the same rows.
+    assert reflowed(rows, 1200, [[2000, 3]]) == narrow
+    assert reflowed(wide, 1200, steps) == wide
+    assert nu.run(LayoutReflowed(narrow, 900, steps))[0] == wide
