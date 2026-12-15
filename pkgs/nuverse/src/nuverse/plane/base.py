@@ -2,7 +2,7 @@
 
 A plane is a base, mixins by category and an executor::
 
-    class DocPlane(Plane, Layout, Add, Remove, Scroll): ...
+    class DocPlane(Plane, arrangement.Layout, membership.Add, membership.Remove, viewport.Scroll): ...
     prog = DocPlane.build()
 
 The base carries the View settings (``width``, ``frame``, ``gutter``),

@@ -17,7 +17,6 @@ import nu
 from nuverse.progs import blocks
 
 from ..arrangement import List, Window
-from ..viewport import Scroll
 from .base import Executor
 
 
@@ -36,7 +35,7 @@ def _ids() -> nu.List:
 class LazyList(Executor):
     """The window's cells, each supervised; one window read per change, O(window)."""
 
-    requires: ClassVar[tuple[type, ...]] = (List, Scroll)
+    requires: ClassVar[tuple[type, ...]] = (List,)
     windowed: ClassVar[bool] = True
 
     place: Callable[..., nu.Nu] = blocks.in_process
@@ -47,5 +46,5 @@ class LazyList(Executor):
 
 
 def lazy_list(place: Callable[..., nu.Nu] = blocks.in_process) -> LazyList:
-    """A List plane's executor: only the window's cells run. Requires ``List`` and ``Scroll`` in the line."""
+    """A List plane's executor: only the window's cells run. Requires ``List`` in the line."""
     return LazyList(place)

@@ -1,14 +1,16 @@
-"""``Viewport``: the category every viewport mixin (Scroll, Screen) is one of.
+"""``Viewport``: the category every viewport mixin (Scroll, Screen, Virtualize, Follow) is one of.
 
-Each mixin in the line says its own switch (:meth:`Viewport.scrolls`,
-:meth:`Viewport.screens`); the category paints them in one write.
+Each mixin in the line says its own part (:meth:`Viewport.scrolls`,
+:meth:`Viewport.screens`, :meth:`Viewport.virtualizes`,
+:meth:`Viewport.follows`); the category paints the switches in one write,
+then the follow command.
 """
 
 from __future__ import annotations
 
 from typing import TYPE_CHECKING, ClassVar
 
-from nuspace.web.refs.plane.viewport import FOLLOW_BOTTOM, FOLLOW_NONE
+from nuspace.web.refs.plane.viewport import FOLLOW_BOTTOM
 
 from .._mixin import Category
 
@@ -22,16 +24,9 @@ __all__ = ["Viewport"]
 
 
 class Viewport(Category):
-    """The body on screen.
-
-    Attributes:
-        follows: ``viewport.follow`` with ``Scroll`` in the line: ``bottom`` keeps the
-            end in view as the body grows (a List then holds its newest cells),
-            ``none`` leaves it where the reader puts it.
-    """
+    """The body on screen."""
 
     category: ClassVar[str] = "viewport"
-    follows: ClassVar[str] = FOLLOW_NONE
 
     @classmethod
     def scrolls(cls) -> bool:
@@ -44,10 +39,19 @@ class Viewport(Category):
         return False
 
     @classmethod
+    def virtualizes(cls) -> bool:
+        """Whether ``viewport.virtualize.enabled`` starts on. Off unless ``Virtualize`` is in the line."""
+        return False
+
+    @classmethod
+    def follows(cls) -> bool:
+        """Whether the body follows its end from the start. Off unless ``Follow`` is in the line."""
+        return False
+
+    @classmethod
     def enable(cls, ref: PlaneRef) -> nu.Nu:
-        """``viewport.scroll.enabled`` and ``viewport.screen.enabled``, and ``viewport.follow`` when it follows the bottom."""
-        scrolls = cls.scrolls()
-        switches = ref.viewport.enable(scrolls, cls.screens())
-        if scrolls and cls.follows == FOLLOW_BOTTOM:
+        """The three switches in one write, then ``viewport.follow`` bottom when the line follows."""
+        switches = ref.viewport.enable(cls.scrolls(), cls.screens(), cls.virtualizes())
+        if cls.follows():
             return switches >> ref.viewport.follow(FOLLOW_BOTTOM)
         return switches

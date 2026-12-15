@@ -11,10 +11,10 @@ A plane is a base, mixins by category and an executor
 - :class:`Plane` (:mod:`.base`): the View settings (``width``, ``frame``,
   ``gutter``), the ``executor``, and :meth:`Plane.build`, which checks the
   line and folds it.
-- :mod:`.arrangement`: ``List`` or ``Layout``, at most one. List shows a
-  ``Window`` of the plane, Layout keeps its rows in ``LayoutState``.
+- :mod:`.arrangement`: ``List`` or ``Layout``, at most one. List shows every
+  cell or, lazy, a ``Window`` of them, Layout keeps its rows in ``LayoutState``.
 - :mod:`.membership`: ``Add``, ``Remove``.
-- :mod:`.viewport`: ``Scroll``, ``Screen``.
+- :mod:`.viewport`: ``Scroll``, ``Screen``, ``Virtualize``, ``Follow``.
 - :mod:`.executors`: :func:`~.executors.supervise`,
   :func:`~.executors.web.lazy_list`.
 - :mod:`.presets`: :class:`DocPlane`, :class:`BoardPlane`,
