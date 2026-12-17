@@ -17,7 +17,7 @@ from nuspace.shapes import EXIT_FAILED, Space
 from nuspace.utils.policies import report
 from nuspace.utils.watch import follow_children
 
-from .children import child_change, depth, key, listed, stopped_out
+from .children import Child, child_change, child_run, ensure, listed, stopped_out
 from .placements import in_process
 
 
@@ -28,55 +28,58 @@ if TYPE_CHECKING:
 __all__ = ["arm", "handed_env", "item", "items", "supervise"]
 
 
-def item(child: nu.StrArg, below: nu.Nu) -> nu.Nu:
-    """One child's reconcile key, ``(id, prog_version, restart token)``; None once it is stopped and over."""
-    token = Space.execs[Here.run].cells[key(child, below)].token.fallback("")
-    keyed = nu.Tuple.of(child, Space.nodes[child].prog_version.fallback(0), token)
-    return nu.If(stopped_out(child, below), None, keyed)
+def item(child: nu.StrArg, run: nu.StrArg) -> nu.Nu:
+    """One child's reconcile key, ``(id, Run, prog_version, restart token)``; None once it is stopped and over.
+
+    ``run`` is the child's own Run (:func:`~.children.ensure`), fixed for
+    the child's life under this plane's Run, so the key moves on the
+    version and the token only.
+    """
+    token = Space.runs[run].token.fallback("")
+    keyed = nu.Tuple.of(child, run, Space.nodes[child].prog_version.fallback(0), token)
+    return nu.If(stopped_out(run), None, keyed)
 
 
-def items(below: nu.Nu) -> nu.List:
-    """The live set's reconcile keys: :func:`item` per live child but the stopped."""
-    kept = nu.Filter(listed(), lambda c: stopped_out(c, below).not_())
-    return nu.List(nu.Collect(nu.Map(kept, lambda c: item(c, below))))
+def items() -> nu.List:
+    """The live set's reconcile keys: :func:`item` per live child but the stopped, under the Runs they have."""
+
+    def one(c: nu.ObjectRef) -> nu.Nu:
+        return item(c, child_run(nu.Str(c)))
+
+    kept = nu.Filter(listed(), lambda c: stopped_out(child_run(nu.Str(c))).not_())
+    return nu.List(nu.Collect(nu.Map(kept, one)))
 
 
 def _child_body(
     cell: nu.ObjectRef,
     run: nu.ObjectRef,
     env: nu.ObjectRef,
-    key: nu.ObjectRef,
     version: nu.ObjectRef,
     ran: nu.ObjectRef,
 ) -> nu.Nu:
     """A child's ``cell_body``, over the values its placement ships."""
-    return cell_body(cell, run=run, env=env, key=key, version=version, ran=ran)
+    return cell_body(cell, run=run, env=env, version=version, ran=ran)
 
 
-def arm(place: Callable[..., nu.Nu], env: nu.Nu, below: nu.Nu) -> Callable[[nu.ObjectRef], nu.Nu]:
-    """One child's isolated arm, over its ``(id, prog_version, restart token)`` item.
+def arm(place: Callable[..., nu.Nu], env: nu.Nu) -> Callable[[nu.ObjectRef], nu.Nu]:
+    """One child's isolated arm, over its ``(id, Run, prog_version, restart token)`` item.
 
-    Runs the child's ``cell_body`` where ``place`` puts it, with ``env``. A
-    raise, or a process lost under it, ends that exec ``failed`` and nothing
-    else. ``below`` is the running run's chain length (:func:`~.children.depth`).
+    Runs an attempt of the child's own Run (``cell_body``) where ``place``
+    puts it, with ``env``. A raise, or a process lost under it, ends that
+    attempt ``failed`` and nothing else.
     """
 
     def one(item: nu.ObjectRef) -> nu.Nu:
         entry = nu.Tuple(item)
-        child, version, ran = entry[0], entry[1], entry[2]
-        at = key(child, below)
+        child, run, version, ran = entry[0], nu.Str(entry[1]), entry[2], entry[3]
         chain = Here.cell + nu.List.of(child)
 
         def lost(err: nu.Nu) -> nu.Nu:
             why = lost_text(err)
-            settled = ops.execs.settle(
-                Here.run, at, chain, version=version, ran=ran, exit=EXIT_FAILED, error=why
-            )
+            settled = ops.run.settle(run, version=version, ran=ran, exit=EXIT_FAILED, error=why)
             return report("supervise", child, why) >> atomic(settled)
 
-        placed = place(
-            _child_body, cell=chain, run=Here.run, env=env, key=at, version=version, ran=ran
-        )
+        placed = place(_child_body, cell=chain, run=run, env=env, version=version, ran=ran)
         return nu.TryCatch(placed, catch=lost)
 
     return one
@@ -96,10 +99,13 @@ def supervise(
 ) -> nu.Nu:
     """Keep one isolated arm per live child of the running plane, keyed by ``(id, prog_version, token)``.
 
+    Each child's Run is ensured when the child is first followed
+    (``nuspace.run.ensure_child``), so its key and wake name a fixed Run.
     A new child starts, an edited prog restarts just that child, a restart
-    request (``execs.restart``) restarts one child, a removed or moved
-    child is cancelled, a stopped one ends and stays down. Each arm runs
-    the child's ``cell_body`` where ``place`` puts it, isolated (:func:`arm`).
+    (``nuspace.run.restart`` on the child's Run) begins a new attempt of
+    it, a removed or moved child is cancelled, a stopped one ends and
+    stays down. Each arm runs an attempt of the child's Run where ``place``
+    puts it, isolated (:func:`arm`).
 
     Two levels. Which children: by default every live cell, followed one
     child at a time (:func:`nuspace.utils.watch.follow_children`), so an
@@ -107,8 +113,8 @@ def supervise(
     O(1) whatever the plane holds, and a rename or a move wakes nothing.
     Per child: its key on its own ``prog_version`` and restart token
     (:func:`~.children.child_change`), so a child's edit wakes that child
-    only, and an exec starting or ending wakes nothing here. Never returns:
-    it ends only when the run is cancelled.
+    only, and an attempt starting or ending wakes nothing here. Never returns:
+    it ends only when the plane's attempt is cancelled.
 
     Args:
         place: Where a child runs (:mod:`.placements`). None runs each
@@ -131,18 +137,14 @@ def supervise(
         msg = "supervise: give items and wake together, or neither"
         raise TypeError(msg)
     placing = place or in_process
+    each = arm(placing, handed_env(env))
 
-    def held(below: nu.ObjectRef) -> nu.Nu:
-        each = arm(placing, handed_env(env), below)
+    def child(c: nu.ObjectRef) -> nu.Nu:
+        at = nu.Str(c)
+        run = nu.Str(Child.run)
+        kept = nu.ReconcileLatest(atomic(item(at, run)), atomic(child_change(at, run)), each)
+        return nu.let(Child, atomic(ensure(at, into=Child.run)) >> kept, run="")
 
-        def child(c: nu.ObjectRef) -> nu.Nu:
-            at = nu.Str(c)
-            return nu.ReconcileLatest(
-                atomic(item(at, below)), atomic(child_change(at, below)), each
-            )
-
-        if items is UNSET:
-            return follow_children(here_id(), child, exclude_planes=True)
-        return nu.ReconcileLatestEach(atomic(items()), atomic(wake()), child)
-
-    return nu.let(held, below=atomic(depth()))
+    if items is UNSET:
+        return follow_children(here_id(), child, exclude_planes=True)
+    return nu.ReconcileLatestEach(atomic(items()), atomic(wake()), child)

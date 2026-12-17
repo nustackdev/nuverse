@@ -11,7 +11,7 @@ term is kept, never doubled).
   only while a store slot holds no id, then keeps its id there.
 - :func:`supervise`: under the supervisor, or its policy changed; brought up
   when it is down. :func:`unsupervise`: off it, its run stopped.
-  :func:`restart`: its run stopped, waited out, and a fresh one.
+  :func:`restart`: a new attempt of its run, in place.
 - :func:`live`: whether it has a live run.
 """
 
@@ -158,16 +158,18 @@ def unsupervise(plane: nu.StrArg) -> nu.Nu:
 def restart(
     plane: nu.StrArg, policy: nu.StrArg = supervisor.ON_FAILURE, delay: nu.FloatArg | Unset = UNSET
 ) -> nu.Nu:
-    """A fresh run of ``plane``: the supervisor's run stopped and waited out, then supervised again.
+    """A new attempt of ``plane``'s supervisor run, in place, then supervised with ``policy``. Two commits.
 
-    A stopped run ends interrupted, which the supervisor leaves down, so
-    supervising it again asks for the new run.
+    The kernel cancels the attempt where it stands and begins a new one on
+    the same run, its prog read as it is now: no new record. With no
+    supervisor run yet, supervising it asks for one.
     """
 
     def again(run: nu.ObjectRef) -> nu.Nu:
         r = nu.Str(run)
-        stopped = nuspace.atomic(nuspace.run.stop(r)) >> nuspace.bracketed(nuspace.run.wait(r))
-        return nu.IfDo(r != "", stopped) >> supervise(plane, policy, delay)
+        known = Space.runs.contains(r)
+        restarted = nuspace.atomic(nu.IfDo(known, nuspace.run.restart(r)))
+        return nu.IfDo(r != "", restarted) >> supervise(plane, policy, delay)
 
     return nu.let(again, run=nuspace.atomic(_run(plane)))
 

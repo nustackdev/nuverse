@@ -1,9 +1,9 @@
 """The engine: the one program an agent plane runs. Owns the Agent process and the Session.
 
-One execution of the engine cell, start to end (its owner token is its run, its exec key and
-its restart token, :mod:`.owner`)::
+One attempt of the engine cell, start to end (its owner token is its Run and its attempt,
+:mod:`.owner`)::
 
-    claim     one commit: owner is this exec, unless another live one owns it (then end at once)
+    claim     one commit: owner is this attempt, unless another live one owns it (then end at once)
     bind      nustd.acp with the Spec's preset and cwd, permissions="ask": the Agent spawns
     open      the Session: new, else resume, else load (its replay dropped), else new + a notice
     close     what a run that died left open: its turn, permissions, tool entries
@@ -135,7 +135,7 @@ class _Run(nu.Shape):
     session_id = nu.StrRef.slot()  # the stored one, then the one opened
     nonce = (
         nu.StrRef.slot()
-    )  # the owner token (run, exec key, restart token): keys minted now never meet an earlier one's
+    )  # the owner token (Run, attempt): keys minted now never meet an earlier one's
     seq = nu.IntRef.slot()  # entries minted so far
     last = nu.StrRef.slot()  # the newest entry's key: text grows only in the newest entry
     turn = nu.StrRef.slot()  # the running turn's id, "" between turns

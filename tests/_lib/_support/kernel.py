@@ -42,7 +42,7 @@ from _support.made import MADE, MADE_STORE
 from nu.lang import ScalarQuery
 from nuspace import kernel
 from nuspace.kernel.dispatch import loop
-from nuspace.shapes import ROOT, Space
+from nuspace.shapes import ROOT, STATE_ENDED, STATE_RUNNING, Space
 from nuspace.shapes.stores import CORE as STORES_CORE
 from nuspace.space.blocks.workers import worker_context, worker_pool
 from nuspace.space.local import binding
@@ -250,14 +250,23 @@ class Kernel:
             await asyncio.sleep(0.05)
 
     async def row(self, run: str) -> dict:
-        """A run as a dict: its record and its execs, by key, as ``cells`` (key order).
+        """A Run as a dict: its record and every Run below it, as ``cells`` (depth first, cell order).
 
-        Each exec carries its ``key``. Test only.
+        Each carries its ``key`` (its cells below ``run``, ``/``-joined:
+        ``a``, ``b/x``) and its ``id``. Test only.
         """
         rec = await self.read(Space.runs[run].extract())
-        held = await self.read(Space.execs[run].cells.extract()) or {}
-        cells = [{"key": k, **held[k]} for k in sorted(held)]
-        return {"id": run, **rec, "cells": cells}
+        return {"id": run, **rec, "cells": await self._below(rec, "")}
+
+    async def _below(self, rec: dict, at: str) -> list[dict]:
+        kids = (rec or {}).get("children") or {}
+        cells: list[dict] = []
+        for cell in sorted(kids):
+            held = await self.read(Space.runs[kids[cell]].extract()) or {}
+            key = f"{at}/{cell}" if at else cell
+            cells.append({"key": key, "id": kids[cell], **held})
+            cells.extend(await self._below(held, key))
+        return cells
 
     async def run_row(self, run: str, pred: Callable[[dict], bool], timeout: float = 4.0) -> dict:
         """The run as :meth:`row` reads it, until ``pred`` holds on it."""
@@ -286,29 +295,29 @@ class Kernel:
 
 
 def ended(row: dict) -> bool:
-    """A run or exec row that has ended."""
-    return row.get("ended_at") is not None
+    """A Run row that has ended."""
+    return row.get("state") == STATE_ENDED
 
 
 def live(row: dict) -> bool:
-    """A run or exec row that started and has not ended."""
-    return row.get("started_at") is not None and not ended(row)
+    """A Run row with a live attempt."""
+    return row.get("state") == STATE_RUNNING
 
 
 def cell_of(row: dict, cell: str) -> dict:
-    """The exec of ``cell`` in a run row (by key or node), ``{}`` when none."""
+    """The Run of ``cell`` below a Run row (by key or node), ``{}`` when none."""
     mine = [c for c in row.get("cells", []) if c["key"] == cell or c.get("node") == cell]
     return mine[-1] if mine else {}
 
 
 def only_cell(row: dict) -> dict:
-    """The one exec of a run row."""
+    """The one child Run of a Run row."""
     (cr,) = row["cells"]
     return cr
 
 
 def texts(row: dict, stream: str | None = None) -> list[str]:
-    """The text of each output entry of a run or exec row, of ``stream`` only when given."""
+    """The text of each output entry of a Run row, of ``stream`` only when given."""
     return [text for _, s, text in row.get("out") or [] if stream is None or s == stream]
 
 

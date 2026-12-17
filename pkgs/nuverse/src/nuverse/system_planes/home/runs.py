@@ -1,9 +1,10 @@
-"""Home's Recent, under Execution: the last planes that ran, their runs on a timeline.
+"""Home's Recent, under Execution: the last planes that ran, their attempts on a timeline.
 
-No run index of its own, read straight from ``Space.runs``, with caps:
+No run index of its own, read straight from ``Space.tickets`` (one per
+top-level Run, in ask order) and ``Space.runs``, with caps:
 
-- **Lanes.** ``Space.runs`` walked newest first, a page of
-  :data:`PAGE` at a time, one read of each run's plane, until
+- **Lanes.** ``Space.tickets`` walked newest first, a page of
+  :data:`PAGE` at a time, one read of each ticket's plane, until
   :data:`LANES` distinct planes are found. Which planes may become a lane
   is the walk's own predicate, set by the viewer's "System runs" switch:
   off (the default), planes with their ``system`` flag are skipped (their
@@ -12,10 +13,13 @@ No run index of its own, read straight from ``Space.runs``, with caps:
   :data:`BUDGET` runs: one plane running thousands of times an hour could
   fill it, and then the lanes found so far show with a quiet note.
 - **Per lane.** One page of the plane's history log, newest first,
-  :data:`PER_LANE` runs at most, each an interval from start to end,
-  colored by its exit. A lane's label is the plane's icon and title, not
-  a link. A run not ended reaches the window's end. A full
-  page says so: its count reads ``100+ runs``.
+  :data:`PER_LANE` Runs at most, and of those the newest :data:`PER_LANE`
+  attempts, one bar each (a restart is a new attempt on the same Run, so
+  one bar per restart): each an interval from start to end, colored by
+  its exit, read off the Run's ``attempts`` ring and its running attempt.
+  A lane's label is the plane's icon and title, not a link. An attempt not
+  ended reaches the window's end; a Run asked and never begun starts at
+  its creation. A full page says so: its count reads ``100+ runs``.
 - **Window.** From the oldest lane's newest run to now, at most the last
   :data:`WINDOW`: the lanes are read the same, only the drawing is cut, so
   a long run never squeezes the recent ones out of sight. A run that
@@ -23,8 +27,9 @@ No run index of its own, read straight from ``Space.runs``, with caps:
 
 Drawn by the ``now`` cell (:mod:`.now`), under Execution, beside Now:
 one "System runs" switch, the section's, sets both. No live styling: Now
-is the live view. It draws again when a run is added, a live one ends or
-the switch flips, at most once a :data:`GAP`.
+is the live view. It draws again when a Run is asked for, enters or leaves
+the live set, an attempt ends (at any level: one watch, not one per Run)
+or the switch flips, at most once a :data:`GAP`.
 
 A home made before Recent moved has a ``runs`` cell of its own: its
 :func:`out` draws nothing, so Recent shows once.
@@ -37,10 +42,10 @@ import time
 import nu
 import nustd.ui
 from nuspace.ops.brackets import atomic
-from nuspace.shapes import Space
+from nuspace.shapes import STATE_PENDING, STATE_RUNNING, Space
 from nuspace.web.ops import plane_link
 
-from .common import HISTORY, LIVE, Compact, Head, plane_of
+from .common import HISTORY, LIVE, Compact, Head
 
 
 __all__ = [
@@ -65,22 +70,22 @@ __all__ = [
 #: Most lanes: distinct planes that ran.
 LANES = 20
 
-#: Most runs a lane draws, its newest.
+#: Most attempts a lane draws, its newest; also the most Runs a lane reads.
 PER_LANE = 100
 
-#: Most runs the walk for lanes reads.
+#: Most tickets the walk for lanes reads.
 BUDGET = 10_000
 
 #: The longest the timeline reaches back, in seconds: the last hour.
 WINDOW = 3600.0
 
-#: Runs one step of the walk reads.
+#: Tickets one step of the walk reads.
 PAGE = 500
 
 #: The least time between two draws, in seconds.
 GAP = 2.0
 
-#: A run's exit as a timeline tone. Not ended yet draws as ok: Now shows what is live.
+#: An attempt's exit as a timeline tone. Not ended yet draws as ok: Now shows what is live.
 TONES = {"ok": "ok", "failed": "danger", "killed": "warn", "interrupted": "neutral", "": "ok"}
 
 #: The tones named in the legend and the tooltips.
@@ -107,10 +112,11 @@ def collect(
     budget: int = BUDGET,
     size: int = PAGE,
 ) -> nu.Nu:
-    """Write ``{lanes, read, cut}`` to ``into``: the newest ``lanes_`` distinct planes that ran, their runs.
+    """Write ``{lanes, read, cut}`` to ``into``: the newest ``lanes_`` distinct planes that ran, their attempts.
 
-    The walk: pages of ``size`` run ids newest first (one reverse seek
-    each), one read of each run's plane. ``system`` is the walk's
+    The walk: pages of ``size`` ticket ids newest first (one reverse seek
+    each), one read of each ticket's plane. Tickets, not Runs: a child Run
+    is no lane. ``system`` is the walk's
     predicate: false, a system plane's runs are read and skipped (one more
     read each); true, a system plane is a lane like any other. It stops at
     ``lanes_`` planes, at
@@ -123,10 +129,10 @@ def collect(
     :data:`PER_LANE` x 3 reads a lane.
     """
     found, before, read_, more = _Walk.planes, _Walk.before, _Walk.read, _Walk.more
-    runs = Space.runs
+    tickets = Space.tickets
 
     def visit(at: nu.Nu) -> nu.Nu:
-        plane = plane_of(nu.Str(at))
+        plane = nu.Str(tickets[nu.Str(at)].node.fallback(""))
         new = (found.len() < lanes_).and_(plane != "").and_(found.contains(plane).not_())
         lane = nu.If(system, True, Space.nodes[plane].system.fallback(False).not_())
         return nu.IfDo(new, nu.IfDo(lane, found.append(plane)))
@@ -142,11 +148,11 @@ def collect(
 
     next_page = nu.If(
         before == "",
-        runs.reversed_keys(limit=size),
-        runs.reversed_keys(before=before, limit=size),
+        tickets.reversed_keys(limit=size),
+        tickets.reversed_keys(before=before, limit=size),
     )
     going = more.and_(found.len() < lanes_).and_(read_ < budget)
-    loop = nu.WhileDo(going, nu.let(step, held=nu.If(runs.exists(), next_page, [])))
+    loop = nu.WhileDo(going, nu.let(step, held=nu.If(tickets.exists(), next_page, [])))
     result = nu.Dict.of(
         lanes=lanes(nu.list(found)),
         read=read_,
@@ -158,24 +164,43 @@ def collect(
     return nu.let(_Walk, loop >> into.set(result), planes=fresh, before="", read=0, more=True)
 
 
-def lanes(planes: nu.ListArg) -> nu.List:
-    """Each plane's page and its newest :data:`PER_LANE` runs as ``[start, end, exit]``, seconds.
+def _bar(entry: nu.Nu) -> nu.List:
+    """One ring entry ``[attempt, started, ended, exit]`` as a bar, ``[start, end, exit]``."""
+    e = nu.List(entry)
+    return nu.List.of(e[1], e[2], e[3])
 
-    One reverse seek on the plane's history log and 3 reads a run. A run
-    not started yet starts at its creation; one not ended has ``end`` 0.
+
+def _bars(at: nu.Nu) -> nu.List:
+    """A Run's attempts as bars, newest first: the running one, then its ring. A few reads and the ring.
+
+    A Run asked and never begun (pending, no attempt) is one bar from its
+    creation, not ended.
     """
-    runs = Space.runs
+    row = Space.runs[nu.Str(at)]
+    state = row.state.fallback("")
+    running = nu.List.of(nu.List.of(row.started_at.fallback(0.0), 0.0, ""))
+    asked = nu.List.of(nu.List.of(row.created_at.fallback(0.0), 0.0, ""))
+    never = (state == STATE_PENDING).and_(row.attempt.fallback("") == "")
+    now = nu.List(nu.If(state == STATE_RUNNING, running, nu.If(never, asked, nu.List.of())))
+    ring = row.attempts.extract()
+    past = nu.List(nu.If(nu.IsNull(ring), nu.List.of(), ring))
+    return now + nu.List(past.reversed().map(_bar).to_list())
 
-    def run(at: nu.Nu) -> nu.List:
-        row = runs[nu.Str(at)]
-        start = row.started_at.fallback(row.created_at.fallback(0.0))
-        return nu.List.of(start, row.ended_at.fallback(0.0), row.exit.fallback(""))
+
+def lanes(planes: nu.ListArg) -> nu.List:
+    """Each plane's page and its newest :data:`PER_LANE` attempts as ``[start, end, exit]``, seconds.
+
+    One reverse seek on the plane's history log, then per Run (its newest
+    :data:`PER_LANE`) a few reads and its attempts ring. An attempt not
+    ended has ``end`` 0.
+    """
 
     def lane(at: nu.Nu) -> nu.Dict:
         plane = nu.Str(at)
         log = HISTORY[plane].ids
         ids = nu.List(nu.If(log.exists(), log.reversed_keys(limit=PER_LANE), []))
-        return nu.Dict.of(page=plane_link(plane), runs=ids.iter().map(run).to_list())
+        bars = nu.List(ids.iter().map(_bars).flatten().to_list())
+        return nu.Dict.of(page=plane_link(plane), runs=bars[0:PER_LANE])
 
     return nu.List(nu.List(planes).iter().map(lane).to_list())
 
@@ -301,10 +326,16 @@ def draw(part: Recent, system: nu.BoolArg = False) -> nu.Nu:
 
 
 def changes() -> nu.Nu:
-    """What Recent draws again on: a run added, or a live one ending."""
+    """What Recent draws again on: a Run asked for, one entering or leaving the live set, an attempt ending.
+
+    The attempt's end is watched on every Run, children too (one watch):
+    a top-level restart ends an attempt and stays live, so the live set
+    alone would miss its bar.
+    """
     return nu.OnAny(
-        Space.runs.on_children_change(),
+        Space.tickets.on_children_change(),
         LIVE.on_children_change(),
+        Space.runs.on_descendants_change("*", "ended_at"),
     )
 
 

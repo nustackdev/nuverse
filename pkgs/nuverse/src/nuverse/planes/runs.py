@@ -1,12 +1,13 @@
 """The ``runs`` Plane: what the kernel is running now, live.
 
 Three cells, each drawn again when what is live changes, at most once a
-:data:`GAP` (the whole kernel's runs and execs move in bursts), and only
-when what it shows did: the counts, the live runs (what the kernel dispatched), and
-their live execs (each cell executing inside one). Everything is read off
-``Space.run_indexes.live``, the run records it names and each one's
-``Space.execs[run].live``, so it costs what is running, never history. Times are drawn by the
-browser from when each run started, so nothing redraws as the clock moves.
+:data:`GAP` (the whole kernel's Runs move in bursts), and only when what
+it shows did: the counts, the live top-level Runs (what the kernel
+dispatched), and the live Runs below them (each cell executing inside
+one, at any depth). Everything is read off ``Space.run_indexes.live``, the
+Run records it names and, below each, the ``live_children`` sets down the
+tree, so it costs what is running, never history. Times are drawn by the
+browser from when each attempt started, so nothing redraws as the clock moves.
 
 The cells are shims (:func:`~nuverse.planes.shim`): :func:`counts`,
 :func:`live` and :func:`cells` here are their code.
@@ -18,6 +19,7 @@ import nu
 import nuspace
 import nuspace.web as web
 import nustd.ui
+from nuspace.kernel.records import live_below
 from nuspace.specs import PlaneSpec
 from nuverse import installs
 from nuverse.plane import DocPlane
@@ -48,11 +50,9 @@ __all__ = [
     "id_column",
     "ids",
     "live",
-    "live_execs",
+    "live_cells",
     "lives",
     "ms",
-    "node_of",
-    "parent_in",
     "pool_of",
     "throttled",
     "tile",
@@ -71,35 +71,24 @@ def throttled(change: nu.Nu, draw: nu.Nu) -> nu.Nu:
 def ids(held: nu.Nu) -> nu.List:
     """The keys of a live set, ``[]`` when it is not there. A read.
 
-    A run's live sets may be gone, or never made, by the time a read
+    A Run's live sets may be gone, or never made, by the time a read
     races its end: that reads none.
     """
     return nu.List(nu.If(held.exists(), nu.list(held.keys()), []))
 
 
 def lives() -> list[nu.Nu]:
-    """What says what is live moved: a run or an exec coming or going, either starting, a carrier.
+    """What says what is live moved: a Run coming or going at any level, an attempt starting, a carrier.
 
     Fresh subscriptions on every call.
     """
-    runs, execs = nuspace.Space.runs, nuspace.Space.execs
+    runs = nuspace.Space.runs
     return [
         LIVE_INDEX.on_children_change(),
-        execs.on_descendants_change("*", "live", "*"),
+        runs.on_descendants_change("*", "live_children", "*"),
         runs.on_descendants_change("*", "started_at"),
         runs.on_descendants_change("*", "carrier"),
-        execs.on_descendants_change("*", "cells", "*", "started_at"),
     ]
-
-
-def node_of(chain: nu.Nu) -> nu.Str:
-    """The node a chain ends at: the cell a run or an exec runs."""
-    return nu.Str(nu.List(chain)[-1])
-
-
-def parent_in(chain: nu.Nu) -> nu.Str:
-    """The plane a chain passes last: the one an exec was reached through."""
-    return nu.Str(nu.List(chain)[-2])
 
 
 def ms(t: nu.Nu) -> nu.Nu:
@@ -137,19 +126,19 @@ def count_column(key: str, label: str) -> dict:
     return _column(key, label, align="end")
 
 
-#: The runs asked for and not ended.
+#: The top-level Runs asked for and not ended.
 LIVE_INDEX = nuspace.Space.run_indexes.live
 
 
 def pool_of(run: nu.StrArg) -> nu.Nu:
-    """The kind of pool a run's carrier is from (``mp``), ``""`` before it is hosted."""
+    """The kind of pool a Run's carrier is from (``mp``), ``""`` before it is hosted."""
     carrier = nuspace.Space.runs[run].carrier
     return nu.If(carrier.exists(), nu.Dict(carrier)["kind"], "")
 
 
-def live_execs(run: nu.StrArg) -> nu.Nu:
-    """A run's live execs, by key."""
-    return nuspace.Space.execs[run].live
+def live_cells(run: nu.StrArg) -> nu.List:
+    """Every live Run below a top-level Run, at any depth, as Run ids, shallowest first. A read: O(those)."""
+    return nu.List(nu.Collect(nu.Reversed(live_below(run))))
 
 
 # --- counts ------------------------------------------------------------------------------
@@ -163,12 +152,12 @@ class Counts(nu.Shape):
 
 def _counts() -> nu.List:
     runs = ids(LIVE_INDEX)
-    held = runs.iter().map(lambda r: ids(live_execs(nu.Str(r))).len())
+    held = runs.iter().map(lambda r: live_cells(nu.Str(r)).len())
     return nu.List.of(runs.len(), nu.Sum(held), nu.Count(runs.iter().filter(_hosted)))
 
 
 def _hosted(r: nu.Nu) -> nu.Bool:
-    """Whether a live run sits on a carrier: started, its pool handle written."""
+    """Whether a live Run sits on a carrier: started, its pool handle written."""
     return nu.Bool(nuspace.Space.runs[nu.Str(r)].carrier.exists())
 
 
@@ -221,10 +210,10 @@ def _live_rows() -> nu.List:
         r = nu.Str(at)
         run = nuspace.Space.runs[r]
         return nu.Dict.of(
-            plane=web.plane_link(node_of(run.cell)),
+            plane=web.plane_link(nu.Str(run.node)),
             pool=pool_of(r),
             by=run.by.fallback(""),
-            cells=ids(live_execs(r)).len(),
+            cells=live_cells(r).len(),
             started=ms(run.started_at),
             run=r,
         )
@@ -233,16 +222,16 @@ def _live_rows() -> nu.List:
 
 
 def draw_live() -> nu.Nu:
-    """Read the live runs once and draw their table."""
+    """Read the live top-level Runs once and draw their table."""
     return nu.let(lambda held: RUNS_TABLE.set_rows(held), held=nuspace.atomic(_live_rows()))
 
 
 def live(plane: nu.StrArg) -> nu.Nu:
-    """The ``live`` cell: every live run, drawn again when what is live moves."""
+    """The ``live`` cell: every live top-level Run, drawn again when what is live moves."""
     return throttled(nu.OnAny(*lives()), draw_live())
 
 
-# --- live execs --------------------------------------------------------------------------
+# --- live cells --------------------------------------------------------------------------
 
 
 class Cells(nu.Shape):
@@ -273,37 +262,37 @@ CELLS_TABLE = Cells.cells[0].to(
 
 def _cell_rows() -> nu.List:
     def row(r: nu.Str, at: nu.ObjectRef) -> nu.Dict:
-        key = nu.Str(at)
-        ex = nuspace.Space.execs[r].cells[key]
-        starting = nu.IsNull(ex.started_at)
+        c = nu.Str(at)
+        child = nuspace.Space.runs[c]
+        running = child.state.fallback("") == nuspace.shapes.STATE_RUNNING
         return nu.Dict.of(
-            plane=web.plane_link(parent_in(ex.cell)),
-            cell=nuspace.cell.title(nuspace.Cell.from_id(ex.node)),
+            plane=web.plane_link(nu.Str(child.parent)),
+            cell=nuspace.cell.title(nuspace.Cell.from_id(child.node)),
             state=nu.Dict.of(
-                label=nu.If(starting, "starting", "running"),
-                tone=nu.If(starting, "neutral", "ok"),
+                label=nu.If(running, "running", "starting"),
+                tone=nu.If(running, "ok", "neutral"),
             ),
             by=nuspace.Space.runs[r].by.fallback(""),
-            version=ex.version.fallback(0),
-            started=ms(ex.started_at),
+            version=child.version.fallback(0),
+            started=ms(child.started_at),
             run=r,
-            id=r + "/" + key,
+            id=c,
         )
 
     def of_run(at: nu.ObjectRef) -> nu.List:
         r = nu.Str(at)
-        return ids(live_execs(r)).iter().map(lambda k: row(r, k)).to_list()
+        return live_cells(r).iter().map(lambda c: row(r, c)).to_list()
 
     return nu.List(nu.Collect(nu.Flatten(ids(LIVE_INDEX).iter().map(of_run))))
 
 
 def draw_cells() -> nu.Nu:
-    """Read the live execs once and draw their table."""
+    """Read the live cells once and draw their table."""
     return nu.let(lambda held: CELLS_TABLE.set_rows(held), held=nuspace.atomic(_cell_rows()))
 
 
 def cells(plane: nu.StrArg) -> nu.Nu:
-    """The ``cells`` cell: every live exec, drawn again when what is live moves."""
+    """The ``cells`` cell: every live Run below a live top-level Run, drawn again when what is live moves."""
     return throttled(nu.OnAny(*lives()), draw_cells())
 
 

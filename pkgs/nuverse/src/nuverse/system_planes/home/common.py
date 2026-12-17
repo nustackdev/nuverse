@@ -34,10 +34,10 @@ __all__ = [
 ]
 
 
-#: Every run ever, by node: ``HISTORY[node].ids``. Read one node's list at a time.
+#: Every top-level Run ever, by node: ``HISTORY[node].ids``. Read one node's list at a time.
 HISTORY = Space.run_indexes.history
 
-#: What runs now: every run asked for and not ended, by id.
+#: What runs now: every top-level Run asked for and not ended, by id.
 LIVE = Space.run_indexes.live
 
 
@@ -53,9 +53,8 @@ def title(plane: nu.StrArg) -> nu.Str:
 
 
 def plane_of(run: nu.StrArg) -> nu.Str:
-    """The node a run runs: the last id of its chain, ``""`` for no run. 1 read."""
-    chain = nu.List(Space.runs[run].cell.fallback([]))
-    return nu.Str(nu.If(chain.len() > 0, chain[-1], ""))
+    """The node a Run runs, ``""`` for no Run. 1 read."""
+    return nu.Str(Space.runs[run].node.fallback(""))
 
 
 def compact(n: object) -> str:

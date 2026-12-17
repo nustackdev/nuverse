@@ -90,7 +90,7 @@ def react(change: nu.Nu, plane: nu.StrArg, reaction: nu.StrArg) -> nu.Nu:
     stays short, and a newer change never cancels one between its commits.
     What a reaction cell's prog calls (see :func:`~.ops.source`), so the
     stored source names this one entry and nothing internal. A raise is
-    reported on the exec's output and the flow runs again.
+    reported on the cell's Run output and the flow runs again.
 
     Args:
         change: A subscription, eg ``nuspace.Cell.from_id("chat").state(Inbox).messages.on_change()``.

@@ -15,6 +15,7 @@ import asyncio
 import pytest
 from _support import fixed
 from _support.plane import SLOW, SRC, Tab, do, ran, running, started, until
+from _support.plane import attempts as child_runs
 
 import nu
 import nuspace
@@ -102,16 +103,19 @@ async def cells(store, n: int, src: str = SRC) -> list[str]:
 
 
 async def attempts(store, run: str) -> dict[str, str]:
-    held = Space.execs[run].cells
-    keys = await store.read(held.keys().to_list())
-    return {k: await store.read(held[k].attempt.fallback("")) for k in keys}
+    return {c: a["attempt"] for c, a in (await child_runs(store, run)).items() if a["attempt"]}
+
+
+async def _live(store, run: str, every: list[str]) -> list[str]:
+    held = await store.read(Space.runs[run].live_children.extract()) or {}
+    return [c for c in every if c in held]
 
 
 async def until_live(store, run: str, every: list[str], want: list[str]) -> None:
     """Until the cells of ``every`` with a live attempt in ``run`` are ``want``."""
     loop = asyncio.get_running_loop()
     deadline = loop.time() + SLOW
-    while [c for c in every if await store.read(nuspace.ops.execs.live(run, c))] != want:
+    while await _live(store, run, every) != want:
         assert loop.time() < deadline, "timed out"
         await asyncio.sleep(0.05)
 
@@ -573,17 +577,21 @@ async def test_headless_a_lazy_list_runs_its_newest_window_and_paints_nothing(st
 
 async def start_order(store, run: str, ids: list[str]) -> list[str]:
     """``ids`` in the order their cells started in ``run``, once each has."""
-    execs = Space.execs[run].cells
     await until_started(store, run, ids)
-    at = {c: await store.read(execs[c].started_at) for c in ids}
+    held = await child_runs(store, run)
+    at = {c: held[c]["started_at"] for c in ids}
     return sorted(ids, key=at.__getitem__)
 
 
 async def until_started(store, run: str, ids: list[str]) -> None:
-    execs = Space.execs[run].cells
     loop = asyncio.get_running_loop()
     deadline = loop.time() + SLOW
-    while not all([await store.read(execs[c].started_at.exists()) for c in ids]):
+
+    async def begun() -> bool:
+        held = await child_runs(store, run)
+        return all(held.get(c, {}).get("started_at") is not None for c in ids)
+
+    while not await begun():
         assert loop.time() < deadline, "timed out"
         await asyncio.sleep(0.05)
 

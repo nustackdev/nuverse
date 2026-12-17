@@ -199,7 +199,7 @@ def _columns(table: nu.Nu) -> list[str]:
 
 
 async def _seed(store) -> dict:
-    """One live run on a carrier with two live execs, one live run still pending, and an ended run.
+    """One live Run on a carrier with two live children, one live Run still pending, and an ended Run.
 
     Made the way the kernel and the prog make them, through the ops. The ids, by name.
     """
@@ -209,15 +209,19 @@ async def _seed(store) -> dict:
     await do(fixed.cell("p", "x", id="d", name="D", fabrics=[]))
     r = await made(nuspace.atomic(nuspace.run.add(nuspace.Cell.from_id("p"), by="nav", into=MADE)))
     await do(nuspace.run.start(r, carrier={"kind": "mp", "pid": 7}))
+    await made(nuspace.atomic(nuspace.run.begin(r, version=1, ran="", into=MADE)))
+    kids = {}
     for cell in ("c", "d"):
-        begun = nuspace.execs.begin(r, cell, [ROOT, "p", cell], version=1, ran="", into=MADE)
+        kids[cell] = await made(nuspace.atomic(nuspace.run.ensure_child(r, cell, into=MADE)))
+        begun = nuspace.run.begin(kids[cell], version=1, ran="", into=MADE)
         await made(nuspace.atomic(begun))
     gone = await made(nuspace.atomic(nuspace.run.add(nuspace.Cell.from_id("p"), into=MADE)))
-    await do(nuspace.run.end(gone, "failed"))
+    attempt = await made(nuspace.atomic(nuspace.run.begin(gone, version=1, ran="", into=MADE)))
+    await do(nuspace.run.end(gone, attempt, "failed"))
     pending = await made(
         nuspace.atomic(nuspace.run.add(nuspace.Cell.from_id("p"), by="test", into=MADE))
     )
-    return {"run": r, "pending": pending}
+    return {"run": r, "pending": pending, "kids": kids}
 
 
 def test_system_cells_are_shims():
@@ -274,7 +278,7 @@ async def test_runs_draws_counts_and_tables(store):
             "by": "nav",
             "version": 1,
             "run": r,
-            "id": f"{r}/{cell}",
+            "id": seeded["kids"][cell],
         }
         for cell, name in (("c", "C"), ("d", "D"))
     ]
@@ -313,9 +317,8 @@ async def test_runs_cells_draw_a_burst_at_most_once_a_gap(store):
         r = seeded["run"]
         for i in range(20):
             await store.do(fixed.cell("p", "x", id=f"b{i}", fabrics=[]))
-            begun = nuspace.execs.begin(
-                r, f"b{i}", [ROOT, "p", f"b{i}"], version=1, ran="", into=MADE
-            )
+            kid = await store.made(nuspace.atomic(nuspace.run.ensure_child(r, f"b{i}", into=MADE)))
+            begun = nuspace.run.begin(kid, version=1, ran="", into=MADE)
             await store.made(nuspace.atomic(begun))
         took = asyncio.get_running_loop().time() - burst
         await _polled(lambda: len(tables()[-1]) == 22)

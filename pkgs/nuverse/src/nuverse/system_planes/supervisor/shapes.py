@@ -44,9 +44,9 @@ class Supervised(nu.Shape):
 
     ``policy`` is one of :data:`POLICIES`. ``delay`` is the fixed wait in
     seconds before every restart, absent for the backoff. ``run`` is the
-    run the supervisor last asked for, absent before the first: the only
-    run of the plane it ever looks at, so runs others start (a tab's, a
-    reaction's) are theirs.
+    top-level Run the supervisor asked for, absent before the first, and
+    restarts in place: the only Run of the plane it ever looks at, so Runs
+    others start (a tab's, a reaction's) are theirs.
     """
 
     policy = nustd.kv.StrRef.slot()

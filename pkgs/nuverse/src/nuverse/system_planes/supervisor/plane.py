@@ -1,14 +1,16 @@
-"""``/.supervisor``: the plane that restarts the planes it supervises when their runs end.
+"""``/.supervisor``: the plane that restarts the planes it supervises when their Runs end.
 
 Its prog is ``parallel.serve.async`` (its cells in its one process, followed as they change); its one cell,
 ``main``, runs :func:`driver`: one arm per supervised plane
 (:class:`~.shapes.Policy`), births and deaths included. An arm keeps one
-run of its plane ``by`` supervisor, remembers its id (``Supervised.run``),
-and only ever reads that run:
+top-level Run of its plane ``by`` supervisor, remembers its id
+(``Supervised.run``), and only ever reads that Run. A restart is a new
+attempt on that same Run (``run.restart``), never a new record:
 
-    no run yet, or an ended one of an earlier open    run.add(by="supervisor"), no wait
-    its run live                                      left alone until it ends
-    its run ended, the policy covers the exit         run.add after the wait
+    no Run yet                                        run.add(by="supervisor"), no wait
+    its Run ended in an earlier open                  run.restart, no wait
+    its Run live                                      left alone until it ends
+    its Run ended, the policy covers the exit         run.restart after the wait
     anything else                                     left down until supervised again
 
 =============  ===========================  =====================================
@@ -18,21 +20,24 @@ policy         restarts after exit          never after
 ``always``     ``ok``, ``failed``           ``cancelled``, ``revoked``, ``lost``
 =============  ===========================  =====================================
 
-``interrupted``, ``killed``, ``cancelled`` and ``revoked`` are somebody
-asking, so they are respected. ``lost`` (left live by a crashed kernel)
-is acted on as ``killed``: the run is from an earlier open anyway, and
-every supervised plane runs again at each open, whatever its exit (a run
-created before ``Space.info.opened_at``). One still live was asked for and
-never started (close and reap leave asks pending): the dispatcher starts
-it, so it is left alone like any live run. A supervised plane is held at
-``/.init`` (see :mod:`.ops`), so a plane both booted and supervised gets
-this one run, not a second one from init.
+A ``failed`` exit is the Run's own prog failing, or an ``ok`` one with a
+child whose latest attempt failed (``Run.failed_children`` not empty).
+``interrupted``, ``killed``, ``cancelled`` and ``revoked`` are
+somebody asking, so they are respected. ``lost`` (left live by a crashed
+kernel) is acted on as ``killed``: the attempt is from an earlier open
+anyway, and every supervised plane runs again at each open, whatever its
+exit (a Run that ended before ``Space.info.opened_at``). One still live
+was asked for and not started (close and reap leave a pending Run
+pending): the dispatcher starts it, so it is left alone like any live
+Run. A supervised plane is held at ``/.init`` (see :mod:`.ops`), so a
+plane both booted and supervised gets this one Run, not a second one
+from init.
 
 The wait: the plane's fixed ``delay`` when it has one, read as it falls
 due; else a backoff that starts at :data:`BACKOFF_START`, doubles per
 restart up to :data:`BACKOFF_CAP`, and starts over after an ``ok`` exit.
 
-An arm is a level flow over its plane's policy, its live runs, its node
+An arm is a level flow over its plane's policy, its live Runs, its node
 and its chain, with no re-checks: every input a pass reads is watched. An
 arm that raises is reported and runs again after a short delay
 (``restarting``).
@@ -44,7 +49,7 @@ import nu
 from nuspace import Cell, ops
 from nuspace.kernel.init import install as installed
 from nuspace.ops.brackets import atomic
-from nuspace.shapes import EXIT_FAILED, EXIT_OK, ROOT, Space
+from nuspace.shapes import EXIT_FAILED, EXIT_OK, ROOT, STATE_ENDED, Space
 from nuspace.specs import PlaneSpec, registered_name
 from nuspace.utils import keys_of
 from nuspace.utils.policies import restarting
@@ -97,12 +102,12 @@ def _there(plane: nu.Str) -> nu.Bool:
 
 
 def _start(plane: nu.Str, mine: nu.Str) -> nu.Nu:
-    """A new run of the plane ``by`` supervisor, then remembered. Two commits.
+    """A new Run of the plane ``by`` supervisor, then remembered. Two commits.
 
-    The run (Space) is asked for only while the plane is supervised, still
-    there and its remembered run is still ``mine``; remembering it (State)
+    The Run (Space) is asked for only while the plane is supervised, still
+    there and its remembered Run is still ``mine``; remembering it (State)
     checks that again. One of them moving in between (an unsupervise, a
-    supervise) refuses the second, and the run just asked for, tracked by
+    supervise) refuses the second, and the Run just asked for, tracked by
     nobody, is stopped.
     """
     row = supervised(here=True)[plane]
@@ -121,6 +126,21 @@ def _start(plane: nu.Str, mine: nu.Str) -> nu.Nu:
     return nu.let(write, new="")
 
 
+def _restart(plane: nu.Str, mine: nu.Str) -> nu.Nu:
+    """A new attempt of the plane's remembered Run ``mine``, in place. One commit, then a check.
+
+    Asked only while the plane is supervised, still there and its
+    remembered Run is still ``mine``. Unsupervised in between, the Run
+    just restarted, tracked by nobody, is stopped.
+    """
+    row = supervised(here=True)[plane]
+    still = row.policy.exists().and_(row.run.fallback("") == mine)
+    asked = still.and_(_there(plane))
+    return atomic(nu.IfDo(asked, ops.run.restart(mine))) >> nu.IfDo(
+        atomic(still.not_()), atomic(ops.run.stop(mine))
+    )
+
+
 def _wait(plane: nu.Str) -> nu.Nu:
     """The wait before a restart: the fixed delay, else the backoff, doubled after."""
     delay = _Arm.delay
@@ -134,43 +154,57 @@ def _wait(plane: nu.Str) -> nu.Nu:
     return nu.let(wait, given=atomic(fixed.fallback(-1.0)))
 
 
+def _child_failed(run: nu.Str) -> nu.Bool:
+    """Whether a child of the Run failed in its latest attempt: ``failed_children`` not empty. One read."""
+    kids = Space.runs[run].failed_children
+    return nu.Bool(nu.If(kids.exists(), nu.Bool(nu.Not(kids)).not_(), False))
+
+
 def _pass(plane: nu.Str) -> nu.Nu:
-    """One look at the plane's own run: start one, leave a live one, or act on how it ended.
+    """One look at the plane's own Run: start one, leave a live one, or act on how it ended.
 
     Level: what it does follows from the state alone, so a pass with
     nothing new does nothing.
     """
     row = supervised(here=True)[plane]
     runs = Space.runs
-    live = Space.run_indexes.live
-    up = row.policy.exists().and_(_there(plane))
 
     def look(held: nu.ObjectRef) -> nu.Nu:
         mine = nu.Str(held)
+        run = runs[mine]
         opened = Space.info.opened_at.fallback(0.0)
-        pending = live.contains(mine)
-        old = (runs[mine].created_at < opened).and_(pending.not_())
-        earlier = nu.If(runs.contains(mine), old, True)
-        fresh = nu.Bool(nu.If(mine == "", True, earlier))
-        exit_ = runs[mine].exit.fallback("")
+        over = run.state.fallback("") == STATE_ENDED
+        fresh = (mine == "").or_(runs.contains(mine).not_())
+        # Its end, not its start: a Run restarted this open and revoked before it began keeps
+        # an old start, and would be restarted again and again.
+        earlier = over.and_(run.ended_at.fallback(0.0) < opened)
+        exit_ = run.exit.fallback("")
+        child = _child_failed(mine)
+        ok = (exit_ == EXIT_OK).and_(child.not_())
+        failed = (exit_ == EXIT_FAILED).or_((exit_ == EXIT_OK).and_(child))
         always = row.policy.fallback("") == ALWAYS
-        covered = (exit_ == EXIT_FAILED).or_((exit_ == EXIT_OK).and_(always))
-        ended = live.contains(mine).not_().and_(covered)
+        covered = failed.or_(ok.and_(always))
         again = (
-            nu.IfDo(atomic(exit_ == EXIT_OK), _Arm.delay.set(BACKOFF_START))
+            nu.IfDo(atomic(ok), _Arm.delay.set(BACKOFF_START))
             >> _wait(plane)
-            >> _start(plane, mine)
+            >> _restart(plane, mine)
         )
-        return nu.IfDo(atomic(fresh), _start(plane, mine), nu.IfDo(atomic(ended), again))
+        acted = nu.IfDo(
+            atomic(earlier), _restart(plane, mine), nu.IfDo(atomic(over.and_(covered)), again)
+        )
+        return nu.IfDo(atomic(fresh), _start(plane, mine), acted)
 
-    return nu.IfDo(atomic(up), nu.let(look, held=atomic(row.run.fallback(""))))
+    return nu.IfDo(
+        atomic(row.policy.exists().and_(_there(plane))),
+        nu.let(look, held=atomic(row.run.fallback(""))),
+    )
 
 
 def _arm(plane: nu.Str) -> nu.Nu:
     """One supervised plane, kept up for as long as it is supervised.
 
-    Woken by its policy, its plane's live runs (a run leaves them in the
-    commit that ends it), its plane's node made (``kind`` is written once,
+    Woken by its policy, its plane's live Runs (a top-level Run leaves
+    them in the commit that ends it, and enters them again on a restart), its plane's node made (``kind`` is written once,
     at creation) and its plane's own chain (each hop's entry, each node's
     parents: a removal or restore here or above, a transfer), never by a
     removal elsewhere. With no node yet the chain is root alone; the node

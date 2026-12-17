@@ -104,22 +104,30 @@ async def start(
     idle: float = 30.0,
     owner: str | None = None,
 ) -> Engine:
-    """An agent plane on the ``fake`` preset (made unless given), and its engine running as an exec of a run of its own.
+    """An agent plane on the ``fake`` preset (made unless given), and its engine running as a child Run of a run of its own.
 
-    The run is asked for and the engine cell's exec begun in it, as the
-    plane's prog does, so the engine's owner token (run, exec key, restart
-    token) names a live exec: ``Engine.token``.
+    The plane's Run is asked for and begun, and the engine cell's child Run
+    ensured and an attempt begun on it, as the plane's prog does, so the
+    engine's owner token (Run, attempt) names a live attempt: ``Engine.token``.
     """
     if plane is None:
         plane = await store.made(agents.add("fake", cwd, into=MADE))
     run = await store.made(nuspace.atomic(nuspace.run.add(nuspace.Cell.from_id(plane), into=MADE)))
     cell = await store.read(nuspace.Space.indexes.by_name[plane].ids["engine"])
     chain = [ROOT, plane, cell]
-    begun = nuspace.execs.begin(run, cell, chain, version=1, ran="", into=MADE)
-    await store.made(nuspace.atomic(begun))
-    term = inside(engine.engine(plane, idle=idle), cell=nuspace.Cell.from_entry(chain), run=run)
+    await store.made(nuspace.atomic(nuspace.run.begin(run, version=1, ran="", into=MADE)))
+    child = await store.made(nuspace.atomic(nuspace.run.ensure_child(run, cell, into=MADE)))
+    attempt = await store.made(
+        nuspace.atomic(nuspace.run.begin(child, version=1, ran="", into=MADE))
+    )
+    term = inside(
+        engine.engine(plane, idle=idle),
+        cell=nuspace.Cell.from_entry(chain),
+        run=child,
+        attempt=attempt,
+    )
     task = asyncio.create_task(store.run(term))
-    token = f"{run}|{cell}|"
+    token = f"{child}|{attempt}"
     held = Engine(store, plane, run, task, token)
     if owner is None:
         await until(store, agents.session(plane).owner, lambda o: o == token or task.done())
