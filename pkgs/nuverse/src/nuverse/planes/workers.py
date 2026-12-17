@@ -1,12 +1,13 @@
-"""The ``workers`` Plane: the carriers the kernel's runs sit on, live.
+"""The ``workers`` Plane: the carriers the kernel's top-level Runs sit on, live.
 
 Two cells, each drawn again when what is live changes, and only when what it
-shows did: the counts per pool, and every live run's carrier (the pool
-handle the dispatcher hosts it on, ``Run.carrier``). Read off
-``Space.run_indexes.live`` and the run records it names, so it costs what
-is up, never history. Carriers a prog places its cells on (``parallel.*.multiproc``)
-belong to the prog's own pools and are not listed. Times are drawn by the
-browser from when each run started, so nothing redraws as the clock moves.
+shows did: the counts per pool, and every live top-level Run's carrier (the
+pool handle the dispatcher hosts it on, ``Run.carrier``). Read off
+``Space.run_indexes.live`` and the Run records it names, so it costs what
+is up, never history. Carriers a prog places its cells on
+(``parallel.*.multiproc``) are written on the child Runs but belong to the
+prog's own pools, and are not listed. Times are drawn by the browser from
+when each attempt started, so nothing redraws as the clock moves.
 
 The cells are shims (:func:`~nuverse.planes.shim`): :func:`counts` and
 :func:`listing` here are their code.
@@ -30,10 +31,9 @@ from nuverse.planes.runs import (
     count_column,
     id_column,
     ids,
-    live_execs,
+    live_cells,
     lives,
     ms,
-    node_of,
     pool_of,
     throttled,
     tile,
@@ -59,7 +59,7 @@ __all__ = [
 #: The most carriers the table lists.
 PAGE = 100
 
-#: The pools a kernel run's carrier comes from.
+#: The pools a top-level Run's carrier comes from.
 POOLS = ("mp",)
 
 
@@ -73,7 +73,7 @@ class Counts(nu.Shape):
 
 
 def _pools() -> nu.List:
-    # Each hosted live run's pool kind.
+    # Each hosted live top-level Run's pool kind.
     hosted = ids(LIVE_INDEX).iter().filter(lambda r: nuspace.Space.runs[nu.Str(r)].carrier.exists())
     return hosted.map(lambda r: pool_of(nu.Str(r))).to_list()
 
@@ -94,11 +94,10 @@ def draw_counts() -> nu.Nu:
 
 
 def counts(plane: nu.StrArg) -> nu.Nu:
-    """The ``counts`` cell: carriers up, and per pool, drawn again when a run comes, goes or is hosted."""
-    # Carriers per pool: a run coming, going or hosted. No exec moves them.
+    """The ``counts`` cell: carriers up, and per pool, drawn again when a Run comes, goes or is hosted."""
+    # Carriers per pool: a top-level Run coming, going or hosted. No attempt moves them.
     hosted = [
         LIVE_INDEX.on_children_change(),
-        nuspace.Space.runs.on_descendants_change("*", "started_at"),
         nuspace.Space.runs.on_descendants_change("*", "carrier"),
     ]
     return throttled(nu.OnAny(*hosted), draw_counts())
@@ -134,9 +133,9 @@ def _rows() -> nu.List:
         r = nu.Str(at)
         run = nuspace.Space.runs[r]
         return nu.Dict.of(
-            plane=web.plane_link(node_of(run.cell)),
+            plane=web.plane_link(nu.Str(run.node)),
             pool=pool_of(r),
-            cells=ids(live_execs(r)).len(),
+            cells=live_cells(r).len(),
             pid=nu.Dict(run.carrier)["pid"],
             started=ms(run.started_at),
             run=r,
@@ -154,7 +153,7 @@ def draw_listing() -> nu.Nu:
 
 
 def listing(plane: nu.StrArg) -> nu.Nu:
-    """The ``workers`` cell: every live run's carrier, newest first, drawn again when what is live moves."""
+    """The ``workers`` cell: every live top-level Run's carrier, newest first, drawn again when what is live moves."""
     return throttled(nu.OnAny(*lives()), draw_listing())
 
 
@@ -167,6 +166,6 @@ PLANE = PlaneSpec(
     "Workers",
     group="System",
     icon="cpu",
-    description="The carriers the kernel's runs sit on, kept live.",
+    description="The carriers the kernel's top-level runs sit on, kept live.",
     install=installs.plane(DocPlane, cells=(("counts", COUNTS), ("workers", TABLE))),
 )

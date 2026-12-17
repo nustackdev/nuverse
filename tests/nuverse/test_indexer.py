@@ -413,16 +413,12 @@ async def totals_of(k) -> dict:
 
 
 async def _live_cells(k, plane_id: nu.Nu) -> list:
-    """Cells with a started exec, not ended, in a live run of the plane ``plane_id`` reads."""
+    """Cells with a live attempt under a live Run of the plane ``plane_id`` reads."""
     pid = await k.read(plane_id)
     runs = await k.read(_listed(Space.run_indexes.live_by_node[pid].ids))
     found = []
     for r in runs:
-        execs = await k.read(_listed(Space.execs[r].live))
-        for key in execs:
-            rec = await k.read(Space.execs[r].cells[key].extract())
-            if rec.get("started_at") is not None and rec.get("ended_at") is None:
-                found.append(rec["node"])
+        found.extend(await k.read(_listed(Space.runs[r].live_children)))
     return found
 
 

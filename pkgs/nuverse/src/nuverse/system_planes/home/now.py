@@ -1,6 +1,6 @@
 """Home's ``now`` cell, Execution: Now, the runs live right now, a row each, then Recent.
 
-Read off ``Space.run_indexes.live`` and each live run's execs, never history:
+Read off ``Space.run_indexes.live`` (top-level Runs) and each live Run's children sets, never history:
 
 - **Rows.** ``run_indexes.live`` in key order (oldest run first, so a row
   stays where it is). Runs of system planes (``Space.nodes[p].system``)
@@ -10,10 +10,11 @@ Read off ``Space.run_indexes.live`` and each live run's execs, never history:
 - **Per row:** the plane's icon and title, not a link; its cells as status squares,
   :data:`SQUARES` at most, then the full count; how many failed; how long
   it is up (a stamp the browser ticks); who asked.
-- **Squares.** Counts per state from the run's exec sets, not one read per
-  cell: failed is the run's failed set, running its live set, starting
-  every cell of a run not started yet, idle the plane's cells with no live
-  exec. The total is the plane's cells, a walk of that one plane's list.
+- **Squares.** Counts per state from the Run's children sets, not one read
+  per cell: failed is its ``failed_children``, running its
+  ``live_children``, starting every cell of a Run with no attempt running
+  (not started yet, or mid restart), idle the plane's cells with no live
+  child. The total is the plane's cells, a walk of that one plane's list.
 
 - **The table.** One data table keyed by run, each column drawing its
   cells as a kind (the plane's mark and title, status squares, a badge, a ticking
@@ -24,7 +25,7 @@ Read off ``Space.run_indexes.live`` and each live run's execs, never history:
   viewer's, kept in the browser like any switch (one per pane run), never
   in the space: two tabs can each have it their own way.
 
-It draws again when a run goes live, starts or ends, an exec starts,
+It draws again when a Run goes live, starts or ends, a child starts,
 ends or fails, or the switch flips, at most once a :data:`GAP`: a draw, then a
 rest, changes during the rest merged into one more draw. With nothing
 changing, nothing draws.
@@ -39,7 +40,7 @@ import nu
 import nustd.ui
 from nuspace.ops.brackets import atomic
 from nuspace.ops.node import children as nuspace_children
-from nuspace.shapes import Space
+from nuspace.shapes import STATE_RUNNING, Space
 from nuspace.shapes.node import CELL
 from nuspace.utils.tree import parent_of
 from nuspace.web.device.nav import BY as NAV
@@ -146,13 +147,12 @@ def _row(at: nu.Nu) -> nu.Dict:
     run = Space.runs[r]
     plane = plane_of(r)
     asked = nu.Str(run.by.fallback(""))
-    sheet = Space.execs[r]
     total = _cells(plane)
-    started = run.started_at.exists()
-    # Not started yet: every cell is starting. Started: the live execs run.
-    live = nu.Int(nu.If(started, ids(sheet.live).len(), total))
+    started = run.state.fallback("") == STATE_RUNNING
+    # No attempt running (not started yet, mid restart): every cell is starting.
+    live = nu.Int(nu.If(started, ids(run.live_children).len(), total))
     starting = nu.Int(nu.If(started, 0, total))
-    failed = ids(sheet.failed).len()
+    failed = ids(run.failed_children).len()
     return nu.Dict.of(
         run=r,
         page=plane_link(plane),
@@ -184,7 +184,7 @@ def read(system: nu.BoolArg = False) -> nu.Dict:
     ``system`` is true; off, they are left out, as the counts leave them
     out. Cost: O(live runs) for the count, 2 reads each when filtering,
     then per row a few reads plus O(its plane's entries) and O(its live
-    execs). Bare read, bracket it.
+    children). Bare read, bracket it.
     """
     live = ids(LIVE)
     mine = live.iter().filter(lambda r: user_run(nu.Str(r))).to_list()
@@ -353,9 +353,9 @@ def out() -> nu.Nu:
     """
     live = nu.OnAny(
         LIVE.on_children_change(),
-        Space.runs.on_descendants_change("*", "started_at"),
-        Space.execs.on_descendants_change("*", "live", "*"),
-        Space.execs.on_descendants_change("*", "failed", "*"),
+        Space.runs.on_descendants_change("*", "state"),
+        Space.runs.on_descendants_change("*", "live_children", "*"),
+        Space.runs.on_descendants_change("*", "failed_children", "*"),
     )
     return first() >> nu.ParallelAsync(
         nu.Reconcile(nu.OnAny(atomic(live), SWITCH.on_change()), draw() >> nu.Delay(GAP)),

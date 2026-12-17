@@ -1,7 +1,7 @@
 """What wakes ``supervise``: the plane's children followed one at a time (or the wake it is given) and each child's own, by key.
 
-Each watch is counted where it is built, with ``Here`` bound as a run of
-plane ``p``: a ``ReactEvery`` over it adding to a counter, or a
+Each watch is counted where it is built, with ``Here`` bound as an attempt
+of a Run of plane ``p``: a ``ReactEvery`` over it adding to a counter, or a
 ``follow_children`` whose body counts its starts. On sqlite, as the
 production stores: a commit notifies each key once.
 """
@@ -36,18 +36,24 @@ async def do(store, term):
 
 @pytest.fixture
 async def run(store):
-    """Plane ``p`` (cells ``a``, ``b``, child plane ``k``), plane ``q``, and a run of ``p``."""
+    """Plane ``p`` (cells ``a``, ``b``, child plane ``k``), plane ``q``, and a Run of ``p``, begun."""
     await do(store, fixed.plane(ROOT, serve.async_.SOURCE, id="p", name="p"))
     await do(store, fixed.plane(ROOT, SRC, id="q", name="q"))
     await do(store, fixed.cell("p", SRC, id="a") >> fixed.cell("p", SRC, id="b"))
     await do(store, fixed.plane("p", SRC, id="k", name="k"))
     r = await store.made(nuspace.atomic(nuspace.run.add(nuspace.Cell.from_id("p"), into=MADE)))
     await do(store, nuspace.run.start(r))
+    await store.made(nuspace.atomic(nuspace.run.begin(r, version=1, ran="", into=MADE)))
     return r
 
 
-def _begun(run: str, cell: str) -> nu.Nu:
-    return nuspace.execs.begin(run, cell, [ROOT, "p", cell], version=1, ran="", into=MADE)
+async def _child(store, run: str, cell: str) -> str:
+    """The child Run of ``cell`` under ``run``, made when there is none."""
+    return await store.made(nuspace.atomic(nuspace.run.ensure_child(run, cell, into=MADE)))
+
+
+def _begun(child: str) -> nu.Nu:
+    return nuspace.run.begin(child, version=1, ran="", into=MADE)
 
 
 async def _heard(store, run: str, change: nu.Nu, writes: list[nu.Nu]) -> int:
@@ -75,23 +81,25 @@ def _a(name: str = "a") -> nuspace.Cell:
 
 
 async def test_a_childs_edit_and_restart_wake_its_arm_once_each(store, run):
-    assert await _heard(store, run, child_change("a", 2), [nuspace.cell.set_prog("a", SRC)]) == 1
-    assert await _heard(store, run, child_change("a", 2), [nuspace.execs.restart(run, "a")]) == 1
+    a = await _child(store, run, "a")
+    assert await _heard(store, run, child_change("a", a), [nuspace.cell.set_prog("a", SRC)]) == 1
+    assert await _heard(store, run, child_change("a", a), [nuspace.run.restart(a)]) == 1
 
 
 async def test_nothing_else_wakes_a_childs_arm(store, run):
+    a, b = await _child(store, run, "a"), await _child(store, run, "b")
     others = [
         nuspace.cell.set_prog("b", SRC),
         nuspace.cell.set_meta("a", {"x": 1}),
         nuspace.cell.set_icon("a", "emoji:🌱"),
         nuspace.cell.rename(_a(), "a2"),
-        _begun(run, "a"),
-        Space.execs[run].cells["a"].out.extend([[0.0, "stdout", "x"]]),
-        _begun(run, "b"),
-        nuspace.execs.stop(run, "b"),
+        _begun(a),
+        Space.runs[a].out.extend([[0.0, "stdout", "x"]]),
+        _begun(b),
+        nuspace.run.stop(b),
         Space.runs[run].out.extend([[0.0, "stdout", "x"]]),
     ]
-    assert await _heard(store, run, child_change("a", 2), others) == 0
+    assert await _heard(store, run, child_change("a", a), others) == 0
 
 
 async def _started(store, writes: list[nu.Nu]) -> list[str]:
@@ -145,13 +153,14 @@ async def test_each_write_to_the_list_starts_only_the_child_it_brings(store, run
     assert await _started(store, [writes[op]]) == starts
 
 
-async def test_a_childs_own_writes_and_its_execs_start_nothing(store, run):
+async def test_a_childs_own_writes_and_its_runs_start_nothing(store, run):
+    a = await _child(store, run, "a")
     quiet = [
         nuspace.cell.set_prog("a", SRC),
         nuspace.cell.set_meta("a", {"x": 1}),
         nuspace.cell.set_icon("a", "emoji:🌱"),
-        _begun(run, "a"),
-        nuspace.execs.stop(run, "a"),
+        _begun(a),
+        nuspace.run.stop(a),
         fixed.cell("k", SRC, id="deep"),
     ]
     assert await _started(store, quiet) == []
@@ -195,7 +204,8 @@ async def _kept(store, run: str, writes: list[nu.Nu]) -> tuple[int, list[str]]:
         await asyncio.sleep(0.2)
     task.cancel()
     await asyncio.gather(task, return_exceptions=True)
-    ran = await store.read(Space.execs[run].cells.keys().to_list())
+    kids = await store.read(Space.runs[run].children.extract()) or {}
+    ran = [c for c, r in kids.items() if await store.read(Space.runs[r].attempt.fallback(""))]
     return passes[0] - first, sorted(ran)
 
 

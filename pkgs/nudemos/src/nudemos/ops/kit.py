@@ -303,7 +303,7 @@ def resume(root: nu.StrArg, name: nu.StrArg) -> nu.Nu:
 
 
 def restart(root: nu.StrArg, name: nu.StrArg) -> nu.Nu:
-    """Stop job ``name``'s run and start a fresh one: a new process for a service."""
+    """Restart job ``name``'s run in place: a new attempt, its prog read as it is now."""
     note = _job_note(root, name, {"status": "restarting"}, nu.Str(name) + " restarted")
     return note >> _scheduled(root, name, headless.restart)
 

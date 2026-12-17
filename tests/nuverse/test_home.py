@@ -166,10 +166,17 @@ async def system_plane(store, p: str, name: str = "") -> str:
     return p
 
 
-async def begin(store, r: str, p: str, c: str) -> str:
-    """An attempt of ``c``'s exec in run ``r`` begun, as ``cell_body`` begins one: its id."""
-    began = nuspace.execs.begin(r, c, [ROOT, p, c], version=1, ran="", into=MADE)
-    return await store.made(nuspace.atomic(began))
+async def started(store, r: str) -> str:
+    """Top-level Run ``r`` hosted and its attempt begun, as the dispatcher and ``cell_body`` do: the attempt."""
+    await do(store, nuspace.run.start(r))
+    return await store.made(nuspace.atomic(nuspace.run.begin(r, version=1, ran="", into=MADE)))
+
+
+async def begin(store, r: str, c: str) -> tuple[str, str]:
+    """``c``'s child Run under ``r`` and an attempt begun on it, as the plane's prog does: both ids."""
+    child = await store.made(nuspace.atomic(nuspace.run.ensure_child(r, c, into=MADE)))
+    began = nuspace.run.begin(child, version=1, ran="", into=MADE)
+    return child, await store.made(nuspace.atomic(began))
 
 
 # --- The cells ----------------------------------------------------------------------------
@@ -429,12 +436,12 @@ async def test_now_squares_count_every_cell_and_put_failures_first(store):
     # Not started yet: every cell is starting.
     (row,) = _table(await _draw(store, now.draw()))
     assert row["cells"]["counts"] == {"danger": 0, "info": 30, "ok": 0, "empty": 0}
-    await do(store, nuspace.run.start(r))
+    await started(store, r)
     for c in cells[:5]:
-        await begin(store, r, p, c)
+        await begin(store, r, c)
     # A failure past the first cells still draws first: it is counted, not sampled.
-    last = await begin(store, r, p, cells[-1])
-    await do(store, nuspace.execs.end(r, cells[-1], last, "failed", "boom"))
+    child, last = await begin(store, r, cells[-1])
+    await do(store, nuspace.run.end(child, last, "failed", "boom"))
     (row,) = _table(await _draw(store, now.draw()))
     counts = row["cells"]["counts"]
     assert counts == {"danger": 1, "info": 0, "ok": 5, "empty": 24}
@@ -539,10 +546,10 @@ async def test_now_redraws_on_a_live_change_and_not_while_idle(store):
             rows = _table(session)
             return rows[0]["cells"]["counts"].get(tone, 0) if rows else 0
 
-        # Not started: its cell is starting; started with its exec live: running.
+        # Not started: its cell is starting; started with its child live: running.
         await _until(lambda: counted("info") == 1)
-        await do(store, nuspace.run.start(r))
-        await begin(store, r, p, c)
+        await started(store, r)
+        await begin(store, r, c)
         await _until(lambda: counted("ok") == 1 and counted("info") == 0)
         seen = await _quiet(session, 2.5)
         # A write it does not show wakes nothing.
@@ -562,12 +569,35 @@ async def collected(store, **kwargs) -> dict:
 
 
 async def ended(store, p: str, exit_: str = "ok") -> str:
+    """A Run of ``p`` with one attempt, ended ``exit_``, its ring entry from 100s to 200s."""
     r = await run(store, p)
-    await do(store, nuspace.run.start(r))
-    await do(store, nuspace.run.end(r, exit_))
-    row = Space.runs[r]
-    await do(store, row.started_at.set(100.0) >> row.ended_at.set(200.0))
+    attempt = await started(store, r)
+    await do(store, nuspace.run.end(r, attempt, exit_))
+    await do(store, Space.runs[r].attempts.set([[attempt, 100.0, 200.0, exit_]]))
     return r
+
+
+async def test_runs_a_lane_draws_one_bar_per_attempt_of_one_run(store):
+    """A restart is a new attempt on the same Run: Recent keeps one bar per restart."""
+    p = await plane(store, name="again")
+    r = await run(store, p)
+    first = await started(store, r)
+    await do(store, nuspace.run.end(r, first, "failed", "boom"))
+    await do(store, nuspace.run.restart(r))
+    token = await store.read(Space.runs[r].token)
+    second = await store.made(nuspace.atomic(nuspace.run.begin(r, version=1, ran=token, into=MADE)))
+    await do(store, nuspace.run.end(r, second, "ok"))
+    await do(store, nuspace.run.restart(r))
+    token = await store.read(Space.runs[r].token)
+    await store.made(nuspace.atomic(nuspace.run.begin(r, version=1, ran=token, into=MADE)))
+    (lane,) = (await collected(store))["lanes"]
+    # Newest first: the running attempt, not ended, then the ring's.
+    assert [(end == 0.0, exit_) for _, end, exit_ in lane["runs"]] == [
+        (True, ""),
+        (False, "ok"),
+        (False, "failed"),
+    ]
+    assert await store.read(Space.run_indexes.history[p].ids.keys().to_list()) == [r]
 
 
 async def test_runs_on_an_empty_space(store):

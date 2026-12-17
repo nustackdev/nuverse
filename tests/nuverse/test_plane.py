@@ -6,7 +6,7 @@ tab bound as the Session: what the prog paints is the frames the tab
 kept (a List's ids applied op by op, as the browser applies them), what
 the browser sends is a notify fired by hand, and what the prog keeps is
 read back from State. Cells run in the prog's own process (``supervise``'s
-default placement), so their execs are the run's.
+default placement), each a child Run under the run of ``p``.
 """
 
 from __future__ import annotations
@@ -16,7 +16,7 @@ import asyncio
 import pytest
 from _support import fixed
 from _support.made import MADE
-from _support.plane import SLOW, SRC, Tab, do, ran, running, started, until
+from _support.plane import SLOW, SRC, Tab, attempts, do, ran, running, started, until
 
 import nu
 import nuspace
@@ -386,9 +386,7 @@ async def test_a_list_plane_paints_core_order_and_follows_a_move(store, p):
 
 
 async def _attempts(store, run: str) -> dict[str, str]:
-    cells = Space.execs[run].cells
-    keys = await store.read(cells.keys().to_list())
-    return {k: await store.read(cells[k].attempt.fallback("")) for k in keys}
+    return {c: a["attempt"] for c, a in (await attempts(store, run)).items() if a["attempt"]}
 
 
 async def test_supervise_starts_one_cell_per_change_and_a_rename_or_move_none(store, p):

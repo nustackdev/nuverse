@@ -121,32 +121,50 @@ async def test_unsupervise_stops_the_run_the_supervisor_started(store):
     run = await store.made(
         nuspace.atomic(nuspace.run.add(nuspace.Cell.from_id(j), by=supervisor.BY, into=MADE))
     )
-    # Started, as the dispatcher would: a stop of a pending run revokes it at once instead.
-    await store.do(nuspace.run.start(run))
+    # Running, as the kernel would have it: a stop of a pending run revokes it at once instead.
+    await store.made(nuspace.atomic(nuspace.run.begin(run, version=1, ran="", into=MADE)))
     await store.do(supervisor.supervised()[j].run.set(run))
     assert await store.read(headless.live(j)) is True
     await store.run(headless.unsupervise(j))
     assert await store.read(supervisor.supervised().contains(j)) is False
     row = Space.runs[run]
-    assert await store.read(row.interrupt_at.exists()) is True
+    assert await store.read(row.stopped_at.exists()) is True
     assert await store.read(row.kill_at.exists()) is True
     # Not supervised is fine.
     await store.run(headless.unsupervise(j))
 
 
-async def test_restart_waits_the_run_out_then_asks_for_a_new_one(store):
+async def test_restart_is_a_new_attempt_of_the_same_run(store):
     j = await _job(store)
     await store.run(headless.supervise(j))
     run = await store.made(
         nuspace.atomic(nuspace.run.add(nuspace.Cell.from_id(j), by=supervisor.BY, into=MADE))
     )
     await store.do(supervisor.supervised()[j].run.set(run))
-    # The kernel's side: the run ended, so the wait returns at once.
-    await store.do(nuspace.run.end(run, "interrupted"))
+    # The kernel's side: an attempt running under the token it was asked with.
+    await store.made(nuspace.atomic(nuspace.run.begin(run, version=1, ran="", into=MADE)))
     await store.run(headless.restart(j, supervisor.ALWAYS, 1.0))
-    # Its run over, supervising it again forgets it: the supervisor asks for a new one.
-    assert await store.read(supervisor.supervised()[j].run.exists()) is False
+    # The token moved, so the kernel cancels the attempt and begins a new one on this Run.
+    row = Space.runs[run]
+    assert await store.read(row.token) != ""
+    assert await store.read(supervisor.supervised()[j].run) == run
+    assert await store.read(Space.run_indexes.history[j].ids.keys().to_list()) == [run]
     assert await _policy(store, j) == supervisor.ALWAYS
+
+
+async def test_restart_brings_an_ended_run_back(store):
+    j = await _job(store)
+    await store.run(headless.supervise(j))
+    run = await store.made(
+        nuspace.atomic(nuspace.run.add(nuspace.Cell.from_id(j), by=supervisor.BY, into=MADE))
+    )
+    await store.do(supervisor.supervised()[j].run.set(run))
+    await store.do(nuspace.run.stop(run))
+    assert await store.read(headless.live(j)) is False
+    await store.run(headless.restart(j))
+    assert await store.read(Space.runs[run].state) == "pending"
+    assert await store.read(headless.live(j)) is True
+    assert await store.read(supervisor.supervised()[j].run) == run
 
 
 async def test_live_is_false_for_a_plane_not_there(store):

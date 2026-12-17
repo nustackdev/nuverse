@@ -57,7 +57,6 @@ from nuspace.shapes import (
     EXIT_KILLED,
     EXIT_LOST,
     EXIT_OK,
-    ROOT,
     Space,
     State,
 )
@@ -174,7 +173,8 @@ async def test_one_failing_cell_does_not_stop_its_siblings(space, kind):
     await space.do(nuspace.run.interrupt(r))
     row = await space.run_row(r, ended, SLOW)
     assert cell_of(row, steady)["exit"] == EXIT_INTERRUPTED
-    assert row["exit"] == EXIT_FAILED
+    # The Run's exit is its own prog's: the failed child is the parent's failed set.
+    assert (row["exit"], row["failed_children"]) == (EXIT_INTERRUPTED, {bad: True})
 
 
 @pytest.mark.parametrize("kind", ["serve", "serve_mp"])
@@ -220,9 +220,12 @@ async def test_interrupt_reaches_a_leaf_in_a_process_of_its_own(space):
     p, (leaf,) = await space.plane(PID, kind="mp")
     r = await space.start(p)
     await live_cell(space, r, leaf)
-    assert cell_of(await space.row(r), leaf)["cell"] == [ROOT, p, leaf]
+    mine = cell_of(await space.row(r), leaf)
+    assert (mine["parent"], mine["node"], mine["parent_run"], mine["root"]) == (p, leaf, r, r)
     pid = await pid_of(space, leaf)
     assert pid not in (os.getpid(), (await space.row(r))["carrier"]["pid"])
+    # Its own process records its carrier on the child Run, by the placement.
+    assert cell_of(await space.row(r), leaf)["carrier"]["pid"] == pid
     await space.do(nuspace.run.interrupt(r))
     row = await space.run_row(r, ended, SLOW)
     assert (row["exit"], cell_of(row, leaf)["exit"]) == (EXIT_INTERRUPTED,) * 2
@@ -348,18 +351,21 @@ async def test_a_restart_runs_one_cell_again(space):
     p, (keep, c) = await space.plane(FOREVER, RAISES, kind="serve")
     r = await space.start(p)
     await space.run_row(r, lambda x: cell_of(x, c).get("exit") == EXIT_FAILED, SLOW)
-    assert await space.read(Space.execs[r].failed.extract()) == {c: True}
+    assert await space.read(Space.runs[r].failed_children.extract()) == {c: True}
     kept = cell_of(await live_cell(space, r, keep), keep)["attempt"]
     await space.do(nuspace.cell.set_prog(c, SET_42))
     await space.run_row(r, lambda x: cell_of(x, c).get("exit") == EXIT_OK, SLOW)
-    assert await space.read(Space.execs[r].failed.extract()) == {}
-    # A restart token alone runs it again, on the same prog.
-    before = cell_of(await space.row(r), c)["attempt"]
-    await space.do(nuspace.execs.restart(r, c))
+    assert await space.read(Space.runs[r].failed_children.extract()) == {}
+    # A restart token alone runs it again, on the same prog and the same Run.
+    held = cell_of(await space.row(r), c)
+    before = held["attempt"]
+    await space.do(nuspace.run.restart(held["id"]))
     row = await space.run_row(
         r, lambda x: cell_of(x, c)["attempt"] != before and ended(cell_of(x, c)), SLOW
     )
-    assert cell_of(row, c)["exit"] == EXIT_OK
+    assert (cell_of(row, c)["exit"], cell_of(row, c)["id"]) == (EXIT_OK, held["id"])
+    # One ring entry per attempt: failed, ok after the edit, ok after the restart.
+    assert [e[3] for e in cell_of(row, c)["attempts"]] == [EXIT_FAILED, EXIT_OK, EXIT_OK]
     assert cell_of(row, keep)["attempt"] == kept
     await space.do(nuspace.run.interrupt(r))
     row = await space.run_row(r, ended, SLOW)
@@ -370,17 +376,18 @@ async def test_a_restart_runs_one_cell_again(space):
 async def test_a_stopped_cell_ends_and_stays_down_until_restarted(space):
     p, (a, b) = await space.plane(FOREVER, FOREVER, kind="serve")
     r = await space.start(p)
-    await all_live(space, r, a, b)
-    await space.do(nuspace.execs.stop(r, a))
+    row = await all_live(space, r, a, b)
+    ra, rb = cell_of(row, a)["id"], cell_of(row, b)["id"]
+    await space.do(nuspace.run.stop(ra))
     row = await space.run_row(r, lambda x: ended(cell_of(x, a)), SLOW)
     assert cell_of(row, a)["exit"] == EXIT_INTERRUPTED
     assert live(cell_of(row, b))
     await asyncio.sleep(0.5)
     assert ended(cell_of(await space.row(r), a))
-    await space.do(nuspace.execs.restart(r, a))
+    await space.do(nuspace.run.restart(ra))
     await live_cell(space, r, a)
     # Stopped and over, every cell: the run serves on, waiting.
-    await space.do(nuspace.execs.stop(r, a) >> nuspace.execs.stop(r, b))
+    await space.do(nuspace.run.stop(ra) >> nuspace.run.stop(rb))
     await space.run_row(r, lambda x: ended(cell_of(x, a)) and ended(cell_of(x, b)), SLOW)
     await asyncio.sleep(0.5)
     assert not ended(await space.row(r))
@@ -389,7 +396,7 @@ async def test_a_stopped_cell_ends_and_stays_down_until_restarted(space):
 
 
 @module_loop
-async def test_a_removed_cell_gets_its_exec_interrupted(space):
+async def test_a_removed_cell_gets_its_attempt_interrupted(space):
     p, (a, b) = await space.plane(FOREVER, FOREVER, kind="serve")
     r = await space.start(p)
     await all_live(space, r, a, b)
@@ -423,7 +430,7 @@ async def test_a_removed_then_restored_cell_starts_again_by_membership_alone(spa
 
 
 @module_loop
-async def test_a_transferred_cell_gets_its_exec_on_the_old_plane_interrupted(space):
+async def test_a_transferred_cell_gets_its_attempt_on_the_old_plane_interrupted(space):
     p, (a, b) = await space.plane(FOREVER, FOREVER, kind="serve")
     q, _ = await space.plane()
     r = await space.start(p)
@@ -471,7 +478,7 @@ async def test_a_parent_overrides_part_of_the_env_for_its_children(space):
 
 
 @module_loop
-async def test_mp_a_crash_ends_only_that_exec(space):
+async def test_mp_a_crash_ends_only_that_attempt(space):
     p, (steady, crash) = await space.plane(FOREVER, CRASHES, kind="mp")
     r = await space.start(p)
     row = await space.run_row(r, lambda x: ended(cell_of(x, crash)), SLOW)
@@ -492,7 +499,7 @@ def version(v: str) -> str:
 
 @module_loop
 async def test_an_edit_reruns_a_rewritten_cell_and_a_new_cell_runs(space):
-    """What the reload plane did, now the plane prog's reconcile: same exec, a new attempt."""
+    """What the reload plane did, now the plane prog's reconcile: the same child Run, a new attempt."""
     p, (c,) = await space.plane(version("v1"), kind="serve")
     r = await space.start(p, by="test")
     old = only_cell(await space.run_row(r, lambda x: live(cell_of(x, c)), SLOW))
@@ -501,7 +508,7 @@ async def test_an_edit_reruns_a_rewritten_cell_and_a_new_cell_runs(space):
         r, lambda x: cell_of(x, c).get("version") == 2 and live(cell_of(x, c)), SLOW
     )
     new = cell_of(row, c)
-    assert (new["key"], new["attempt"] != old["attempt"]) == (old["key"], True)
+    assert (new["id"], new["attempt"] != old["attempt"]) == (old["id"], True)
     state = State.nodes[c].extract()
     await space.until(lambda: space.read(state), lambda s: not is_null(s) and s.get("s") == "v2")
     added = await space.made(nuspace.cell.add(p, SET_42, fabrics=[], id_into=MADE))
@@ -556,8 +563,8 @@ async def test_a_stopped_cell_leaves_promptly(space):
     """No re-check stands behind a stop: the body hears it, or the cell runs on."""
     p, (a,) = await space.plane(FOREVER, kind="serve")
     r = await space.start(p)
-    await live_cell(space, r, a)
-    await space.do(nuspace.execs.stop(r, a))
+    row = await live_cell(space, r, a)
+    await space.do(nuspace.run.stop(cell_of(row, a)["id"]))
     row = await space.run_row(r, lambda x: ended(cell_of(x, a)), 2.0)
     assert cell_of(row, a)["exit"] == EXIT_INTERRUPTED
     await space.do(nuspace.run.kill(r))

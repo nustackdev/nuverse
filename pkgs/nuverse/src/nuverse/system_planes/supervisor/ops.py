@@ -48,8 +48,9 @@ def supervise(
 ) -> nu.Nu:
     """Put a plane under the supervisor: it runs now, and again when its run ends as ``policy`` says.
 
-    A plane whose supervisor run is over (left down by its policy) is
-    brought up again: supervising it asks for it to run. Cost: O(depth), a
+    A plane whose supervisor Run is over (left down by its policy) is
+    brought up again: supervising it forgets that Run, so the driver asks
+    for a new one (a new ask, not a restart: this bracket writes State only). Cost: O(depth), a
     few reads and 4 keys.
 
     Args:

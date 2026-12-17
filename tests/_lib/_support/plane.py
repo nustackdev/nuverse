@@ -144,10 +144,26 @@ async def do(store, term: nu.Nu) -> object:
 
 
 async def started(store) -> str:
-    """A started run of ``p``: its id."""
+    """A started Run of ``p``, its attempt begun so its children may begin: its id."""
     r = await store.made(nuspace.atomic(nuspace.run.add(nuspace.Cell.from_id("p"), into=MADE)))
     await do(store, nuspace.run.start(r))
+    await store.made(nuspace.atomic(nuspace.run.begin(r, version=1, ran="", into=MADE)))
     return r
+
+
+async def attempts(store, run: str) -> dict[str, dict]:
+    """Each child Run of ``run`` by cell: ``{id, attempt, state, started_at}``, ``attempt`` ``""`` before one began."""
+    kids = await store.read(Space.runs[run].children.extract()) or {}
+    out = {}
+    for c, r in kids.items():
+        row = Space.runs[r]
+        out[c] = {
+            "id": r,
+            "attempt": await store.read(row.attempt.fallback("")),
+            "state": await store.read(row.state.fallback("")),
+            "started_at": await store.read(row.started_at.fallback(None)),
+        }
+    return out
 
 
 @contextlib.asynccontextmanager
@@ -168,11 +184,11 @@ async def running(
 
 
 async def ran(store, run: str, want: list[str]) -> list[str]:
-    """The cells the run has an exec for, once they are ``want`` or the wait is over."""
+    """The cells with a child Run under ``run`` that began an attempt, once they are ``want`` or the wait is over."""
     loop = asyncio.get_running_loop()
     deadline = loop.time() + SLOW
     while True:
-        got = sorted(await store.read(Space.execs[run].cells.keys().to_list()))
+        got = sorted(c for c, a in (await attempts(store, run)).items() if a["attempt"])
         if got == sorted(want) or loop.time() > deadline:
             return got
         await asyncio.sleep(0.05)

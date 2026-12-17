@@ -1,7 +1,9 @@
-"""What the blocks read of the running plane's children: exec keys, who is out, what wakes one.
+"""What the blocks read of the running plane's children: their Runs, who is out, what wakes one.
 
 Each reads :class:`~nuspace.kernel.here.Here`: the blocks run inside a plane's
-``cell_body``, under its run, in whatever process its prog runs.
+``cell_body``, as an attempt of its Run, in whatever process its prog runs.
+A child's Run is found under that Run by cell (``Run.children``), made on
+first need (:func:`ensure`) and never re-pointed.
 """
 
 from __future__ import annotations
@@ -9,15 +11,16 @@ from __future__ import annotations
 import nu
 from nuspace import ops
 from nuspace.kernel.here import Here, here_id
-from nuspace.shapes import Space
+from nuspace.shapes import STATE_RUNNING, Space
 
 
-__all__ = ["child_change", "depth", "key", "listed", "stopped_out"]
+__all__ = ["Child", "child_change", "child_run", "ensure", "listed", "stopped_out"]
 
 
-def depth() -> nu.Int:
-    """The length of the running run's own chain: where exec keys start in ``Here.cell``."""
-    return Space.runs[Here.run].cell.len()
+class Child(nu.Shape):
+    """One child's own Run, once ensured: what its reconcile key and wake name."""
+
+    run = nu.StrRef.slot()
 
 
 def listed() -> nu.List:
@@ -25,25 +28,29 @@ def listed() -> nu.List:
     return ops.node.children(here_id(), exclude_planes=True)
 
 
-def key(child: nu.StrArg, depth: nu.IntArg) -> nu.Str:
-    """A child's exec key in the running run."""
-    return ops.execs.key_below(Here.cell, depth, child)
+def child_run(child: nu.StrArg) -> nu.Str:
+    """A child's Run under the running plane's Run, ``""`` before it has one. One point read."""
+    return ops.run.child_of(Here.run, child)
 
 
-def stopped_out(child: nu.StrArg, depth: nu.IntArg) -> nu.Bool:
-    """Whether a child is stopped and its attempt is over: out of the live set."""
-    at = key(child, depth)
-    row = Space.execs[Here.run].cells[at]
-    return row.stopped_at.exists().and_(ops.execs.live(Here.run, at).not_())
+def ensure(child: nu.StrArg, *, into: nu.Ref) -> nu.Nu:
+    """A child's Run under the running plane's Run, made with its index entry when there is none. Bare."""
+    return ops.run.ensure_child(Here.run, child, into=into)
 
 
-def child_change(child: nu.StrArg, depth: nu.IntArg) -> nu.Nu:
-    """What moves one child's key: its ``prog_version`` and its exec's restart token. Two keys.
+def stopped_out(run: nu.StrArg) -> nu.Bool:
+    """Whether a child's Run is stopped and its attempt is over: out of the live set. Two point reads."""
+    row = Space.runs[run]
+    return row.stopped_at.exists().and_(row.state.fallback("") != STATE_RUNNING)
+
+
+def child_change(child: nu.StrArg, run: nu.StrArg) -> nu.Nu:
+    """What moves one child's key: its ``prog_version`` and its Run's restart token. Two keys.
 
     A stop is not here: the child's body watches its own ``stopped_at`` and
     leaves, and its arm, finished, stays finished until the key moves.
     """
     return nu.OnAny(
         Space.nodes[child].prog_version.on_change(),
-        Space.execs[Here.run].cells[key(child, depth)].token.on_change(),
+        Space.runs[run].token.on_change(),
     )

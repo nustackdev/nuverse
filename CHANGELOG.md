@@ -4,6 +4,7 @@ The full commit stream, every package. Newest first.
 
 ## Unreleased
 
+- Planes, the supervisor, agents and home follow runs restarted in place
 - Planes gain own behaviour, newest-first feeds and width reflow, shown in a gallery demo
 - A list that follows the bottom starts its cells from the bottom, nearest the view first
 - A lists demo puts numbered cells on short, lazy and virtualized list planes
